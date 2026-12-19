@@ -1,0 +1,11 @@
+.env
+.git
+.gitignore
+__pycache__
+*.pyc
+data/
+tests/
+_dev_tools/
+*.md
+eval_report*.txt
+demo_out.txt

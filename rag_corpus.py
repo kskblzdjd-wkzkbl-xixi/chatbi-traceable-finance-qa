@@ -28,3 +28,23 @@ CORPUS = [
     {"text": "财务三表金额口径：国资统计月报金额单位为万元；本月数=报表当月数，本年累计=本月累计，上年同期=上年当月/上年累计。", "source": "55号底稿", "topic": "背景"},
     {"text": "系统从分散的多套老系统升级为业财一体新平台（NC→PIP→BIP），覆盖项目立项、招采、合同、收付款、结算、财务总账、报表全链路，上线走司库试点→总账→全量上线的节奏。", "source": "55号底稿", "topic": "背景"},
 ]
+
+# ---- 外部业务素材扩展（脱敏）：项目背景 Excel + 项目云手册提炼 ----
+try:
+    from rag_corpus_ext import EXT_CORPUS
+    CORPUS = CORPUS + EXT_CORPUS
+except ImportError:
+    pass
+
+# ---- PDF 扩展语料：项目云（YonBIP）业务场景手册 11 本抽取摘要（81 段，脱敏业务口径）----
+try:
+    from rag_corpus_pdf import PDF_CORPUS
+    CORPUS = CORPUS + PDF_CORPUS
+except ImportError:
+    pass
+
+
+def domain_of(c: dict) -> str:
+    """语料块领域：项目云手册 vs 财务制度（用于检索时按问句域加权，抑制跨域串扰）"""
+    src = c.get('source') or ''
+    return '项目云手册' if '项目云' in src else '财务制度'

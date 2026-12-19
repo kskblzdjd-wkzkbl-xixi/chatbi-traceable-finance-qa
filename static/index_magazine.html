@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CHATBI · 财务智能检索 · 特刊</title>
+<style>
+  :root {
+    --paper:#f4efe4;
+    --paper-2:#ebe4d5;
+    --ink:#161513;
+    --ink-soft:#4b463e;
+    --muted:#7c7365;
+    --rule:rgba(22,21,19,.16);
+    --accent:#b8371f;
+    --serif:Georgia,"Times New Roman","Songti SC","STSong","SimSun",serif;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    --mono:Consolas,"Cascadia Code","Courier New",monospace;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; }
+  body {
+    font-family:var(--sans);
+    background:var(--paper);
+    color:var(--ink);
+    height:100vh;
+    display:flex; flex-direction:column;
+    overflow:hidden;
+    position:relative;
+  }
+
+  /* ==== 纸张质感 + 版面边框 ==== */
+  .grain {
+    position:fixed; inset:0; z-index:0; pointer-events:none;
+    background-image:radial-gradient(rgba(22,21,19,.05) .7px, transparent .7px);
+    background-size:5px 5px;
+    opacity:.55;
+  }
+  .frame {
+    position:fixed; inset:12px; z-index:6; pointer-events:none;
+    border:1px solid rgba(22,21,19,.16);
+  }
+
+  /* ==== 报头 ==== */
+  header { position:relative; z-index:3; padding:20px 30px 0; }
+  .topline {
+    display:flex; justify-content:space-between; align-items:center; gap:12px;
+    font-size:10.5px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--muted);
+    border-bottom:1px solid var(--rule);
+    padding-bottom:8px;
+  }
+  .topline .live { display:flex; align-items:center; gap:7px; white-space:nowrap; }
+  .dot { width:7px; height:7px; border-radius:50%; background:#a39a8a; }
+  .dot.ok { background:#2f8f5b; animation:pulse 2s infinite; }
+  .dot.bad { background:var(--accent); }
+  @keyframes pulse {
+    0%   { box-shadow:0 0 0 0 rgba(47,143,91,.5); }
+    70%  { box-shadow:0 0 0 7px rgba(47,143,91,0); }
+    100% { box-shadow:0 0 0 0 rgba(47,143,91,0); }
+  }
+  .masthead {
+    display:flex; align-items:flex-end; justify-content:space-between; gap:20px;
+    padding:12px 0 10px;
+    border-bottom:3px double var(--ink);
+  }
+  .masthead h1 {
+    font-family:var(--serif);
+    font-weight:700;
+    font-size:clamp(36px, 5.6vw, 62px);
+    letter-spacing:.02em;
+    line-height:.95;
+    animation:mastreveal .8s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .masthead h1 .cn {
+    font-family:var(--serif);
+    font-size:clamp(14px, 1.7vw, 20px);
+    font-weight:400;
+    letter-spacing:.34em;
+    color:var(--ink-soft);
+    margin-left:14px;
+    vertical-align:middle;
+    display:inline-block;
+    padding-left:14px;
+    border-left:1px solid var(--rule);
+  }
+  @keyframes mastreveal {
+    from { opacity:0; letter-spacing:.14em; transform:translateY(8px); }
+    to   { opacity:1; letter-spacing:.02em; transform:none; }
+  }
+  .masthead .issue {
+    text-align:right; font-size:10.5px; line-height:1.9;
+    letter-spacing:.16em; color:var(--muted);
+    text-transform:uppercase; white-space:nowrap;
+    animation:fadein .9s ease .15s both;
+  }
+  @keyframes fadein { from { opacity:0; } to { opacity:1; } }
+
+  /* 滚动跑马灯 */
+  .ticker {
+    overflow:hidden; border-bottom:1px solid var(--rule);
+    background:rgba(22,21,19,.035);
+  }
+  .ticker-track {
+    display:flex; width:max-content;
+    animation:marquee 30s linear infinite;
+  }
+  .ticker-track span {
+    padding:7px 0 7px 26px; white-space:nowrap;
+    font-size:10.5px; letter-spacing:.24em; text-transform:uppercase;
+    color:var(--ink-soft);
+  }
+  @keyframes marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+
+  /* ==== 正文流（编读往来） ==== */
+  #chat { flex:1; overflow-y:auto; padding:28px 30px 10px; position:relative; z-index:2; }
+  #chat::-webkit-scrollbar { width:9px; }
+  #chat::-webkit-scrollbar-thumb { background:rgba(22,21,19,.22); }
+  #chat::-webkit-scrollbar-track { background:transparent; }
+
+  .msg {
+    display:flex; gap:16px; align-items:flex-start;
+    max-width:880px; margin:0 auto 26px; width:100%;
+    animation:inkrise .42s cubic-bezier(.2,.8,.2,1) both;
+  }
+  @keyframes inkrise {
+    from { opacity:0; transform:translateY(12px); }
+    to   { opacity:1; transform:none; }
+  }
+  .msg.user { flex-direction:row-reverse; }
+
+  /* 印章式标记：问 / 答 */
+  .seal {
+    width:34px; height:34px; flex:none;
+    display:flex; align-items:center; justify-content:center;
+    font-family:var(--serif); font-size:16px; font-weight:700;
+    line-height:1;
+  }
+  .msg.bot .seal {
+    background:var(--accent); color:#faf5ea;
+    box-shadow:2px 2px 0 rgba(22,21,19,.2);
+    animation:stamp .45s cubic-bezier(.2,.9,.3,1.2) both;
+  }
+  .msg.user .seal {
+    border:1px solid var(--ink); color:var(--ink);
+    background:transparent;
+  }
+  @keyframes stamp {
+    from { transform:scale(1.5) rotate(-8deg); opacity:0; }
+    to   { transform:scale(1) rotate(0); opacity:1; }
+  }
+
+  .body { display:flex; flex-direction:column; max-width:min(770px, calc(100% - 50px)); }
+  .msg.user .body { align-items:flex-end; }
+
+  /* 栏目眉题（意图 / 来源） */
+  .meta { display:flex; gap:16px; flex-wrap:wrap; margin-bottom:6px; }
+  .tag {
+    display:inline-block;
+    font-size:10px; letter-spacing:.16em; text-transform:uppercase;
+    color:var(--ink-soft);
+    padding-bottom:2px;
+    border-bottom:1px solid var(--accent);
+  }
+
+  .bubble {
+    font-size:14px; line-height:1.85;
+    white-space:pre-wrap; word-break:break-word;
+  }
+  .msg.bot .bubble { color:var(--ink); padding:0; }
+  /* 长回答首字下沉 */
+  .msg.bot .bubble.long::first-letter {
+    font-family:var(--serif); font-weight:700;
+    font-size:3.1em; line-height:.82;
+    float:left; padding:5px 9px 0 0;
+    color:var(--accent);
+  }
+  .msg.user .bubble {
+    background:var(--ink); color:var(--paper);
+    padding:10px 16px; font-size:14px; line-height:1.7;
+  }
+
+  /* SQL 摘录块 */
+  .sql-bubble {
+    position:relative; padding:12px 62px 12px 16px !important;
+    background:var(--paper-2);
+    border:1px solid var(--rule);
+    border-left:3px solid var(--accent);
+    color:#2a2722;
+    font-family:var(--mono); font-size:12.5px; line-height:1.7;
+  }
+  .sql-bubble code { display:block; white-space:pre-wrap; }
+  .copy-btn {
+    position:absolute; top:9px; right:10px;
+    padding:3px 9px; font-size:10.5px; letter-spacing:.08em; cursor:pointer;
+    color:var(--ink); background:transparent;
+    border:1px solid var(--ink); font-family:var(--sans);
+    transition:.2s;
+  }
+  .copy-btn:hover { background:var(--ink); color:var(--paper); }
+
+  /* 读者反馈 */
+  .fb-bar { margin-top:10px; display:flex; gap:16px; align-items:center; animation:fadein .4s ease both; font-size:11.5px; color:var(--muted); }
+  .fb-btn {
+    background:none; border:none; padding:2px 0; cursor:pointer;
+    font-family:var(--sans); font-size:11.5px; letter-spacing:.06em;
+    color:var(--muted); border-bottom:1px solid transparent;
+    transition:.2s;
+  }
+  .fb-btn:hover { color:var(--accent); border-bottom-color:var(--accent); }
+
+  /* 重试 */
+  .retry-btn {
+    margin-top:10px; align-self:flex-start;
+    padding:5px 16px; cursor:pointer;
+    background:transparent; border:1px solid var(--ink);
+    font-family:var(--sans); font-size:11.5px; letter-spacing:.14em;
+    color:var(--ink); transition:.2s;
+  }
+  .retry-btn:hover { background:var(--ink); color:var(--paper); }
+
+  /* 校对中 */
+  .typing-bubble { display:flex; align-items:center; font-family:var(--serif); font-style:italic; color:var(--ink-soft); }
+  .dots { display:inline-flex; gap:4px; margin-right:10px; }
+  .dots i {
+    width:5px; height:5px; background:var(--ink);
+    animation:bounce 1.2s infinite ease-in-out;
+  }
+  .dots i:nth-child(2) { animation-delay:.15s; }
+  .dots i:nth-child(3) { animation-delay:.30s; }
+  @keyframes bounce { 0%,60%,100% { transform:translateY(0); opacity:.35; } 30% { transform:translateY(-4px); opacity:1; } }
+  .typing-text { font-size:13px; }
+  .typing-text::after {
+    content:"▌"; margin-left:3px; color:var(--accent);
+    animation:blink 1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity:0; } }
+
+  /* ==== 底栏：本期选题 + 读者来信 ==== */
+  .dock {
+    position:relative; z-index:3;
+    padding:12px 30px 20px;
+    background:linear-gradient(to top, var(--paper) 68%, rgba(244,239,228,0));
+  }
+  .chips {
+    max-width:880px; margin:0 auto 12px;
+    display:flex; gap:18px; flex-wrap:wrap; align-items:center;
+  }
+  .chips::before {
+    content:"本期选题";
+    font-size:10px; letter-spacing:.2em;
+    color:var(--accent); border:1px solid var(--accent);
+    padding:2px 7px; white-space:nowrap;
+  }
+  .chip {
+    background:none; border:none; padding:2px 0; cursor:pointer;
+    font-family:var(--sans); font-size:12.5px; color:var(--ink-soft);
+    border-bottom:1px solid transparent; transition:.2s;
+  }
+  .chip:hover { color:var(--ink); border-bottom-color:var(--accent); }
+
+  #inputBar {
+    max-width:880px; margin:0 auto;
+    display:flex; gap:10px; align-items:center;
+    border:1px solid var(--ink);
+    background:rgba(255,255,255,.38);
+    padding:6px 6px 6px 16px;
+    box-shadow:4px 4px 0 rgba(22,21,19,.14);
+    transition:.22s;
+  }
+  #inputBar:focus-within {
+    box-shadow:5px 5px 0 var(--accent);
+    background:#fbf8f1;
+  }
+  #input {
+    flex:1; border:none; outline:none; background:transparent;
+    font-family:var(--sans); font-size:14px; color:var(--ink);
+    padding:10px 0;
+  }
+  #input::placeholder { color:#9a9080; font-family:var(--serif); font-style:italic; }
+  #send {
+    padding:10px 20px; border:none; cursor:pointer;
+    background:var(--ink); color:var(--paper);
+    font-family:var(--sans); font-size:11.5px; letter-spacing:.22em;
+    transition:.2s; white-space:nowrap;
+  }
+  #send:hover:not(:disabled) { background:var(--accent); transform:translate(-1px,-1px); }
+  #send:disabled { opacity:.4; cursor:not-allowed; }
+
+  /* ==== 合同审查 Agent 报告卡 ==== */
+  .risk-badge { display:inline-block; padding:1px 8px; font-size:11px; border-radius:10px; border:1px solid #ccc; margin-left:4px; }
+  .risk-badge.lv-high, .finding.lv-high { background:#fbe9e7; color:#b3261e; border-color:#e0a39d; }
+  .risk-badge.lv-mid, .finding.lv-mid { background:#fff5e0; color:#9a6700; border-color:#e3c38a; }
+  .risk-badge.lv-low, .finding.lv-low { background:#eef6ee; color:#2f6b33; border-color:#a9c9ab; }
+  .risk-badge.lv-none { background:#eee; color:#555; }
+  .agent-report { max-height:280px; overflow:auto; }
+  .agent-findings { margin-top:8px; display:flex; flex-direction:column; gap:6px; max-width:100%; }
+  .finding { border:1px solid; border-left-width:3px; padding:8px 10px; font-size:12.5px; line-height:1.55; }
+  .f-title { display:flex; justify-content:space-between; gap:8px; margin-bottom:2px; }
+  .f-cno { font-family:Consolas,monospace; font-size:11px; opacity:.75; white-space:nowrap; }
+  .f-policy { margin-top:4px; font-size:11.5px; opacity:.85; }
+  .policy-src { display:inline-block; border:1px solid currentColor; border-radius:8px; padding:0 6px; margin-right:4px; font-size:11px; }
+  .agent-trace { margin-top:8px; font-size:12px; color:#666; }
+  .agent-trace summary { cursor:pointer; user-select:none; }
+  .trace-step { display:flex; gap:8px; padding:3px 0; border-bottom:1px dashed #e2ddd2; }
+  .t-step { width:16px; opacity:.6; }
+  .t-tool { font-family:Consolas,monospace; color:#333; white-space:nowrap; }
+  .t-out { opacity:.85; word-break:break-word; }
+
+  @media (max-width:700px) {
+    .frame { inset:6px; }
+    header { padding:14px 16px 0; }
+    .masthead .issue { display:none; }
+    .masthead h1 .cn { display:block; margin:6px 0 0; padding:0; border:none; letter-spacing:.24em; }
+    #chat { padding:20px 16px 8px; }
+    .msg { gap:10px; margin-bottom:20px; }
+    .seal { width:28px; height:28px; font-size:13px; }
+    .body { max-width:calc(100% - 38px); }
+    .dock { padding:10px 16px 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="grain"></div>
+<div class="frame"></div>
+
+<header>
+  <div class="topline">
+    <span>VOL.02 &middot; CHATBI WEEKLY</span>
+    <span class="live"><span class="dot" id="healthDot"></span><span id="statusText">连接中…</span></span>
+    <span id="issueDate">2026</span>
+  </div>
+  <div class="masthead">
+    <h1>CHATBI<span class="cn">财务智能检索</span></h1>
+    <div class="issue">
+      LangGraph 特刊<br>
+      意图路由 · SQL 护栏 · 检索增强
+    </div>
+  </div>
+  <div class="ticker">
+    <div class="ticker-track">
+      <span>意图路由 — SQL 五层护栏 — 审批规则引擎 — 混合检索 × 轻量重排 — 多轮记忆 — 反馈闭环 — 效果优化 —</span>
+      <span>意图路由 — SQL 五层护栏 — 审批规则引擎 — 混合检索 × 轻量重排 — 多轮记忆 — 反馈闭环 — 效果优化 —</span>
+    </div>
+  </div>
+</header>
+
+<div id="chat"></div>
+
+<div class="dock">
+  <div class="chips" id="chips">
+    <button class="chip" data-q="天晟2026年二季度服务类收款合同税额合计多少？">合同税额合计</button>
+    <button class="chip" data-q="经营性支出超过50万元需要谁审批？">审批规则</button>
+    <button class="chip" data-q="对甲签证为什么要三方确认？">制度口径</button>
+    <button class="chip" data-q="项目健康度报告看哪些指标？">项目云手册</button>
+    <button class="chip" data-q="审查滨海应急指挥平台项目的合同">合同审查 Agent</button>
+  </div>
+  <div id="inputBar">
+    <input id="input" placeholder="写下你的问题…" autocomplete="off">
+    <button id="send">发送</button>
+  </div>
+</div>
+
+<script>
+  const chat = document.getElementById('chat');
+  const input = document.getElementById('input');
+  const send = document.getElementById('send');
+  const sessionId = 'web-' + Date.now();   // 每次刷新开新会话，多轮记忆从本轮开始
+  // 可选访问口令：链接带 ?token=xxx 时所有 /api 请求带上 X-Access-Token 头
+  const ACCESS_TOKEN = new URLSearchParams(location.search).get('token') || '';
+  const authHeaders = () => (ACCESS_TOKEN ? { 'X-Access-Token': ACCESS_TOKEN } : {});
+  const scrollBottom = () => { chat.scrollTop = chat.scrollHeight; };
+
+  // 刊期日期（每天打开显示当天）
+  document.getElementById('issueDate').textContent =
+    new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
+
+  // 报头服务状态：/api/health 探活
+  (function pingHealth() {
+    const dot = document.getElementById('healthDot');
+    const label = document.getElementById('statusText');
+    fetch('/api/health', { headers: authHeaders() })
+      .then(r => r.json())
+      .then(h => {
+        const ok = h.status === 'ok';
+        dot.classList.add(ok ? 'ok' : 'bad');
+        label.textContent = ok ? '服务在线' : '依赖异常';
+      })
+      .catch(() => { dot.classList.add('bad'); label.textContent = '连接失败'; });
+  })();
+
+  function addMsg(role, text, meta, sql) {
+    const div = document.createElement('div');
+    div.className = 'msg ' + role;
+    const seal = document.createElement('div');
+    seal.className = 'seal';
+    seal.textContent = role === 'bot' ? '答' : '问';
+    const body = document.createElement('div');
+    body.className = 'body';
+    if (meta) {
+      const m = document.createElement('div');
+      m.className = 'meta';
+      m.innerHTML = meta;
+      body.appendChild(m);
+    }
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble' + (sql ? ' sql-bubble' : '') +
+      (role === 'bot' && !sql && String(text).length > 80 ? ' long' : '');
+    if (sql) {
+      const code = document.createElement('code');
+      code.textContent = text;
+      bubble.appendChild(code);
+      const copy = document.createElement('button');
+      copy.className = 'copy-btn';
+      copy.textContent = '复制';
+      copy.onclick = () => {
+        const done = () => { copy.textContent = '已复制'; setTimeout(() => { copy.textContent = '复制'; }, 1400); };
+        if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => {});
+        else done();
+      };
+      bubble.appendChild(copy);
+    } else {
+      bubble.textContent = text;
+    }
+    body.appendChild(bubble);
+    div.appendChild(seal);
+    div.appendChild(body);
+    chat.appendChild(div);
+    scrollBottom();
+    return div;
+  }
+
+  // 读者反馈闭环：每条回答下 👍/👎 → POST /api/feedback 落库
+  function attachFeedback(div, jobId) {
+    const host = div.querySelector('.body') || div;
+    const bar = document.createElement('div');
+    bar.className = 'fb-bar';
+    const make = (label, rating) => {
+      const b = document.createElement('button');
+      b.className = 'fb-btn';
+      b.textContent = label;
+      b.onclick = async () => {
+        try {
+          await fetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeaders() },
+            body: JSON.stringify({ job_id: jobId, session_id: sessionId, rating }),
+          });
+          bar.textContent = rating === 1 ? '感谢反馈：👍 有用' : '感谢反馈：已记录，我们会改进';
+        } catch (e) { bar.textContent = '反馈失败，请稍后再试'; }
+      };
+      return b;
+    };
+    bar.appendChild(make('👍 有用', 1));
+    bar.appendChild(make('👎 没用', -1));
+    host.appendChild(bar);
+    scrollBottom();
+  }
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  function addTyping() {
+    const div = document.createElement('div');
+    div.className = 'msg bot';
+    div.innerHTML = '<div class="seal">答</div><div class="body"><div class="bubble typing-bubble">' +
+      '<span class="dots"><i></i><i></i><i></i></span><span class="typing-text">发送中…</span></div></div>';
+    chat.appendChild(div);
+    scrollBottom();
+    return div;
+  }
+
+  function addError(text, retryText) {
+    const div = document.createElement('div');
+    div.className = 'msg bot';
+    const seal = document.createElement('div');
+    seal.className = 'seal';
+    seal.textContent = '答';
+    const body = document.createElement('div');
+    body.className = 'body';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+    body.appendChild(bubble);
+    if (retryText) {
+      const btn = document.createElement('button');
+      btn.className = 'retry-btn';
+      btn.textContent = '重试';
+      btn.onclick = () => { div.remove(); ask(retryText); };
+      body.appendChild(btn);
+    }
+    div.appendChild(seal);
+    div.appendChild(body);
+    chat.appendChild(div);
+    scrollBottom();
+  }
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // 合同审查 Agent 结果卡：风险徽章 + 报告 + findings 卡片 + 工具轨迹
+  function renderAgentReport(d, jobId) {
+    const div = document.createElement('div');
+    div.className = 'msg bot';
+    const seal = document.createElement('div');
+    seal.className = 'seal';
+    seal.textContent = '审';
+    const body = document.createElement('div');
+    body.className = 'body';
+    const rep = d.report || {};
+    const lv = rep.risk_level || '-';
+    const cls = lv === '高' ? 'lv-high' : (lv === '中' ? 'lv-mid' : (lv === '低' ? 'lv-low' : 'lv-none'));
+    const m = document.createElement('div');
+    m.className = 'meta';
+    m.innerHTML = `<span class="tag">agent</span><span class="tag">${esc(d.source || '合同审查Agent')}</span>` +
+      `<span class="risk-badge ${cls}">风险 ${esc(lv)}</span>`;
+    body.appendChild(m);
+    const pre = document.createElement('div');
+    pre.className = 'bubble agent-report';
+    pre.textContent = d.answer || '';
+    body.appendChild(pre);
+    const fs = rep.findings || [];
+    if (fs.length) {
+      const list = document.createElement('div');
+      list.className = 'agent-findings';
+      fs.forEach(f => {
+        const card = document.createElement('div');
+        card.className = 'finding ' + (f.level === '高' ? 'lv-high' : (f.level === '中' ? 'lv-mid' : 'lv-low'));
+        const pol = (f.policy || []).map(p => `<span class="policy-src">${esc(p.topic || p.source || '')}</span>`).join(' ');
+        card.innerHTML = `<div class="f-title"><b>[${esc(f.level)}] ${esc(f.title)}</b><span class="f-cno">${esc(f.contract_no || '')}</span></div>` +
+          `<div class="f-detail">${esc(f.detail || '')}</div>` +
+          (pol ? `<div class="f-policy">制度依据：${pol}</div>` : '');
+        list.appendChild(card);
+      });
+      body.appendChild(list);
+    }
+    const tr = d.trace || [];
+    if (tr.length) {
+      const det = document.createElement('details');
+      det.className = 'agent-trace';
+      det.innerHTML = '<summary>工具调用轨迹（' + tr.length + ' 步）</summary>' + tr.map(t =>
+        `<div class="trace-step"><span class="t-step">${esc(t.step)}</span>` +
+        `<span class="t-tool">${esc(t.tool)}</span>` +
+        `<span class="t-out">${esc(t.output)}</span></div>`).join('');
+      body.appendChild(det);
+    }
+    div.appendChild(seal);
+    div.appendChild(body);
+    chat.appendChild(div);
+    attachFeedback(div, jobId);
+    scrollBottom();
+  }
+
+  // 合同审查 Agent：提交 /api/agent/review → 轮询 → 报告卡
+  async function askAgent(preset) {
+    const q = (typeof preset === 'string' ? preset : input.value).trim();
+    if (!q) return;
+    if (typeof preset !== 'string') input.value = '';
+    addMsg('user', q);
+    send.disabled = true;
+    const typing = addTyping();
+    const typingText = typing.querySelector('.typing-text');
+    const setTyping = t => { typingText.textContent = t; scrollBottom(); };
+    try {
+      let data = null;
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const resp = await fetch('/api/agent/review', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
+          body: JSON.stringify({ question: q, session_id: sessionId }),
+        });
+        data = await resp.json();
+        if (resp.ok) break;
+        if (resp.status === 429) {
+          setTyping('上一个问题还在排队，马上自动重试…');
+          await sleep(5000);
+          continue;
+        }
+        typing.remove(); addError('出错了：' + (data.detail || resp.status), q); return;
+      }
+      if (!data || !data.job_id) { typing.remove(); addError('排队繁忙，请稍后重试。', q); return; }
+      const jobId = data.job_id;
+      for (let i = 0; i < 240; i++) {
+        await sleep(1200);
+        let r2, j;
+        try {
+          r2 = await fetch('/api/job/' + jobId, { headers: authHeaders() });
+          j = await r2.json();
+        } catch (e) { continue; }
+        if (!r2.ok) { typing.remove(); addError('出错了：' + (j.detail || r2.status), q); return; }
+        if (j.status === 'queued') { setTyping(`排队中… 前面还有 ${j.queue_position} 个问题`); continue; }
+        if (j.status === 'running') { setTyping('Agent 执行中：定位合同 → 拉数据 → 规则体检 → 制度取证…'); continue; }
+        typing.remove();
+        if (j.status === 'done') { renderAgentReport(j.result || {}, jobId); return; }
+        addError('出错了：' + (j.error || '未知错误'), q);
+        return;
+      }
+      typing.remove();
+      addError('等待超时，请重试。', q);
+    } catch (e) {
+      typing.remove();
+      addError('网络错误：请确认后端 server.py 已启动。', q);
+    } finally {
+      send.disabled = false;
+    }
+  }
+
+  async function ask(preset) {
+    const q = (typeof preset === 'string' ? preset : input.value).trim();
+    if (!q) return;
+    // 以「审查/合同审查」开头 → 自动进入合同审查 Agent
+    if (/^(审查|合同审查)/.test(q)) return askAgent(q);
+    if (typeof preset !== 'string') input.value = '';
+    addMsg('user', q);
+    send.disabled = true;
+    const typing = addTyping();
+    const typingText = typing.querySelector('.typing-text');
+    const setTyping = t => { typingText.textContent = t; scrollBottom(); };
+    try {
+      // 1) 提交任务（立即返回 job_id）——不再长等 30s+，避免网关/隧道超时断连
+      let data = null;
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const resp = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
+          body: JSON.stringify({ question: q, session_id: sessionId }),
+        });
+        data = await resp.json();
+        if (resp.ok) break;
+        if (resp.status === 429) {
+          // 同会话上一个问题还在排队：自动等 5s 重试，不用人手点
+          setTyping('上一个问题还在排队，马上自动重试…');
+          await sleep(5000);
+          continue;
+        }
+        typing.remove(); addError('出错了：' + (data.detail || resp.status), q); return;
+      }
+      if (!data || !data.job_id) { typing.remove(); addError('排队繁忙，请稍后重试。', q); return; }
+      const jobId = data.job_id;
+      // 2) 轮询结果；排队中显示位次
+      for (let i = 0; i < 240; i++) {
+        await sleep(1200);
+        let r2, j;
+        try {
+          r2 = await fetch('/api/job/' + jobId, { headers: authHeaders() });
+          j = await r2.json();
+        } catch (e) {
+          // 单次轮询网络抖动（隧道/SSL 握手超时）不中断，继续等这个 job 的结果
+          continue;
+        }
+        if (!r2.ok) { typing.remove(); addError('出错了：' + (j.detail || r2.status), q); return; }
+        if (j.status === 'queued') { setTyping(`排队中… 前面还有 ${j.queue_position} 个问题`); continue; }
+        if (j.status === 'running') { setTyping('思考中…'); continue; }
+        typing.remove();
+        if (j.status === 'done') {
+          const d = j.result || {};
+          const meta = `<span class="tag">${d.intent}</span><span class="tag">${d.source}</span>`;
+          const answerDiv = addMsg('bot', d.answer, meta);
+          attachFeedback(answerDiv, jobId);
+          if (d.intent === 'sql' && d.sql) addMsg('bot', d.sql, '<span class="tag">执行 SQL</span>', true);
+          return;
+        }
+        addError('出错了：' + (j.error || '未知错误'), q);
+        return;
+      }
+      typing.remove();
+      addError('等待超时，请重试。', q);
+    } catch (e) {
+      typing.remove();
+      addError('网络错误：请确认后端 server.py 已启动。', q);
+    } finally {
+      send.disabled = false;
+    }
+  }
+
+  send.onclick = () => ask();
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
+  document.querySelectorAll('.chip').forEach(c => {
+    c.addEventListener('click', () => ask(c.dataset.q));
+  });
+  addMsg('bot',
+    '你好，我是财务智能助手。可以：\n1. 查数据（合同/收付款/财务三表）——如「天晟2026年二季度服务类收款合同税额合计多少？」\n2. 问制度口径——如「对甲签证为什么要三方确认？」\n3. 多轮追问——先问收款合同，再问「那施工类的税额呢？」\n4. 合同审查 Agent——如「审查滨海应急指挥平台项目的合同」（风险等级 + 证据 + 工具轨迹）',
+    '<span class="tag">系统</span>');
+</script>
+</body>
+</html>

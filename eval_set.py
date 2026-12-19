@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Step3 评估集：20 条真实 rag/sql/chat 问答 → 跑整条 LangGraph 链路
 # 统计：意图分类准确率 + 各路任务命中（SQL 走通并命中数值锚点 / RAG 命中要点）
-import sys
+import sys, os, uuid
 sys.stdout.reconfigure(encoding='utf-8')
 from graph import build_graph   # ← 同目录导入；评估就是反复造图+invoke
 
@@ -18,13 +18,13 @@ QAS = [
     ('物业板块付款合同里单一合同金额最高的前三名是哪些？',    'sql', 'SQL查询', ['2000000']),
     ('印花税率0.1%的收款合同有哪些？',                        'sql', 'SQL查询', ['0.0010']),
     # ---- RAG 路：7 条（来源前缀 = M3 向量化后的实际来源「RAG向量检索」，M2 时代为「RAG制度口径」）----
-    ('对甲签证为什么要三方确认？',  'rag', 'RAG向量检索', ['三方', '监理', '签证']),
-    ('过程结算和最终结算有什么区别？',      'rag', 'RAG向量检索', ['过程结算', '最终结算']),
-    ('收款合同和付款合同的结算规则是什么？', 'rag', 'RAG向量检索', ['收', '付']),
-    ('合同税金是怎么计算的？',              'rag', 'RAG向量检索', ['税率', '不含税']),
-    ('为什么付款要先票后付？',              'rag', 'RAG向量检索', ['票', '付']),
-    ('签证结算的流程规范是什么？',          'rag', 'RAG向量检索', ['签证', '确认']),
-    ('发票管理有什么规范要求？',            'rag', 'RAG向量检索', ['发票', '规范']),
+    ('对甲签证为什么要三方确认？',  'rag', 'RAG', ['三方', '监理', '签证']),
+    ('过程结算和最终结算有什么区别？',      'rag', 'RAG', ['过程结算', '最终结算']),
+    ('收款合同和付款合同的结算规则是什么？', 'rag', 'RAG', ['收', '付']),
+    ('合同税金是怎么计算的？',              'rag', 'RAG', ['税率', '不含税']),
+    ('为什么付款要先票后付？',              'rag', 'RAG', ['票', '付']),
+    ('签证结算的流程规范是什么？',          'rag', 'RAG', ['签证', '确认']),
+    ('发票管理有什么规范要求？',            'rag', 'RAG', ['发票', '规范']),
     # ---- CHAT 路：3 条 ----
     ('你好',        'chat', '闲聊', []),
     ('你是谁？',    'chat', '闲聊', []),
@@ -35,12 +35,14 @@ QAS = [
 
 def run():
     app = build_graph()
+    # 检查点已持久化（SqliteSaver）：每轮评估用新 thread_id，避免上轮历史串进本轮
+    run_id = uuid.uuid4().hex[:6]
     lines = [f'=== Step3 评估集（{len(QAS)} 条）===\n']
     stat = {'intent_ok': 0, 'task_ok': 0, 'sql_road': 0, 'sql_ok': 0,
             'rag_road': 0, 'rag_ok': 0, 'chat_road': 0, 'chat_ok': 0}
     for i, (q, exp_intent, exp_src, anchors) in enumerate(QAS, 1):
         exp_road = 'sql' if exp_intent == 'sql' else exp_intent
-        out = app.invoke({'question': q}, {'configurable': {'thread_id': f'ev{i}'}})
+        out = app.invoke({'question': q}, {'configurable': {'thread_id': f'ev{i}-{run_id}'}})
         intent = out['intent']; src = out['source']; ans = str(out['answer'])
 
         intent_ok = (intent == exp_intent)
@@ -80,7 +82,7 @@ def run():
     if total_road:
         lines.append(f'全路任务综合命中: {total_ok}/{total_road} = {total_ok/total_road*100:.1f}%')
 
-    with open(r'C:\Users\26647\Desktop\CHATBI\eval_report.txt', 'w', encoding='utf-8') as f:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'eval_report.txt'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines))
     print(f'  done: intent={stat["intent_ok"]}/{n}  sql={stat["sql_ok"]}/{stat["sql_road"]} '
           f'rag={stat["rag_ok"]}/{stat["rag_road"]}  chat={stat["chat_ok"]}/{stat["chat_road"]}')

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CHATBI 财务智能检索</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:-apple-system,"Microsoft YaHei",sans-serif; background:#f0f2f5; height:100vh; display:flex; flex-direction:column; }
+  header { background:#1f6feb; color:#fff; padding:14px 20px; }
+  header h1 { font-size:18px; }
+  header p { font-size:12px; opacity:.85; margin-top:2px; }
+  #chat { flex:1; overflow-y:auto; padding:20px; max-width:900px; margin:0 auto; width:100%; }
+  .msg { margin-bottom:14px; display:flex; flex-direction:column; }
+  .msg.user { align-items:flex-end; }
+  .msg.bot { align-items:flex-start; }
+  .bubble { max-width:85%; padding:10px 14px; border-radius:10px; font-size:14px; line-height:1.6; white-space:pre-wrap; word-break:break-word; }
+  .msg.user .bubble { background:#1f6feb; color:#fff; border-top-right-radius:2px; }
+  .msg.bot .bubble { background:#fff; border:1px solid #e0e0e0; border-top-left-radius:2px; }
+  .meta { font-size:11px; color:#999; margin-top:4px; }
+  .msg.bot .meta { align-self:flex-start; }
+  .msg.user .meta { align-self:flex-end; }
+  .tag { display:inline-block; background:#eef3ff; color:#1f6feb; border-radius:4px; padding:1px 6px; margin-right:4px; }
+  .sql-bubble { background:#1e1e1e; color:#d4d4d4; font-family:Consolas,monospace; font-size:12px; }
+  #inputBar { border-top:1px solid #e0e0e0; background:#fff; padding:12px 20px; display:flex; gap:10px; max-width:900px; margin:0 auto; width:100%; }
+  #input { flex:1; border:1px solid #d0d0d0; border-radius:8px; padding:10px 12px; font-size:14px; outline:none; }
+  #input:focus { border-color:#1f6feb; }
+  #send { background:#1f6feb; color:#fff; border:none; border-radius:8px; padding:0 22px; font-size:14px; cursor:pointer; }
+  #send:disabled { background:#b3c7ef; cursor:not-allowed; }
+  .typing { color:#999; font-size:13px; padding:6px 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CHATBI · 财务智能检索演示</h1>
+  <p>LangGraph 工作流：意图路由 / SQL 五层护栏 / 审批规则引擎 / 混合检索+领域加权+重排 / 多轮记忆</p>
+</header>
+<div id="chat"></div>
+<div id="inputBar">
+  <input id="input" placeholder="试试：天晟2026年二季度服务类收款合同税额合计多少？">
+  <button id="send">发送</button>
+</div>
+<script>
+  const chat = document.getElementById('chat');
+  const input = document.getElementById('input');
+  const send = document.getElementById('send');
+  const sessionId = 'web-' + Date.now();   // 每次刷新开新会话，多轮记忆从本轮开始
+  // 可选访问口令：链接带 ?token=xxx 时所有 /api 请求带上 X-Access-Token 头
+  const ACCESS_TOKEN = new URLSearchParams(location.search).get('token') || '';
+  const authHeaders = () => (ACCESS_TOKEN ? { 'X-Access-Token': ACCESS_TOKEN } : {});
+
+  function addMsg(role, text, meta, sql) {
+    const div = document.createElement('div');
+    div.className = 'msg ' + role;
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble' + (sql ? ' sql-bubble' : '');
+    bubble.textContent = text;
+    div.appendChild(bubble);
+    if (meta) {
+      const m = document.createElement('div');
+      m.className = 'meta';
+      m.innerHTML = meta;
+      div.appendChild(m);
+    }
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+    return div;
+  }
+
+  // 用户反馈闭环：每条回答下 👍/👎 → POST /api/feedback 落库
+  function attachFeedback(div, jobId) {
+    const bar = document.createElement('div');
+    bar.style.cssText = 'margin-top:4px;display:flex;gap:6px;align-items:center;';
+    const make = (label, rating) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.style.cssText = 'padding:2px 8px;border:1px solid #d0d0d0;background:#fff;border-radius:10px;cursor:pointer;font-size:11px;color:#666;';
+      b.onclick = async () => {
+        try {
+          await fetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeaders() },
+            body: JSON.stringify({ job_id: jobId, session_id: sessionId, rating }),
+          });
+          bar.textContent = rating === 1 ? '感谢反馈：👍 有用' : '感谢反馈：已记录，我们会改进';
+        } catch (e) { bar.textContent = '反馈失败，请稍后再试'; }
+      };
+      return b;
+    };
+    bar.appendChild(make('👍 有用', 1));
+    bar.appendChild(make('👎 没用', -1));
+    div.appendChild(bar);
+    chat.scrollTop = chat.scrollHeight;
+  }
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  function addError(text, retryText) {
+    const div = document.createElement('div');
+    div.className = 'msg bot';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+    div.appendChild(bubble);
+    if (retryText) {
+      const btn = document.createElement('button');
+      btn.textContent = '重试';
+      btn.style.cssText = 'margin-top:6px;padding:4px 12px;border:1px solid #1f6feb;color:#1f6feb;background:#fff;border-radius:6px;cursor:pointer;font-size:12px;align-self:flex-start;';
+      btn.onclick = () => { div.remove(); ask(retryText); };
+      div.appendChild(btn);
+    }
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+  }
+
+  async function ask(preset) {
+    const q = (typeof preset === 'string' ? preset : input.value).trim();
+    if (!q) return;
+    if (typeof preset !== 'string') input.value = '';
+    addMsg('user', q);
+    send.disabled = true;
+    const typing = document.createElement('div');
+    typing.className = 'typing';
+    typing.textContent = '发送中…';
+    chat.appendChild(typing);
+    chat.scrollTop = chat.scrollHeight;
+    const setTyping = t => { typing.textContent = t; chat.scrollTop = chat.scrollHeight; };
+    try {
+      // 1) 提交任务（立即返回 job_id）——不再长等 30s+，避免网关/隧道超时断连
+      let data = null;
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const resp = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
+          body: JSON.stringify({ question: q, session_id: sessionId }),
+        });
+        data = await resp.json();
+        if (resp.ok) break;
+        if (resp.status === 429) {
+          // 同会话上一个问题还在排队：自动等 5s 重试，不用人手点
+          setTyping('上一个问题还在排队，马上自动重试…');
+          await sleep(5000);
+          continue;
+        }
+        typing.remove(); addError('出错了：' + (data.detail || resp.status), q); return;
+      }
+      if (!data || !data.job_id) { typing.remove(); addError('排队繁忙，请稍后重试。', q); return; }
+      const jobId = data.job_id;
+      // 2) 轮询结果；排队中显示位次
+      for (let i = 0; i < 240; i++) {
+        await sleep(1200);
+        let r2, j;
+        try {
+          r2 = await fetch('/api/job/' + jobId, { headers: authHeaders() });
+          j = await r2.json();
+        } catch (e) {
+          // 单次轮询网络抖动（隧道/SSL 握手超时）不中断，继续等这个 job 的结果
+          continue;
+        }
+        if (!r2.ok) { typing.remove(); addError('出错了：' + (j.detail || r2.status), q); return; }
+        if (j.status === 'queued') { setTyping(`排队中… 前面还有 ${j.queue_position} 个问题`); continue; }
+        if (j.status === 'running') { setTyping('思考中…'); continue; }
+        typing.remove();
+        if (j.status === 'done') {
+          const d = j.result || {};
+          const meta = `<span class="tag">${d.intent}</span><span class="tag">${d.source}</span>`;
+          const answerDiv = addMsg('bot', d.answer, meta);
+          attachFeedback(answerDiv, jobId);
+          if (d.intent === 'sql' && d.sql) addMsg('bot', d.sql, '<span class="tag">执行 SQL</span>', true);
+          return;
+        }
+        addError('出错了：' + (j.error || '未知错误'), q);
+        return;
+      }
+      typing.remove();
+      addError('等待超时，请重试。', q);
+    } catch (e) {
+      typing.remove();
+      addError('网络错误：请确认后端 server.py 已启动。', q);
+    } finally {
+      send.disabled = false;
+    }
+  }
+
+  send.onclick = () => ask();
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
+  addMsg('bot',
+    '你好，我是财务智能助手。可以：\n1. 查数据（合同/收付款/财务三表）——如「天晟2026年二季度服务类收款合同税额合计多少？」\n2. 问制度口径——如「对甲签证为什么要三方确认？」\n3. 多轮追问——先问收款合同，再问「那施工类的税额呢？」',
+    '<span class="tag">系统</span>');
+</script>
+</body>
+</html>

@@ -3,102 +3,693 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CHATBI 财务智能检索</title>
+<title>CHATBI · 财务智能检索与合同审查 Agent</title>
 <style>
-  * { margin:0; padding:0; box-sizing:border-box; }
-  body { font-family:-apple-system,"Microsoft YaHei",sans-serif; background:#f0f2f5; height:100vh; display:flex; flex-direction:column; }
-  header { background:#1f6feb; color:#fff; padding:14px 20px; }
-  header h1 { font-size:18px; }
-  header p { font-size:12px; opacity:.85; margin-top:2px; }
-  #chat { flex:1; overflow-y:auto; padding:20px; max-width:900px; margin:0 auto; width:100%; }
-  .msg { margin-bottom:14px; display:flex; flex-direction:column; }
-  .msg.user { align-items:flex-end; }
-  .msg.bot { align-items:flex-start; }
-  .bubble { max-width:85%; padding:10px 14px; border-radius:10px; font-size:14px; line-height:1.6; white-space:pre-wrap; word-break:break-word; }
-  .msg.user .bubble { background:#1f6feb; color:#fff; border-top-right-radius:2px; }
-  .msg.bot .bubble { background:#fff; border:1px solid #e0e0e0; border-top-left-radius:2px; }
-  .meta { font-size:11px; color:#999; margin-top:4px; }
-  .msg.bot .meta { align-self:flex-start; }
-  .msg.user .meta { align-self:flex-end; }
-  .tag { display:inline-block; background:#eef3ff; color:#1f6feb; border-radius:4px; padding:1px 6px; margin-right:4px; }
-  .sql-bubble { background:#1e1e1e; color:#d4d4d4; font-family:Consolas,monospace; font-size:12px; }
-  #inputBar { border-top:1px solid #e0e0e0; background:#fff; padding:12px 20px; display:flex; gap:10px; max-width:900px; margin:0 auto; width:100%; }
-  #input { flex:1; border:1px solid #d0d0d0; border-radius:8px; padding:10px 12px; font-size:14px; outline:none; }
-  #input:focus { border-color:#1f6feb; }
-  #send { background:#1f6feb; color:#fff; border:none; border-radius:8px; padding:0 22px; font-size:14px; cursor:pointer; }
-  #send:disabled { background:#b3c7ef; cursor:not-allowed; }
-  .typing { color:#999; font-size:13px; padding:6px 2px; }
+  :root {
+    --text: #eef2ff;
+    --muted: #9aa6cc;
+    --accent: #6ea8ff;
+    --accent2: #b388ff;
+    --accent3: #4fe3c1;
+    --ok: #4ade80;
+    --glass: rgba(255, 255, 255, .07);
+    --glass-strong: rgba(255, 255, 255, .11);
+    --stroke: rgba(255, 255, 255, .16);
+    --stroke-soft: rgba(255, 255, 255, .085);
+    --font-sans: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Consolas, "Cascadia Code", monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--font-sans);
+    background: #050816;
+    color: var(--text);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ============ 动态极光背景層 ============ */
+  .bg { position: fixed; inset: 0; overflow: hidden; z-index: 0; background:
+      radial-gradient(1200px 800px at 15% 10%, #0d1a4a 0%, transparent 60%),
+      radial-gradient(1000px 700px at 85% 90%, #24104d 0%, transparent 60%),
+      linear-gradient(160deg, #040613 0%, #070b22 50%, #060919 100%); }
+  .blob { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .55; will-change: transform; }
+  .b1 { width: 520px; height: 520px; left: -120px; top: -140px;
+        background: radial-gradient(circle at 30% 30%, #3b82f6, transparent 65%);
+        animation: drift1 18s ease-in-out infinite alternate; }
+  .b2 { width: 460px; height: 460px; right: -100px; top: 8%;
+        background: radial-gradient(circle at 60% 40%, #8b5cf6, transparent 65%);
+        animation: drift2 22s ease-in-out infinite alternate; }
+  .b3 { width: 560px; height: 560px; left: 18%; bottom: -220px;
+        background: radial-gradient(circle at 50% 50%, #14b8a6, transparent 62%);
+        opacity: .38; animation: drift3 26s ease-in-out infinite alternate; }
+  .b4 { width: 360px; height: 360px; right: 14%; bottom: 12%;
+        background: radial-gradient(circle at 50% 50%, #ec4899, transparent 66%);
+        opacity: .26; animation: drift4 20s ease-in-out infinite alternate; }
+  @keyframes drift1 { from { transform: translate(0,0) scale(1); } to { transform: translate(120px,80px) scale(1.15); } }
+  @keyframes drift2 { from { transform: translate(0,0) scale(1); } to { transform: translate(-90px,110px) scale(1.1); } }
+  @keyframes drift3 { from { transform: translate(0,0) scale(1); } to { transform: translate(80px,-120px) scale(1.18); } }
+  @keyframes drift4 { from { transform: translate(0,0) scale(1); } to { transform: translate(-70px,-60px) scale(1.12); } }
+
+  /* 细网格 + 噪点，增加玻璃质感 */
+  .grid-overlay { position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);
+    background-size: 56px 56px;
+    -webkit-mask-image: radial-gradient(circle at 50% 40%, rgba(0,0,0,.9), transparent 78%);
+    mask-image: radial-gradient(circle at 50% 40%, rgba(0,0,0,.9), transparent 78%); }
+  body::after { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .05;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+  /* ============ 玻璃拟态主容器 ============ */
+  .app {
+    position: relative; z-index: 1;
+    max-width: 1100px; height: calc(100vh - 36px); margin: 18px auto;
+    display: flex; flex-direction: column;
+    border-radius: 30px;
+    background: linear-gradient(155deg, rgba(255,255,255,.095), rgba(255,255,255,.03) 45%, rgba(255,255,255,.055));
+    border: 1px solid var(--stroke);
+    box-shadow: 0 36px 90px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(255,255,255,.05);
+    backdrop-filter: blur(26px) saturate(160%);
+    -webkit-backdrop-filter: blur(26px) saturate(160%);
+    overflow: hidden;
+  }
+
+  /* ============ 顶栏 ============ */
+  .topbar {
+    position: relative; display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; padding: 16px 24px; flex: none;
+    background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.01));
+    border-bottom: 1px solid var(--stroke-soft);
+  }
+  .topbar::after { content: ""; position: absolute; left: 0; bottom: -1px; height: 1px; width: 100%;
+    background: linear-gradient(90deg, transparent, rgba(110,168,255,.9), rgba(179,136,255,.9), rgba(79,227,193,.7), transparent);
+    background-size: 200% 100%; animation: slideLine 6s linear infinite; opacity: .65; }
+  @keyframes slideLine { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+  .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 14px; flex: none;
+    display: grid; place-items: center;
+    background: conic-gradient(from 140deg, #5b8cff, #a78bfa, #34d399, #38bdf8, #5b8cff);
+    box-shadow: 0 0 0 1px rgba(255,255,255,.35) inset, 0 8px 24px rgba(96,130,255,.45);
+    animation: hueSpin 9s linear infinite;
+  }
+  .logo span { font-weight: 800; font-size: 14px; letter-spacing: .06em; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.35); }
+  @keyframes hueSpin { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
+  .brand-text { min-width: 0; }
+  .brand-text h1 { font-size: 17px; font-weight: 750; letter-spacing: .03em; display: flex; align-items: baseline; gap: 10px;
+    background: linear-gradient(90deg, #ffffff, #bfd4ff, #e4d3ff, #ffffff);
+    background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: shimmerText 7s linear infinite; }
+  @keyframes shimmerText { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  .brand-text h1 .brand-sub { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: .2em;
+    -webkit-text-fill-color: var(--muted); }
+  .brand-text p { margin-top: 3px; font-size: 11.5px; color: var(--muted); letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .top-right { display: flex; align-items: center; gap: 8px; flex: none; }
+  .feature-pill { padding: 5px 10px; border-radius: 999px; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase;
+    color: #cdd8ff; background: rgba(255,255,255,.055); border: 1px solid var(--stroke-soft); }
+  .status { display: inline-flex; align-items: center; gap: 8px; padding: 6px 13px; border-radius: 999px;
+    font-size: 11.5px; color: #d7e1ff; background: rgba(255,255,255,.06); border: 1px solid var(--stroke-soft);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; position: relative; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 12px rgba(74,222,128,.9); }
+  .dot.ok::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid rgba(74,222,128,.5);
+    animation: ping 1.8s cubic-bezier(0,0,.2,1) infinite; }
+  .dot.bad { background: #fb7185; box-shadow: 0 0 12px rgba(251,113,133,.8); }
+  @keyframes ping { 0% { transform: scale(.6); opacity: .9; } 80%, 100% { transform: scale(1.9); opacity: 0; } }
+
+  /* ============ 消息区 ============ */
+  #chat { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 24px 10px; scroll-behavior: smooth; }
+  #chat::-webkit-scrollbar { width: 8px; }
+  #chat::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); border-radius: 999px; }
+  #chat::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.28); }
+
+  .msg { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 20px;
+    animation: msgIn .5s cubic-bezier(.16,1,.3,1) both; }
+  .msg.user { flex-direction: row-reverse; }
+  @keyframes msgIn { from { opacity: 0; transform: translateY(14px) scale(.985); filter: blur(6px); }
+                     to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); } }
+
+  .avatar { width: 34px; height: 34px; border-radius: 12px; flex: none; margin-top: 2px;
+    display: grid; place-items: center; font-size: 11px; font-weight: 700; letter-spacing: .5px; color: #fff; }
+  .msg.bot .avatar { background: linear-gradient(135deg, #5b8cff, #a78bfa);
+    box-shadow: 0 6px 18px rgba(100,120,255,.4), inset 0 1px 0 rgba(255,255,255,.35); }
+  .msg.user .avatar { background: rgba(255,255,255,.1); border: 1px solid var(--stroke);
+    color: #dbe4ff; box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+
+  .body { max-width: 82%; display: flex; flex-direction: column; min-width: 0; }
+  .msg.user .body { align-items: flex-end; }
+  .meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; font-size: 11px; color: var(--muted); }
+  .tag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+    background: rgba(110,168,255,.14); border: 1px solid rgba(110,168,255,.3); color: #c9dcff; font-size: 11px; letter-spacing: .03em; }
+
+  .bubble { padding: 12px 16px; border-radius: 18px; font-size: 14px; line-height: 1.75;
+    white-space: pre-wrap; word-break: break-word; }
+  .msg.bot .bubble { background: rgba(255,255,255,.06); border: 1px solid var(--stroke-soft);
+    border-top-left-radius: 6px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 12px 30px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.09); }
+  .msg.user .bubble { background: linear-gradient(135deg, rgba(96,140,255,.95), rgba(150,105,255,.92));
+    border: 1px solid rgba(255,255,255,.24); border-top-right-radius: 6px;
+    box-shadow: 0 12px 28px rgba(96,110,255,.35), inset 0 1px 0 rgba(255,255,255,.3); color: #fff; }
+
+  /* 欢迎卡片 */
+  .welcome-title { font-size: 15.5px; font-weight: 700; color: #fff; margin-bottom: 4px; letter-spacing: .02em; }
+  .welcome-sub { font-size: 12.5px; color: var(--muted); margin-bottom: 12px; line-height: 1.65; }
+  .feature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; white-space: normal; }
+  .feat { padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.045);
+    border: 1px solid var(--stroke-soft); display: flex; flex-direction: column; gap: 2px;
+    transition: .25s; }
+  .feat:hover { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.22); transform: translateY(-1px); }
+  .feat b { font-size: 12.5px; color: #e9efff; letter-spacing: .02em; }
+  .feat span { font-size: 11.5px; color: var(--muted); }
+
+  /* 思考态 */
+  .typing-bubble { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; }
+  .dots { display: inline-flex; gap: 4px; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: #8fb4ff; animation: bounceDot 1.2s infinite ease-in-out; }
+  .dots i:nth-child(2) { animation-delay: .15s; background: #a99bff; }
+  .dots i:nth-child(3) { animation-delay: .3s; background: #6ee7d0; }
+  @keyframes bounceDot { 0%, 60%, 100% { transform: translateY(0); opacity: .45; }
+                         30% { transform: translateY(-5px); opacity: 1; } }
+
+  /* SQL 卡片 */
+  .sql-bubble { position: relative; background: rgba(2,6,20,.72); border: 1px solid rgba(255,255,255,.12);
+    font-family: var(--font-mono); font-size: 12.5px; line-height: 1.65; color: #cfe0ff;
+    max-height: 260px; overflow: auto; padding-right: 64px; }
+  .sql-bubble code { white-space: pre-wrap; word-break: break-word; font-family: inherit; }
+  .copy-btn { position: absolute; top: 8px; right: 8px; padding: 3px 10px; border-radius: 8px; cursor: pointer;
+    background: rgba(255,255,255,.08); border: 1px solid var(--stroke-soft); color: #cbd5f5; font-size: 11px;
+    font-family: var(--sans, inherit); transition: .2s; }
+  .copy-btn:hover { background: rgba(110,168,255,.2); border-color: rgba(110,168,255,.5); color: #fff; }
+
+  /* 合同审查 Agent 报告卡 */
+  .risk-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; border: 1px solid; }
+  .risk-badge.lv-high, .finding.lv-high { background: rgba(255,107,129,.16); color: #ffa3b0; border-color: rgba(255,107,129,.45); }
+  .risk-badge.lv-mid, .finding.lv-mid { background: rgba(255,184,107,.15); color: #ffd2a6; border-color: rgba(255,184,107,.45); }
+  .risk-badge.lv-low, .finding.lv-low { background: rgba(94,234,212,.13); color: #93f2e2; border-color: rgba(94,234,212,.42); }
+  .finding.lv-high { border-left-color: #ff6b81; }
+  .finding.lv-mid { border-left-color: #ffb86b; }
+  .finding.lv-low { border-left-color: #5eead4; }
+  .risk-badge.lv-none { background: rgba(255,255,255,.08); color: #cbd5f5; border-color: rgba(255,255,255,.22); }
+  .agent-report { max-height: 300px; overflow: auto; font-size: 13px; }
+  .agent-findings { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; max-width: 100%; }
+  .finding { padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.045);
+    border: 1px solid var(--stroke-soft); border-left: 3px solid #6ea8ff; transition: .2s; }
+  .finding:hover { background: rgba(255,255,255,.075); }
+  .f-title { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; color: #eef3ff; font-size: 12.5px; }
+  .f-cno { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .f-detail { color: #c4cfee; font-size: 12.5px; line-height: 1.6; }
+  .f-policy { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+  .policy-src { display: inline-block; padding: 1px 8px; margin-right: 4px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #cfd9ff; font-size: 11px; }
+  .agent-trace { margin-top: 8px; border-radius: 14px; background: rgba(255,255,255,.04);
+    border: 1px solid var(--stroke-soft); padding: 8px 12px; font-size: 12px; color: var(--muted); }
+  .agent-trace summary { cursor: pointer; user-select: none; color: #c9d4f5; }
+  .agent-trace summary:hover { color: #fff; }
+  .trace-step { display: flex; gap: 8px; padding: 4px 0; border-bottom: 1px dashed rgba(255,255,255,.08); }
+  .trace-step:last-child { border-bottom: none; }
+  .t-step { width: 16px; opacity: .55; flex: none; }
+  .t-tool { font-family: var(--font-mono); color: #b9d4ff; white-space: nowrap; }
+  .t-out { opacity: .85; word-break: break-word; }
+
+  /* 反馈 / 错误 / 重试 */
+  .fb-bar { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .fb-btn { padding: 4px 12px; border-radius: 999px; cursor: pointer; transition: .2s;
+    background: rgba(255,255,255,.05); border: 1px solid var(--stroke-soft); color: #cbd5f5;
+    font-size: 11.5px; font-family: inherit; }
+  .fb-btn:hover { background: rgba(110,168,255,.16); border-color: rgba(110,168,255,.45); color: #fff; transform: translateY(-1px); }
+  .fb-btn.active { background: rgba(110,168,255,.25); border-color: rgba(110,168,255,.6); color: #fff; }
+  .retry-btn { margin-top: 8px; padding: 5px 14px; border-radius: 10px; cursor: pointer; align-self: flex-start;
+    background: linear-gradient(135deg, rgba(91,140,255,.9), rgba(155,107,255,.9)); color: #fff;
+    border: 1px solid rgba(255,255,255,.25); font-size: 12px; font-family: inherit; transition: .2s; }
+  .retry-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(110,120,255,.4); }
+
+  /* ============ 底栏 ============ */
+  .dock { flex: none; padding: 12px 24px 16px; display: flex; flex-direction: column; gap: 10px;
+    border-top: 1px solid rgba(255,255,255,.07);
+    background: linear-gradient(180deg, rgba(8,12,32,0), rgba(8,12,32,.38)); }
+  .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px;
+    cursor: pointer; transition: .22s; white-space: nowrap; font-size: 12px; font-family: inherit;
+    background: rgba(255,255,255,.055); border: 1px solid var(--stroke-soft); color: #cfd8f5; }
+  .chip:hover { transform: translateY(-2px); background: rgba(255,255,255,.11); border-color: rgba(255,255,255,.28);
+    color: #fff; box-shadow: 0 8px 20px rgba(0,0,0,.25); }
+  .chip .k { font-size: 9.5px; padding: 1px 6px; border-radius: 6px; letter-spacing: .05em;
+    background: rgba(110,168,255,.18); color: #b9d4ff; border: 1px solid rgba(110,168,255,.22); }
+  .chip.agent { border-color: rgba(179,136,255,.5);
+    background: linear-gradient(135deg, rgba(110,168,255,.16), rgba(179,136,255,.2)); color: #eddfff; }
+  .chip.agent .k { background: rgba(179,136,255,.28); color: #e6d4ff; border-color: rgba(179,136,255,.4); }
+  .chip.agent:hover { border-color: rgba(205,175,255,.8); box-shadow: 0 10px 26px rgba(140,110,255,.35); }
+
+  #inputBar { display: flex; align-items: center; gap: 10px; padding: 7px 7px 7px 18px; border-radius: 18px;
+    background: rgba(255,255,255,.07); border: 1px solid var(--stroke);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 10px 28px rgba(0,0,0,.22);
+    transition: .25s; }
+  #inputBar:focus-within { border-color: rgba(140,170,255,.65);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 0 0 3px rgba(110,168,255,.16), 0 14px 34px rgba(96,120,255,.2);
+    background: rgba(255,255,255,.09); }
+  #input { flex: 1; border: none; outline: none; background: transparent; color: var(--text);
+    font-family: inherit; font-size: 14px; padding: 10px 0; min-width: 0; }
+  #input::placeholder { color: rgba(154,166,204,.85); }
+  #send { padding: 11px 24px; border-radius: 13px; cursor: pointer; transition: .22s;
+    border: 1px solid rgba(255,255,255,.28); color: #fff; font-family: inherit; font-size: 13px;
+    font-weight: 600; letter-spacing: .08em; white-space: nowrap;
+    background: linear-gradient(135deg, #5b8cff, #9b6bff);
+    box-shadow: 0 8px 22px rgba(110,120,255,.38), inset 0 1px 0 rgba(255,255,255,.35); }
+  #send:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08);
+    box-shadow: 0 12px 28px rgba(110,120,255,.5); }
+  #send:active:not(:disabled) { transform: translateY(0) scale(.98); }
+  #send:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  .hint { font-size: 11px; color: rgba(154,166,204,.72); text-align: center; letter-spacing: .02em; }
+
+  /* ============ 响应式 ============ */
+  @media (max-width: 760px) {
+    .app { height: 100vh; margin: 0; border-radius: 0; border: none; }
+    .topbar { padding: 12px 16px; }
+    .brand-text h1 { font-size: 15.5px; }
+    .brand-text h1 .brand-sub { display: none; }
+    .brand-text p { max-width: 180px; }
+    .feature-pill { display: none; }
+    #chat { padding: 18px 14px 8px; }
+    .body { max-width: calc(100% - 44px); }
+    .dock { padding: 10px 14px 12px; }
+    .feature-grid { grid-template-columns: 1fr; }
+    .hint { display: none; }
+    .agent-report { max-height: 360px; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>CHATBI · 财务智能检索演示</h1>
-  <p>LangGraph 工作流：意图路由 / SQL 三层护栏 / 反思重试 / FAISS 向量检索 / 多轮记忆</p>
-</header>
-<div id="chat"></div>
-<div id="inputBar">
-  <input id="input" placeholder="试试：天晟2026年二季度服务类收款合同税额合计多少？">
-  <button id="send">发送</button>
+<div class="bg">
+  <div class="blob b1"></div>
+  <div class="blob b2"></div>
+  <div class="blob b3"></div>
+  <div class="blob b4"></div>
+  <div class="grid-overlay"></div>
 </div>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo"><span>CB</span></div>
+      <div class="brand-text">
+        <h1>CHATBI <span class="brand-sub">财务智能检索</span></h1>
+        <p>LangGraph · 混合检索 RAG · 合同审查 Agent</p>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="feature-pill">Workflow</span>
+      <span class="feature-pill">Agent</span>
+      <span class="status"><span class="dot" id="statusDot"></span><span id="statusText">连接中…</span></span>
+    </div>
+  </header>
+
+  <div id="chat"></div>
+
+  <div class="dock">
+    <div class="chips" id="chips">
+      <button class="chip" data-q="天晟2026年二季度服务类收款合同税额合计多少？"><span class="k">SQL</span>合同税额合计</button>
+      <button class="chip" data-q="经营性支出超过50万元需要谁审批？"><span class="k">规则</span>审批规则</button>
+      <button class="chip" data-q="对甲签证为什么要三方确认？"><span class="k">RAG</span>制度口径</button>
+      <button class="chip" data-q="项目健康度报告看哪些指标？"><span class="k">PDF</span>项目云手册</button>
+      <button class="chip agent" data-q="审查滨海应急指挥平台项目的合同"><span class="k">Agent</span>合同审查</button>
+    </div>
+    <div id="inputBar">
+      <input id="input" placeholder="试试：审查滨海应急指挥平台项目的合同 / 天晟二季度服务类合同税额合计多少？" autocomplete="off">
+      <button id="send">发送</button>
+    </div>
+    <div class="hint">Enter 发送 · 输入“审查 …”或点击「合同审查」进入多步工具 Agent，输出风险报告与工具轨迹</div>
+  </div>
+</div>
+
 <script>
   const chat = document.getElementById('chat');
   const input = document.getElementById('input');
   const send = document.getElementById('send');
-  const sessionId = 'web-' + Date.now();   // 每次刷新开新会话，多轮记忆从本轮开始
+  const sessionId = 'web-' + Date.now();
+  const ACCESS_TOKEN = new URLSearchParams(location.search).get('token') || '';
+  const authHeaders = () => (ACCESS_TOKEN ? { 'X-Access-Token': ACCESS_TOKEN } : {});
+  const scrollBottom = () => { chat.scrollTop = chat.scrollHeight; };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // 顶栏服务状态探活
+  (function pingHealth() {
+    const dot = document.getElementById('statusDot');
+    const label = document.getElementById('statusText');
+    fetch('/api/health', { headers: authHeaders() })
+      .then(r => r.json())
+      .then(h => {
+        const ok = h.status === 'ok';
+        dot.classList.add(ok ? 'ok' : 'bad');
+        label.textContent = ok ? '服务在线' : '依赖异常';
+      })
+      .catch(() => { dot.classList.add('bad'); label.textContent = '连接失败'; });
+  })();
 
   function addMsg(role, text, meta, sql) {
-    const div = document.createElement('div');
-    div.className = 'msg ' + role;
-    const bubble = document.createElement('div');
-    bubble.className = 'bubble' + (sql ? ' sql-bubble' : '');
-    bubble.textContent = text;
-    div.appendChild(bubble);
+    const row = document.createElement('div');
+    row.className = 'msg ' + role;
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.textContent = role === 'bot' ? 'AI' : '我';
+    const body = document.createElement('div');
+    body.className = 'body';
     if (meta) {
       const m = document.createElement('div');
       m.className = 'meta';
       m.innerHTML = meta;
-      div.appendChild(m);
+      body.appendChild(m);
     }
-    chat.appendChild(div);
-    chat.scrollTop = chat.scrollHeight;
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble' + (sql ? ' sql-bubble' : '');
+    if (sql) {
+      const code = document.createElement('code');
+      code.textContent = text;
+      bubble.appendChild(code);
+      const copy = document.createElement('button');
+      copy.className = 'copy-btn';
+      copy.textContent = '复制';
+      copy.onclick = () => {
+        const done = () => { copy.textContent = '已复制'; setTimeout(() => { copy.textContent = '复制'; }, 1400); };
+        if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => {});
+        else done();
+      };
+      bubble.appendChild(copy);
+    } else {
+      bubble.textContent = text;
+    }
+    body.appendChild(bubble);
+    row.appendChild(avatar);
+    row.appendChild(body);
+    chat.appendChild(row);
+    scrollBottom();
+    return row;
   }
 
-  async function ask() {
-    const q = input.value.trim();
+  function addWelcome() {
+    const row = document.createElement('div');
+    row.className = 'msg bot';
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.textContent = 'AI';
+    const body = document.createElement('div');
+    body.className = 'body';
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.innerHTML = '<span class="tag">SYSTEM</span><span class="tag">已就绪</span>';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.innerHTML =
+      '<div class="welcome-title">你好，我是 CHATBI 财务智能助手</div>' +
+      '<div class="welcome-sub">一句话查数据、问制度口径、审查合同台账——关键数字与结论由工具和规则产出，回答来源可追溯。</div>' +
+      '<div class="feature-grid">' +
+        '<div class="feat"><b>智能问数</b><span>NL2SQL · 五层护栏 · 多表 JOIN · 多轮追问问答</span></div>' +
+        '<div class="feat"><b>制度问答</b><span>向量 + BM25 混合检索 · 领域加权 · 轻量重排 · 参考来源</span></div>' +
+        '<div class="feat"><b>审批规则</b><span>确定性规则引擎 · 审批链查询 · 区间分档</span></div>' +
+        '<div class="feat"><b>合同审查 Agent</b><span>多步工具 · 10 条规则 · 三阶段审批流 · 证据与 trace</span></div>' +
+      '</div>';
+    body.appendChild(meta);
+    body.appendChild(bubble);
+    row.appendChild(avatar);
+    row.appendChild(body);
+    chat.appendChild(row);
+    scrollBottom();
+  }
+
+  function attachFeedback(div, jobId) {
+    const host = div.querySelector('.body') || div;
+    const bar = document.createElement('div');
+    bar.className = 'fb-bar';
+    bar.innerHTML = '<span>这条回答：</span>';
+    const make = (label, rating) => {
+      const b = document.createElement('button');
+      b.className = 'fb-btn';
+      b.textContent = label;
+      b.onclick = async () => {
+        try {
+          await fetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeaders() },
+            body: JSON.stringify({ job_id: jobId, session_id: sessionId, rating }),
+          });
+          bar.textContent = rating === 1 ? '感谢反馈：已记录为有用' : '感谢反馈：已记录，我们会持续改进';
+        } catch (e) { bar.textContent = '反馈失败，请稍后再试'; }
+      };
+      return b;
+    };
+    bar.appendChild(make('有用', 1));
+    bar.appendChild(make('没用', -1));
+    host.appendChild(bar);
+    scrollBottom();
+  }
+
+  function addTyping() {
+    const row = document.createElement('div');
+    row.className = 'msg bot';
+    row.innerHTML = '<div class="avatar">AI</div><div class="body"><div class="bubble typing-bubble">' +
+      '<span class="dots"><i></i><i></i><i></i></span><span class="typing-text">发送中…</span></div></div>';
+    chat.appendChild(row);
+    scrollBottom();
+    return row;
+  }
+
+  function addError(text, retryText) {
+    const row = document.createElement('div');
+    row.className = 'msg bot';
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.textContent = 'AI';
+    const body = document.createElement('div');
+    body.className = 'body';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+    body.appendChild(bubble);
+    if (retryText) {
+      const btn = document.createElement('button');
+      btn.className = 'retry-btn';
+      btn.textContent = '重试';
+      btn.onclick = () => { row.remove(); ask(retryText); };
+      body.appendChild(btn);
+    }
+    row.appendChild(avatar);
+    row.appendChild(body);
+    chat.appendChild(row);
+    scrollBottom();
+  }
+
+  // ============ 合同审查 Agent：报告卡渲染 ============
+  function renderAgentReport(d, jobId) {
+    const row = document.createElement('div');
+    row.className = 'msg bot';
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.textContent = '审';
+    const body = document.createElement('div');
+    body.className = 'body';
+    const rep = d.report || {};
+    const lv = rep.risk_level || '-';
+    const cls = lv === '高' ? 'lv-high' : (lv === '中' ? 'lv-mid' : (lv === '低' ? 'lv-low' : 'lv-none'));
+
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.innerHTML = '<span class="tag">agent</span><span class="tag">' + esc(d.source || '合同审查Agent') + '</span>' +
+      '<span class="risk-badge ' + cls + '">风险 ' + esc(lv) + '</span>';
+    body.appendChild(meta);
+
+    const pre = document.createElement('div');
+    pre.className = 'bubble agent-report';
+    pre.textContent = d.answer || '';
+    body.appendChild(pre);
+
+    const fs = rep.findings || [];
+    if (fs.length) {
+      const list = document.createElement('div');
+      list.className = 'agent-findings';
+      fs.forEach(f => {
+        const card = document.createElement('div');
+        card.className = 'finding ' + (f.level === '高' ? 'lv-high' : (f.level === '中' ? 'lv-mid' : 'lv-low'));
+        const pol = (f.policy || []).map(p => '<span class="policy-src">' + esc(p.topic || p.source || '') + '</span>').join(' ');
+        card.innerHTML = '<div class="f-title"><b>[' + esc(f.level) + '] ' + esc(f.title) + '</b>' +
+          '<span class="f-cno">' + esc(f.contract_no || '') + '</span></div>' +
+          '<div class="f-detail">' + esc(f.detail || '') + '</div>' +
+          (pol ? '<div class="f-policy">制度依据：' + pol + '</div>' : '');
+        list.appendChild(card);
+      });
+      body.appendChild(list);
+    }
+
+    const tr = d.trace || [];
+    if (tr.length) {
+      const det = document.createElement('details');
+      det.className = 'agent-trace';
+      det.innerHTML = '<summary>工具调用轨迹（' + tr.length + ' 步）</summary>' + tr.map(t =>
+        '<div class="trace-step"><span class="t-step">' + esc(t.step) + '</span>' +
+        '<span class="t-tool">' + esc(t.tool) + '</span>' +
+        '<span class="t-out">' + esc(t.output) + '</span></div>').join('');
+      body.appendChild(det);
+    }
+
+    row.appendChild(avatar);
+    row.appendChild(body);
+    chat.appendChild(row);
+    attachFeedback(row, jobId);
+    scrollBottom();
+  }
+
+  async function askAgent(preset) {
+    const q = (typeof preset === 'string' ? preset : input.value).trim();
     if (!q) return;
-    input.value = '';
+    if (typeof preset !== 'string') input.value = '';
     addMsg('user', q);
     send.disabled = true;
-    const typing = document.createElement('div');
-    typing.className = 'typing';
-    typing.textContent = '思考中…';
-    chat.appendChild(typing);
-    chat.scrollTop = chat.scrollHeight;
+    const typing = addTyping();
+    const typingText = typing.querySelector('.typing-text');
+    const setTyping = t => { typingText.textContent = t; scrollBottom(); };
     try {
-      const resp = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q, session_id: sessionId }),
-      });
-      const data = await resp.json();
+      let data = null;
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const resp = await fetch('/api/agent/review', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
+          body: JSON.stringify({ question: q, session_id: sessionId }),
+        });
+        data = await resp.json();
+        if (resp.ok) break;
+        if (resp.status === 429) {
+          setTyping('上一个问题还在排队，马上自动重试…');
+          await sleep(5000);
+          continue;
+        }
+        if (resp.status === 503) {
+          setTyping('当前排队已满，自动等待 5 秒重试…');
+          await sleep(5000);
+          continue;
+        }
+        typing.remove();
+        addError('出错了：' + (data.detail || resp.status), q);
+        return;
+      }
+      if (!data || !data.job_id) { typing.remove(); addError('排队繁忙，请稍后重试。', q); return; }
+      const jobId = data.job_id;
+      for (let i = 0; i < 240; i++) {
+        await sleep(1200);
+        let r2, j;
+        try {
+          r2 = await fetch('/api/job/' + jobId, { headers: authHeaders() });
+          j = await r2.json();
+        } catch (e) { continue; }
+        if (!r2.ok) { typing.remove(); addError('出错了：' + (j.detail || r2.status), q); return; }
+        if (j.status === 'queued') {
+          const eta = j.eta_s ? '（预计约 ' + j.eta_s + ' 秒）' : '';
+          setTyping('排队中… 前面还有 ' + j.queue_position + ' 个问题' + eta);
+          await sleep(1800);   // 排队时降低轮询频率（约 3s 一次），20 人并发也省带宽/连接
+          continue;
+        }
+        if (j.status === 'running') { setTyping('Agent 执行中：定位合同 → 拉数据 → 审批流 → 规则体检 → 制度取证…'); continue; }
+        typing.remove();
+        if (j.status === 'done') { renderAgentReport(j.result || {}, jobId); return; }
+        addError('出错了：' + (j.error || '未知错误'), q);
+        return;
+      }
       typing.remove();
-      if (!resp.ok) { addMsg('bot', '出错：' + (data.detail || resp.status)); return; }
-      const meta = `<span class="tag">${data.intent}</span><span class="tag">${data.source}</span>`;
-      addMsg('bot', data.answer, meta);
-      if (data.sql) addMsg('bot', data.sql, '<span class="tag">执行 SQL</span>', true);
+      addError('等待超时，请重试。', q);
     } catch (e) {
       typing.remove();
-      addMsg('bot', '网络错误：请确认后端 server.py 已启动。');
+      addError('网络错误：请确认后端 server.py 已启动。', q);
     } finally {
       send.disabled = false;
     }
   }
 
-  send.onclick = ask;
+  async function ask(preset) {
+    const q = (typeof preset === 'string' ? preset : input.value).trim();
+    if (!q) return;
+    if (/^(审查|合同审查)/.test(q)) return askAgent(q);
+    if (typeof preset !== 'string') input.value = '';
+    addMsg('user', q);
+    send.disabled = true;
+    const typing = addTyping();
+    const typingText = typing.querySelector('.typing-text');
+    const setTyping = t => { typingText.textContent = t; scrollBottom(); };
+    try {
+      // 1) 提交任务（立即返回 job_id，避免长请求被网关/隧道超时切断）
+      let data = null;
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const resp = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
+          body: JSON.stringify({ question: q, session_id: sessionId }),
+        });
+        data = await resp.json();
+        if (resp.ok) break;
+        if (resp.status === 429) {
+          setTyping('上一个问题还在排队，马上自动重试…');
+          await sleep(5000);
+          continue;
+        }
+        if (resp.status === 503) {
+          setTyping('当前排队已满，自动等待 5 秒重试…');
+          await sleep(5000);
+          continue;
+        }
+        typing.remove();
+        addError('出错了：' + (data.detail || resp.status), q);
+        return;
+      }
+      if (!data || !data.job_id) { typing.remove(); addError('排队繁忙，请稍后重试。', q); return; }
+      const jobId = data.job_id;
+      // 2) 轮询结果；排队中显示位次
+      for (let i = 0; i < 240; i++) {
+        await sleep(1200);
+        let r2, j;
+        try {
+          r2 = await fetch('/api/job/' + jobId, { headers: authHeaders() });
+          j = await r2.json();
+        } catch (e) { continue; }
+        if (!r2.ok) { typing.remove(); addError('出错了：' + (j.detail || r2.status), q); return; }
+        if (j.status === 'queued') {
+          const eta = j.eta_s ? '（预计约 ' + j.eta_s + ' 秒）' : '';
+          setTyping('排队中… 前面还有 ' + j.queue_position + ' 个问题' + eta);
+          await sleep(1800);   // 排队时降低轮询频率（约 3s 一次），20 人并发也省带宽/连接
+          continue;
+        }
+        if (j.status === 'running') { setTyping('思考中…'); continue; }
+        typing.remove();
+        if (j.status === 'done') {
+          const d = j.result || {};
+          const meta = '<span class="tag">' + esc(d.intent) + '</span><span class="tag">' + esc(d.source) + '</span>';
+          const answerDiv = addMsg('bot', d.answer, meta);
+          attachFeedback(answerDiv, jobId);
+          if (d.intent === 'sql' && d.sql) addMsg('bot', d.sql, '<span class="tag">执行 SQL</span>', true);
+          return;
+        }
+        addError('出错了：' + (j.error || '未知错误'), q);
+        return;
+      }
+      typing.remove();
+      addError('等待超时，请重试。', q);
+    } catch (e) {
+      typing.remove();
+      addError('网络错误：请确认后端 server.py 已启动。', q);
+    } finally {
+      send.disabled = false;
+    }
+  }
+
+  send.onclick = () => ask();
   input.addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
-  addMsg('bot',
-    '你好，我是财务智能助手。可以：\n1. 查数据（合同/收付款/财务三表）——如「天晟2026年二季度服务类收款合同税额合计多少？」\n2. 问制度口径——如「对甲签证为什么要三方确认？」\n3. 多轮追问——先问收款合同，再问「那施工类的税额呢？」',
-    '<span class="tag">系统</span>');
+  document.querySelectorAll('.chip[data-q]').forEach(c => {
+    c.addEventListener('click', () => ask(c.dataset.q));
+  });
+  addWelcome();
 </script>
 </body>
 </html>

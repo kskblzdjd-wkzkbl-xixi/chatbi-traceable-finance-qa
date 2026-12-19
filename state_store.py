@@ -1,0 +1,155 @@
+# -*- coding: utf-8 -*-
+# state_store.py — SQLite 持久层：任务(job) / 审计(audit)
+# 设计取舍：零外部依赖（stdlib sqlite3, WAL），单机足够；接口隔离，未来换 Postgres/Redis 只改这一层
+import json
+import os
+import sqlite3
+import threading
+import time
+
+from settings import STATE_DB
+
+_lock = threading.Lock()
+_conn = None
+
+
+def _get_conn():
+    global _conn
+    if _conn is None:
+        os.makedirs(os.path.dirname(STATE_DB) or '.', exist_ok=True)
+        _conn = sqlite3.connect(STATE_DB, check_same_thread=False)
+        _conn.execute('PRAGMA journal_mode=WAL')
+        _conn.execute('''CREATE TABLE IF NOT EXISTS jobs (
+            job_id TEXT PRIMARY KEY,
+            session_id TEXT,
+            question TEXT,
+            status TEXT,
+            created REAL,
+            started REAL,
+            finished REAL,
+            result_json TEXT,
+            error TEXT
+        )''')
+        _conn.execute('''CREATE TABLE IF NOT EXISTS audit (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts REAL,
+            request_id TEXT,
+            job_id TEXT,
+            session_id TEXT,
+            question TEXT,
+            intent TEXT,
+            source TEXT,
+            sql_text TEXT,
+            answer_len INTEGER,
+            latency_ms REAL
+        )''')
+        # 用户反馈闭环：点赞/点踩（效果优化 / badcase 回流入口）
+        _conn.execute('''CREATE TABLE IF NOT EXISTS feedback (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts REAL,
+            job_id TEXT,
+            session_id TEXT,
+            rating INTEGER,          -- 1=赞 / -1=踩
+            comment TEXT,
+            question TEXT,
+            intent TEXT,
+            source TEXT
+        )''')
+        _conn.commit()
+    return _conn
+
+
+def init_db():
+    """建表（幂等）；服务启动时调用"""
+    with _lock:
+        _get_conn()
+
+
+def save_job(job_id: str, session_id: str, question: str, status: str,
+             created: float = None, started: float = None, finished: float = None,
+             result: dict = None, error: str = None):
+    with _lock:
+        conn = _get_conn()
+        conn.execute(
+            '''INSERT INTO jobs(job_id, session_id, question, status, created, started, finished, result_json, error)
+               VALUES(?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(job_id) DO UPDATE SET
+                 status=excluded.status, started=excluded.started, finished=excluded.finished,
+                 result_json=excluded.result_json, error=excluded.error''',
+            (job_id, session_id, question, status, created, started, finished,
+             json.dumps(result, ensure_ascii=False) if result is not None else None, error))
+        conn.commit()
+
+
+def get_job(job_id: str):
+    with _lock:
+        conn = _get_conn()
+        cur = conn.execute(
+            'SELECT job_id,session_id,question,status,created,started,finished,result_json,error '
+            'FROM jobs WHERE job_id=?', (job_id,))
+        row = cur.fetchone()
+    if not row:
+        return None
+    return {'job_id': row[0], 'session_id': row[1], 'question': row[2], 'status': row[3],
+            'created': row[4], 'started': row[5], 'finished': row[6],
+            'result': json.loads(row[7]) if row[7] else None, 'error': row[8]}
+
+
+def mark_interrupted():
+    """服务重启：上次进程遗留的排队/执行中任务标记为中断（不做自动重放，避免重复扣费/重复执行）"""
+    with _lock:
+        conn = _get_conn()
+        cur = conn.execute(
+            "UPDATE jobs SET status='error', error='服务重启中断，请重新提问', finished=? "
+            "WHERE status IN ('queued','running')", (time.time(),))
+        conn.commit()
+        return cur.rowcount
+
+
+def save_audit(record: dict):
+    with _lock:
+        conn = _get_conn()
+        conn.execute(
+            '''INSERT INTO audit(ts, request_id, job_id, session_id, question, intent, source, sql_text,
+                                 answer_len, latency_ms)
+               VALUES(?,?,?,?,?,?,?,?,?,?)''',
+            (record.get('ts', time.time()), record.get('request_id'), record.get('job_id'),
+             record.get('session_id'), record.get('question', '')[:1000], record.get('intent', ''),
+             record.get('source', ''), (record.get('sql') or '')[:2000],
+             int(record.get('answer_len', 0)), float(record.get('latency_ms', 0))))
+        conn.commit()
+
+
+def count_audit() -> int:
+    with _lock:
+        conn = _get_conn()
+        return conn.execute('SELECT COUNT(*) FROM audit').fetchone()[0]
+
+
+def add_feedback(job_id: str, session_id: str, rating: int, comment: str = '',
+                 question: str = '', intent: str = '', source: str = ''):
+    """记录一条用户反馈（rating: 1 赞 / -1 踩）；同一 job 重复提交则更新"""
+    with _lock:
+        conn = _get_conn()
+        cur = conn.execute("SELECT id FROM feedback WHERE job_id=? AND job_id<>''",
+                           (job_id,))
+        row = cur.fetchone()
+        if row:
+            conn.execute('UPDATE feedback SET ts=?, rating=?, comment=? WHERE id=?',
+                         (time.time(), rating, comment[:500], row[0]))
+        else:
+            conn.execute(
+                '''INSERT INTO feedback(ts, job_id, session_id, rating, comment, question, intent, source)
+                   VALUES(?,?,?,?,?,?,?,?)''',
+                (time.time(), job_id, session_id, rating, comment[:500],
+                 question[:1000], intent, source))
+        conn.commit()
+
+
+def feedback_stats() -> dict:
+    with _lock:
+        conn = _get_conn()
+        rows = conn.execute('SELECT rating, COUNT(*) FROM feedback GROUP BY rating').fetchall()
+    up = sum(c for r, c in rows if r == 1)
+    down = sum(c for r, c in rows if r == -1)
+    return {'feedback_total': up + down, 'feedback_up': up, 'feedback_down': down}

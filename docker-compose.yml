@@ -1,0 +1,39 @@
+# 一键起：app（FastAPI）+ mysql（业务库）；Ollama 跑在宿主机（默认 host.docker.internal:11434）
+# 用法：cp .env.example .env → 按需改密码 → docker compose up --build
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      CHATBI_HOST: 0.0.0.0
+      DB_HOST: mysql
+      OLLAMA_URL: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - chatbi_data:/app/data
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-chatbi}
+      MYSQL_DATABASE: ${DB_NAME:-finance_chatbi}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  chatbi_data:
+  mysql_data:

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # 演示三件套（供面试/录屏）：场景1 数据问答 → 场景2 制度问答 → 场景3 多轮记忆
 # 运行：python demo.py → 结果写 demo_out.txt
-import sys
+import sys, os
 sys.stdout.reconfigure(encoding='utf-8')
 from graph import build_graph   # ← 同目录导入
 
@@ -59,11 +59,11 @@ def main():
     add('=' * 64)
     add('口头补（企业级叙事）')
     add('- 评估：20 条真实问答评估集，意图分类 100% / SQL 正确率 100% / 综合命中 100%')
-    add('- 护栏：SQL 只读白名单三层（危险词/列名白名单/执行验证）')
+    add('- 护栏：SQL 只读白名单 + 聚合语义校验 + 执行验证 + 空值模糊回退')
     add('- 降级：LLM 异常/空答自动切静态规则兜底；空结果显式提示')
     add('- 权限：RBAC 部门级数据隔离（规划中）')
 
-    with open(r'C:\Users\26647\Desktop\CHATBI\demo_out.txt', 'w', encoding='utf-8') as f:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'demo_out.txt'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines))
     print('demo done -> demo_out.txt')
 

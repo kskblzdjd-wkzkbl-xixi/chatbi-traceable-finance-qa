@@ -10,3 +10,8 @@ _dev_tools/
 
 # 运行产物（每次运行重新生成，无需入库）
 demo_out.txt
+
+# Runtime artifacts (regenerated locally, not source)
+data/
+.pytest_cache/
+*.log
