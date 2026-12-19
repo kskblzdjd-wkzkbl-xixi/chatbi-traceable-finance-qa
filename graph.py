@@ -51,17 +51,27 @@ SQL_KEYWORDS = {
     'select','from','where','group','by','order','limit','having','as', 'and', 'or', 'not', 'in', 'between', 'like', 'is', 'null',
     'distinct', 'on', 'join', 'left', 'right', 'inner', 'full', 'outer',
     'asc', 'desc',
+    'row_number', 'over', 'partition', 'rank', 'dense_rank',   # 窗口函数：取每组最新一条
     'sum', 'count', 'avg', 'min', 'max', 'if', 'nullif', 'coalesce', 'round',
     'existing', 'matches',
 }
+_BLOCK_KEYWORD_RE = re.compile(r'\b(' + '|'.join(SQL_BLOCK_KEYWORDS) + r')\b', re.I)
+
+
+def find_block_keyword(sql: str) -> str:
+    # 词边界匹配：只拦独立的写操作关键字，不误伤 offset/dataset/settings 这类普通标识符
+    m = _BLOCK_KEYWORD_RE.search(sql or '')
+    return m.group(1).lower() if m else ''
 def check_sql_whitelist(sql: str) -> str:
     if not sql:
         return '空 SQL'
     stripped = re.sub(r"'(?:[^'\\]|\\.)*'", "''", sql)
     stripped = re.sub(r'`([a-zA-Z_][a-zA-Z0-9_]*)`', r'\1', stripped)
-    ident_toks = re.findall(r'(?:[a-zA-Z_][a-zA-Z0-9_]*\.)?([a-zA-Z_][a-zA-Z0-9_]*)',
-                            stripped.lower())
-    allowed = SQL_KEYWORDS | SAFE_COLUMNS | SAFE_TABLES
+    low = stripped.lower()
+    # SQL 自己定义的别名（AS xxx）不是数据库列，不校验；ORDER BY/GROUP BY 里引用的别名同理
+    aliases = set(re.findall(r'\bas\s+([a-zA-Z_][a-zA-Z0-9_]*)', low))
+    ident_toks = re.findall(r'(?:[a-zA-Z_][a-zA-Z0-9_]*\.)?([a-zA-Z_][a-zA-Z0-9_]*)', low)
+    allowed = SQL_KEYWORDS | SAFE_COLUMNS | SAFE_TABLES | aliases
     unknown = {t for t in ident_toks if t not in allowed}
     if unknown:
         return '列名/标识符未在白名单内: ' + ', '.join(sorted(unknown))[:150]
@@ -118,6 +128,11 @@ sql_examples = [
      "a": "SELECT MAX(contract_change_tb.new_amount) FROM contract_change_tb WHERE contract_change_tb.contract_no='HT-2026-001'"},
     {"q": "滨海应急指挥平台项目合同变更金额合计多少？",
      "a": "SELECT SUM(contract_change_tb.change_amount) FROM contract_change_tb JOIN contract_main_tb ON contract_change_tb.contract_no = contract_main_tb.contract_no WHERE contract_main_tb.project_name='滨海应急指挥平台'"},
+    # ---- 台账口径：已付金额取合同台账主表 / 变更后金额取每份合同最新一条 ----
+    {"q": "智慧园区综合管理平台项目已付金额合计是多少？",
+     "a": "SELECT SUM(contract_main_tb.paid_amount) FROM contract_main_tb WHERE contract_main_tb.project_name='智慧园区综合管理平台'"},
+    {"q": "天晟大楼租赁项目变更后合同金额合计是多少？",
+     "a": "SELECT SUM(t.new_amount) FROM (SELECT contract_change_tb.new_amount, contract_change_tb.contract_no, ROW_NUMBER() OVER (PARTITION BY contract_change_tb.contract_no ORDER BY contract_change_tb.change_date DESC, contract_change_tb.change_no DESC) AS rn FROM contract_change_tb WHERE contract_change_tb.contract_no IN (SELECT contract_main_tb.contract_no FROM contract_main_tb WHERE contract_main_tb.project_name='天晟大楼租赁')) AS t WHERE t.rn=1"},
 ]
 example_prompt = ChatPromptTemplate.from_messages([
     ('human', '问：{q}'),
@@ -138,13 +153,18 @@ contract_tb(收款合同台账): 列[contract_no, contract_name, contract_amount
 payment_tb(付款合同台账): 列[company, project_name, contract_no, contract_name, party_a, party_b, cat1, cat2, sign_date, dept, contract_amount, net_amount, tax_amount, paid_amount, unpaid_amount]
   - 该表全表就是"物业板块"的付款合同，问题里出现"物业板块"时【不要】做任何板块过滤
   - 项目过滤: project_name, 需按公司: company
+  - 【覆盖范围】project_name 只有 4 个值: 滨海智慧园区视频监控项目 / 临港智慧停车项目 / 滨海应急指挥平台 / 社区宽带接入项目；dept 只有: 工程管理部 / 技术研发部 / 采购部 / 运营部
 fin_report_tb(财务报表指标): 列[item, row_no, month_amount, ytd_amount, prev_ytd_amount, report_month]
   - 月份过滤: report_month='202608'; 本月数=month_amount, 本年累计=ytd_amount, 上年同期=prev_ytd_amount
   - 存量/期间指标(资产总额/负债/所得税/税费等)数值多在 ytd_amount,month_amount 常为空：取这类指标优先用 ytd_amount
 contract_main_tb(合同台账主表): 列[contract_no, contract_name, project_name, company, contract_type, contract_amount, sign_date, settlement_amount, paid_amount, payable_unpaid, received_amount, receivable_unpaid, handler, dept, change_count]
   - 项目过滤: project_name; 合同编号过滤: contract_no; 合同变更次数合计: change_count
+  - 【覆盖范围】project_name 只有 5 个值: 滨海应急指挥平台 / 临港智慧停车项目 / 国资大厦弱电改造项目 / 智慧园区综合管理平台 / 天晟大楼租赁；dept 只有: 工程部 / 采购部 / 设计部 / 信息部 / 资产部
+  - paid_amount = 该合同台账的已付金额、dept = 经办部门；问"某项目/某部门(经办合同)的已付金额"以此表为主要口径
 contract_change_tb(合同台账-变更阶段子表): 列[contract_no, change_no, change_date, changed, reason, change_amount, new_amount]
   - 变更后合同金额看 new_amount; 变更次数 = COUNT(*) 或主表 change_count
+  - change_amount = 单次变更增减额; new_amount = 该次变更【后】的合同金额(累计口径，不是增量)
+  - 问"变更后合同金额合计/变更后金额合计"必须取每份合同【最新一条】变更的 new_amount 再加总，禁止把同一合同多笔变更的 new_amount 直接 SUM
 contract_party_tb(合同台账-相对方子表): 列[contract_no, party_name, party_role]
 contract_acceptance_tb(合同台账-验收阶段子表): 列[contract_no, acceptance_unit, acceptor, acceptance_date]
 contract_pay_stage_tb(合同台账-付款阶段子表): 列[contract_no, pay_date, pay_amount, pay_doc_no]
@@ -159,10 +179,15 @@ contract_receive_stage_tb(合同台账-收款阶段子表): 列[contract_no, rec
 5. 问"最高/最大/前N名"排名类问题：用 ORDER BY <金额列> DESC LIMIT N,【禁止】加其它 WHERE 过滤条件
 6. 问"合计/一共/总共/累计/付了多少钱/税额多少"等汇总类问题：必须用 SUM/COUNT 聚合，【禁止】只 SELECT 明细列
 7. WHERE 里的实体名称(项目名/公司名/合同名)必须完整复制问题原文，【禁止】省略"项目/公司/平台"等后缀字
-8. 多表关联必须用 JOIN ... ON 并用【完整表名.列名】引用(如 contract_main_tb.contract_no),【禁止】使用表别名(a/b 等)和未限定列名
+8. 多表关联必须用 JOIN ... ON 并用【完整表名.列名】引用(如 contract_main_tb.contract_no),【禁止】使用未限定列名;子查询/派生表允许且必须用 AS 起别名(如 ) AS t),外层用 完整表名.列名 或 t.列名 引用
 9. 合同台账主子表通过 contract_no 关联;问变更用 contract_change_tb 或主表 change_count,问验收/付款/收款用对应阶段子表,并 JOIN contract_main_tb 按 project_name 过滤
 10. contract_main_tb.project_name 标准值只有：滨海应急指挥平台 / 临港智慧停车项目 / 国资大厦弱电改造项目 / 智慧园区综合管理平台 / 天晟大楼租赁;问题说"滨海应急指挥平台项目"时过滤值用 '滨海应急指挥平台'(以标准值为准,不要自行加"项目"后缀)
-11. 问"某项目累计/目前付了多少钱/款"且【未提】合同/阶段/台账/变更/验收时：用 payment_tb 的 SUM(paid_amount) 按 project_name 过滤(如"临港智慧停车项目目前付了多少钱")；只有明确提到"某合同/付款阶段/收款阶段"时，才用 contract_pay_stage_tb / contract_receive_stage_tb 关联合同台账主子表"""
+11. 问"某项目累计/目前付了多少钱/款"且【未提】合同/阶段/台账/变更/验收时：用 payment_tb 的 SUM(paid_amount) 按 project_name 过滤(如"临港智慧停车项目目前付了多少钱")；只有明确提到"某合同/付款阶段/收款阶段"时，才用 contract_pay_stage_tb / contract_receive_stage_tb 关联合同台账主子表
+12. 问"已付金额"(尤其是"某项目已付金额合计""某部门经办合同的已付金额合计")：优先用 contract_main_tb 的 SUM(paid_amount)(含 dept 过滤);【只有】问题明确提到"付款台账"或"付了多少款/未付款金额"时才用 payment_tb 的 paid_amount/unpaid_amount。payment_tb 只覆盖 4 个项目、contract_main_tb 覆盖另外 5 个项目,问到的项目只在其中一张表里时,直接用覆盖它的那张表
+13. 问"变更后合同金额合计/合计多少"(多份合同或多次变更)：先按合同取最新一条变更(change_date 最大的那条,change_date 为字符串'YYYY-MM-DD'可用 MAX/ORDER BY 比较)的 new_amount,再 SUM 合计;禁止直接 SUM(contract_change_tb.new_amount)(会把同一合同多次变更重复累加)。可按项目过滤时写成:
+SELECT SUM(t.new_amount) FROM (SELECT contract_change_tb.new_amount, contract_change_tb.contract_no, ROW_NUMBER() OVER (PARTITION BY contract_change_tb.contract_no ORDER BY contract_change_tb.change_date DESC, contract_change_tb.change_no DESC) AS rn FROM contract_change_tb WHERE contract_change_tb.contract_no IN (SELECT contract_main_tb.contract_no FROM contract_main_tb WHERE contract_main_tb.project_name='项目名')) AS t WHERE t.rn=1
+  单份合同可直接 ORDER BY change_date DESC LIMIT 1 取一条 new_amount"""
+
 gen_sql_prompt = ChatPromptTemplate.from_messages([
     ('system', NL2SQL_SYS),
     few_shot,                                            # few-shot 块整体注入
@@ -207,6 +232,28 @@ def _is_obvious_chat(q: str) -> bool:
     # 规则硬过滤：明显打招呼/身份询问，无歧义，省一次 LLM 调用
     s = q.strip().lower().rstrip('？?！!。.~')
     return len(s) <= 12 and any(s == w or s.startswith(w) for w in _OBVIOUS_CHAT)
+# ---- 写操作识别（Bug: 改/删/插/清空 被当成查询执行）----
+_WRITE_VERB_RE = re.compile(r'(改成|改为|修改为|修改成|删除|删掉|清空|清掉|插入|新增|添加一条|设为|设成|置为|置成)')
+_WRITE_UPDATE_RE = re.compile(r'(把|将|帮我|请)[^。？?]{0,30}(更新|修改)')
+_RAG_ASK_RE = re.compile(r'(怎么|如何|为什么|是否|流程|规则|口径|区别|办法|规范|制度)')
+
+
+def _is_write_request(q: str) -> bool:
+    """写操作请求：改成/删除/插入/清空 → 直接拒绝，不进入 SQL 生成"""
+    q = q.strip()
+    if _RAG_ASK_RE.search(q) and not re.search(r'(把|将|帮我|请)', q):
+        return False      # "合同更新后怎么同步流程" 这类制度问法不算写操作
+    return bool(_WRITE_VERB_RE.search(q) or _WRITE_UPDATE_RE.search(q))
+
+
+# ---- 元数据问法识别（问表结构/字段清单，不是查数据）----
+_META_QUESTION_RE = re.compile(
+    r'(有哪些(关键)?字段|包含(什么|哪些)字段|字段有哪些|有哪些列|什么字段|哪些关键信息|'
+    r'表结构|主键|外键|记录哪些字段)')
+
+
+def _is_metadata_question(q: str) -> bool:
+    return bool(_META_QUESTION_RE.search(q or ''))
 def _classify_intent(q: str) -> str:
     # LLM 枚举分类为主；规则只做"明显闲聊硬过滤 + 异常兜底"。
     # 不再用 LLM 自报 confidence 当阈值——小模型置信度校准差，不可靠。
@@ -265,6 +312,13 @@ def classify(state:FinanceState)-> dict:
     from approval_rules import parse_approval_question
     if parse_approval_question(q):
         return {'intent': 'rule', 'slots': slots}
+    # 写操作（改/删/插/清空）前置拦截：不进 SQL 生成，直接走 SQL-FAIL
+    if _is_write_request(q):
+        return {'intent': 'blocked', 'slots': slots,
+                'validation': '检测到写操作请求，本系统仅支持只读查询（SELECT）：' + q[:60]}
+    # 元数据问法（有哪些字段/表结构/主键）→ 强制 rag，避免被当成查数据
+    if _is_metadata_question(q):
+        return {'intent': 'rag', 'slots': slots}
     intent = _classify_intent(q)
     # 省略式追问（那…呢）+ 上一轮是 sql → 强制走 sql（除非本轮明显在问制度口径）
     # （LLM 对无"多少/合计"信号词的省略句会偶发漂到 rag/chat，用确定性规则兜住）
@@ -281,6 +335,9 @@ def route_intent(state: FinanceState) -> str:
 # ---- 澄清节点：sql 路里"既无时间、又无对象"的泛问（如"付了多少钱？"）→ 反问补齐，不硬猜 ----
 _CLARIFY_TIME_RE = re.compile(r'(季度|月|年|Q[1-4]|今天|本周|本月|本年|去年|上季)')
 _CLARIFY_ENTITY_RE = re.compile(r'(项目|平台|合同|公司|板块|物业|天晟|滨海|临港|哪个|哪家|哪些|所有|全部|前\s*\d)')
+# 明确聚合意图 + 明确表名 → 已是可执行的合计问法，不该再要求补充时间/对象
+_CLARIFY_AGG_RE = re.compile(r'(合计|总计|总共|一共|多少|最高|最低|最大|最小|平均|累计)')
+_CLARIFY_TABLE_RE = re.compile(r'(台账|表|_tb)')
 
 
 def _needs_clarify(state: FinanceState) -> bool:
@@ -290,6 +347,8 @@ def _needs_clarify(state: FinanceState) -> bool:
     q = state.get('question', '')
     if _CLARIFY_TIME_RE.search(q) or _CLARIFY_ENTITY_RE.search(q):
         return False
+    if _CLARIFY_AGG_RE.search(q) and _CLARIFY_TABLE_RE.search(q):
+        return False      # 如"付款台账里未付金额合计是多少？"——表名+聚合已明确，不澄清
     return True
 
 
@@ -303,6 +362,8 @@ def route_after_classify(state: FinanceState) -> str:
     from approval_rules import parse_approval_question
     if parse_approval_question(state.get('question', '')):
         return 'rule'
+    if state.get('intent') == 'blocked':
+        return 'fail'          # 写操作请求：直接失败分支，不进 SQL 生成
     if state.get('intent') == 'sql' and _needs_clarify(state):
         return 'clarify'
     return state['intent']
@@ -474,12 +535,24 @@ def rag_answer(state:FinanceState) -> dict:
         except Exception:
             ans = ''
             llm_failed = True
-    # 层② 静态话术保底: 层①空/异常时接（固定兜底句，非语料关键词检索）
+    # 层② 模型不可用/空答案：先退回命中语料摘录（检索已有结果，别降级成泛话术）；仍空才静态话术
     if not ans.strip():
-        ans = static_fallback(q)
-        if llm_failed:
-            ans += '\n（提示：模型服务暂时不可用，请确认 Ollama 正在运行后重试）'
+        if hits:
+            ans = _extractive_fallback(hits)
+            src = 'RAG语料摘录(模型不可用)'
+            if llm_failed:
+                ans += '\n（提示：模型服务暂时不可用，以上为命中语料原文摘录）'
+        else:
+            ans = static_fallback(q)
+            if llm_failed:
+                ans += '\n（提示：模型服务暂时不可用，请确认 Ollama 正在运行后重试）'
     return {'answer': clamp(ans), 'source': src, 'sql': '', **_turn_record(state, ans)}
+
+
+def _extractive_fallback(hits: list) -> str:
+    """抽取式保底：直接摘录命中的语料原文（只用于模型不可用的降级，不改写不改问）"""
+    texts = [t for t, _, _ in hits[:2] if t]
+    return '【语料摘录】' + '\n'.join(texts)
 def gen_sql(state:FinanceState) -> dict:
     q = state['question']
     prev_err = state.get('validation')
@@ -515,9 +588,9 @@ def validate_sql(state:FinanceState) -> dict:
         return {'validation': '模型未返回 SQL（Ollama 服务可能未启动或正在重启），请稍后重试'}
     if not low.startswith('select'):
         return {'validation': f'非 SELECT 语句，仅允许只读查询: {sql[:60]}'}
-    for b in SQL_BLOCK_KEYWORDS:
-        if b in low:
-            return {'validation': f'包含危险关键字 {b!r}'}
+    block = find_block_keyword(low)
+    if block:
+        return {'validation': f'包含危险关键字 {block!r}'}
     wl = check_sql_whitelist(sql)
     if wl != 'ok':
         return {'validation': wl}
@@ -547,6 +620,28 @@ def _relax_eq_filters(sql: str) -> str:
     # 语义回退：字符串等值过滤放宽为 LIKE 包含匹配（治实体名截断导致的精确匹配落空）
     # 注意替换串带前导空格：'=' 被整体替换，需保留列名与 LIKE 之间的分隔
     return re.sub(r"=\s*'([^']*)'", lambda m: " LIKE '%" + m.group(1) + "%'", sql)
+# ---- 同构表重查：payment_tb 与 contract_main_tb 都有 project_name/dept/paid_amount，但覆盖的项目/部门不重叠 ----
+# payment_tb 只含 4 个项目的付款流水；项目/部门只落在合同台账主表时，查 payment_tb 会 0 行 → 换表再查一次
+_TB_PAID_SWAP = {'payment_tb': 'contract_main_tb', 'contract_main_tb': 'payment_tb'}
+_TB_ONLY_COLS = {
+    'payment_tb': {'project_code', 'party_a', 'party_b', 'cat1', 'cat2', 'start_date',
+                   'net_amount', 'tax_amount', 'unpaid_amount'},
+    'contract_main_tb': {'contract_type', 'settlement_amount', 'payable_unpaid',
+                         'received_amount', 'receivable_unpaid', 'change_count'},
+}
+
+
+def _swap_paid_table(sql: str) -> str:
+    """把 paid_amount 查询换成另一张台账表（确定性，零 LLM 调用）。不适用时原样返回。"""
+    low = (sql or '').lower()
+    src = next((t for t in _TB_PAID_SWAP if t in low), '')
+    if not src or not re.search(r'\bpaid_amount\b', low):
+        return sql
+    if len(set(re.findall(r'\b[a-z_][a-z0-9_]*_tb\b', low))) != 1:
+        return sql      # 多表 JOIN 语义不同，不换表
+    if set(re.findall(r'[a-z_][a-z0-9_]*', low)) & _TB_ONLY_COLS[src]:
+        return sql      # 引用了源表独有列（如 unpaid_amount/party_b），换表会改变语义
+    return re.sub(r'\b' + src + r'\b', _TB_PAID_SWAP[src], sql)
 _SQL_CACHE = {}          # 规范化 SQL -> (ts, rows, cols)：只读演示库短 TTL 缓存，降 DB 压力/延迟
 _SQL_CACHE_TTL = 300
 _SQL_TIMEOUT_MS = 5000
@@ -568,15 +663,20 @@ def run_sql(state:FinanceState) -> dict:
         cur.execute(sql)
         rows = cur.fetchall()
         cols = [d[0] for d in cur.description]
-        # 语义自检：聚合无匹配时 MySQL 返回 1 行全 NULL（不是 0 行），语法护栏与反思重试都接不住；
-        # 多为实体名截断致等值落空 → 放宽为 LIKE 重查一次（零额外 LLM 调用）
-        if rows and all(v is None for r in rows for v in r):
-            alt = _relax_eq_filters(sql)
-            if alt != sql:
+        # 语义自检：聚合无匹配时 MySQL 返回 1 行全 NULL（不是 0 行），0 行则多为实体名对不上或表选错；
+        # ① 等值过滤放宽为 LIKE ② 同构表重查（payment_tb ↔ contract_main_tb 的 paid_amount），零额外 LLM 调用
+        if (not rows) or all(v is None for r in rows for v in r):
+            tried = set()
+            for alt in (_relax_eq_filters(sql), _swap_paid_table(sql),
+                        _swap_paid_table(_relax_eq_filters(sql))):
+                if alt == sql or alt in tried:
+                    continue
+                tried.add(alt)
                 cur.execute(alt)
                 rows2 = cur.fetchall()
                 if rows2 and any(v is not None for r in rows2 for v in r):
-                    rows, sql, relaxed = rows2, alt, True
+                    rows, cols, sql, relaxed = rows2, [d[0] for d in cur.description], alt, True
+                    break
         cur.close(); conn.close()
         _SQL_CACHE[sql] = (now, rows, cols)
     # 放宽后仍全为 NULL（聚合值不存在匹配）→ 按 0 行诚实返回，不展示无意义表头
@@ -586,19 +686,30 @@ def run_sql(state:FinanceState) -> dict:
     if not rows:
         ans = '未查询到满足条件的记录。若问题带金额/条件过滤，可能查询条件过严，可放宽或换种问法。'
         return {'answer': ans, 'source':'SQL查询0行', **_turn_record(state, ans)}
+    src = f'SQL查询 {len(rows)} 行' + ('(模糊回退)' if relaxed else '')
+    # 单行单列（SUM/COUNT/MAX 等聚合）→ 只给数值，不把 SQL 表达式当答案表头展示
+    if len(rows) == 1 and len(cols) == 1:
+        ans = str(rows[0][0])
+        out = {'answer': clamp(ans, 6000), 'source': src, **_turn_record(state, ans)}
+        if relaxed:
+            out['sql'] = sql
+        return out
     sep = '|'.join(cols)
     lines = [sep]
     for r in rows[:20]:
         lines.append('|'.join(str(x) if x is not None else '' for x in r))
     ans = '\n'.join(lines)
-    src = f'SQL查询 {len(rows)} 行' + ('(模糊回退)' if relaxed else '')
     out = {'answer': clamp(ans, 6000), 'source': src, **_turn_record(state, ans)}
     if relaxed:
         out['sql'] = sql   # 回退后前端展示实际执行的 SQL
     return out
 
 def sql_fail(state: FinanceState) -> dict:
-    ans = f'无法生成有效查询，请换种问法。最近错误：{state.get("validation", "")}'
+    err = state.get("validation", "")
+    if state.get('intent') == 'blocked' or '写操作' in err:
+        ans = f'无法执行：本系统仅支持只读查询（SELECT），不支持改/删/插/清空数据。{err}'
+    else:
+        ans = f'无法生成有效查询，请换种问法。最近错误：{err}'
     return {'answer': ans, 'source': 'SQL-FAIL', 'sql': '', **_turn_record(state, ans)}
 
 def chat_reply(state:FinanceState) -> dict:
@@ -621,7 +732,7 @@ def build_graph():
     g.add_node('rule',approval_node)
     g.add_edge(START,'classify')
     g.add_conditional_edges('classify',route_after_classify,
-                            {'rag':'rag','sql':'gen_sql','chat':'chat','clarify':'clarify','rule':'rule'})
+                            {'rag':'rag','sql':'gen_sql','chat':'chat','clarify':'clarify','rule':'rule','fail':'fail'})
     g.add_edge('clarify',END)
     g.add_edge('rule',END)
     g.add_edge('rag',END)
