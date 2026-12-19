@@ -226,6 +226,7 @@ def run(use_all: bool = True):
                 stat['chat_road'] += 1; stat['chat_ok'] += int(anchor_ok)
 
         flag = 'OK ' if (intent_ok and anchor_ok) else 'XX '
+        print(f'[{i:>3}/{len(dataset)}] {flag.strip():<2} {exp_road:<4} {q[:34]}', flush=True)
         lines.append(f'\n{flag}[{i:>2}] 期望意图={exp_intent}({exp_src}) 实得意图={intent} [来源] {src}')
         lines.append(f'       Q: {q}')
         lines.append(f'       A: {ans[:160]}')
