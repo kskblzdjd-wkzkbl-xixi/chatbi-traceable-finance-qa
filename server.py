@@ -48,7 +48,7 @@ START_TIME = time.time()
 # ↓ 模块级只 build 一次：图里的 checkpointer 是 SqliteSaver（持久化），thread_id 区分会话实现多轮记忆
 app_graph = build_graph()
 
-app = FastAPI(title='CHATBI 财务智能检索演示', version=VERSION)
+app = FastAPI(title='CHATBI 可追溯的财务问答系统', version=VERSION)
 
 _jobs = {}                # job_id -> {status, session_id, question, result, error, ...}（活跃任务的内存索引）
 _jobs_lock = threading.Lock()
