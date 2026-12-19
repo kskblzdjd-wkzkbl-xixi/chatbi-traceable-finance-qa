@@ -241,6 +241,8 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 
 ## 量化评估
 
+> 118 条分层评估的完整实测成绩单、10 处修复清单与面试讲法见 [docs/78-CHATBI-118条分层评估实测成绩单.md](docs/78-CHATBI-118条分层评估实测成绩单.md)。
+
 | 评估 | 结果 |
 |---|---|
 | 20 条 Golden Set 全链路 | 意图 20/20 · SQL 10/10 · RAG 7/7 · CHAT 3/3（综合 20/20）——对外公布基线，`python eval_set.py --baseline` 复现 |
