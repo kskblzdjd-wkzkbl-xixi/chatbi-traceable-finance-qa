@@ -186,6 +186,14 @@
     font-family: var(--sans, inherit); transition: .2s; }
   .copy-btn:hover { background: rgba(110,168,255,.2); border-color: rgba(110,168,255,.5); color: #fff; }
 
+  /* 可追溯四件套：口径 / 来源表 / 数据截止 */
+  .prov-card { background: rgba(94,234,212,.06); border: 1px solid rgba(94,234,212,.22); border-radius: 14px;
+    padding: 10px 14px; font-size: 12.5px; line-height: 1.7; color: #b8c7dd; }
+  .prov-card .prov-title { font-size: 11px; letter-spacing: .08em; color: #7fe6d4; margin-bottom: 4px; }
+  .prov-card .prov-row { display: flex; gap: 8px; }
+  .prov-card .prov-key { flex: none; width: 60px; color: #7f8ea8; }
+  .prov-card .prov-val { flex: 1; word-break: break-word; }
+
   /* 合同审查 Agent 报告卡 */
   .risk-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
     font-size: 11px; font-weight: 600; border: 1px solid; }
@@ -392,6 +400,30 @@
     chat.appendChild(row);
     scrollBottom();
     return row;
+  }
+
+  // 可追溯四件套：口径 / 来源表 / 数据截止（SQL 在答案下方单独一张卡片）
+  function addProvenance(p) {
+    if (!p) return;
+    const row = document.createElement('div');
+    row.className = 'msg bot';
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.textContent = '✓';
+    const body = document.createElement('div');
+    body.className = 'body';
+    const card = document.createElement('div');
+    card.className = 'prov-card';
+    let h = '<div class="prov-title">可追溯信息</div>';
+    if (p.definition) h += '<div class="prov-row"><span class="prov-key">口径</span><span class="prov-val">' + esc(p.definition) + '</span></div>';
+    if (p.source_table) h += '<div class="prov-row"><span class="prov-key">来源表</span><span class="prov-val">' + esc(p.source_table) + '</span></div>';
+    if (p.data_as_of) h += '<div class="prov-row"><span class="prov-key">数据截止</span><span class="prov-val">' + esc(p.data_as_of) + '</span></div>';
+    card.innerHTML = h;
+    body.appendChild(card);
+    row.appendChild(avatar);
+    row.appendChild(body);
+    chat.appendChild(row);
+    scrollBottom();
   }
 
   function addWelcome() {
@@ -669,6 +701,7 @@
           const meta = '<span class="tag">' + esc(d.intent) + '</span><span class="tag">' + esc(d.source) + '</span>';
           const answerDiv = addMsg('bot', d.answer, meta);
           attachFeedback(answerDiv, jobId);
+          if (d.provenance && (d.provenance.definition || d.provenance.source_table)) addProvenance(d.provenance);
           if (d.intent === 'sql' && d.sql) addMsg('bot', d.sql, '<span class="tag">执行 SQL</span>', true);
           return;
         }

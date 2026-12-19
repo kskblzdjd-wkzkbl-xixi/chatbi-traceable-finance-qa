@@ -362,7 +362,12 @@ def _build_report(question, summaries, findings, overall, trace, llm_comment: st
         lines.append('未发现规则命中的风险项（未验收先付款 / 超结算付款 / 变更频繁 / 台账不一致等均未命中）。')
     for i, f in enumerate(findings, 1):
         lines.append(f"{i}. [{f['level']}] {f['title']}（{f['contract_no']}）")
+        lines.append(f"   规则编号：{f.get('rule', '-')}")
         lines.append(f"   {f['detail']}")
+        ev = f.get('evidence') or {}
+        if ev:
+            ev_text = '；'.join(f'{k}={v}' for k, v in ev.items())
+            lines.append(f'   数据依据：{ev_text}')
         pol = f.get('policy') or []
         if pol:
             src = '；'.join(f"{p['topic']}：{p['snippet']}" for p in pol[:2])

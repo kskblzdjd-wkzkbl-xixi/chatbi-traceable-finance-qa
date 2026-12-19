@@ -32,6 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import alerting
+import metrics as metric_catalog
 import state_store
 import security
 import contract_agent
@@ -269,6 +270,11 @@ def _worker():
                     'sql': '',
                     'report': out.get('report', {}),
                     'trace': out.get('trace', []),
+                    'provenance': {
+                        'metric': '', 'definition': '', 'formula': '',
+                        'source_table': 'contract_main_tb / contract_change_tb / contract_acceptance_tb / contract_pay_stage_tb',
+                        'data_as_of': metric_catalog.DATA_AS_OF,
+                    },
                 }
             else:
                 out = _run_pooled(app_graph.invoke,
@@ -286,6 +292,8 @@ def _worker():
                     'source': out.get('source', ''),
                     'intent': intent,
                     'sql': (out.get('sql') or '') if intent == 'sql' else '',   # 只有 sql 路才回 SQL
+                    'provenance': metric_catalog.trace_for(job['question'],
+                                                    (out.get('sql') or '') if intent == 'sql' else ''),
                 }
             finished = time.time()
             _record_duration(finished - t0)
