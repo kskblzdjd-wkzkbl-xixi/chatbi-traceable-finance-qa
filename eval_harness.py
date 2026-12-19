@@ -10,7 +10,7 @@ sys.stdout.reconfigure(encoding='utf-8')
 HERE = os.path.dirname(os.path.abspath(__file__))
 STEPS = [
     ('unit(pytest)', [sys.executable, '-m', 'pytest', '-q', '-p', 'no:warnings']),
-    ('eval_set(20题全链路)', [sys.executable, 'eval_set.py']),
+    ('eval_set(20题基线)', [sys.executable, 'eval_set.py', '--baseline']),
     ('eval_rag_v2(双版本对比)', [sys.executable, 'eval_rag_v2.py']),
     ('probe_rag_v2(探针)', [sys.executable, 'probe_rag_v2.py']),
     ('eval_ext(扩展语料抽查)', [sys.executable, 'eval_ext.py']),

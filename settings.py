@@ -39,3 +39,14 @@ STATE_DB = os.getenv('CHATBI_STATE_DB',
 
 # ---- 检索 ----
 RAG_TOP_K = int(os.getenv('CHATBI_RAG_TOP_K', '4'))             # 混合检索最终 top-k 喂给 LLM
+
+# ---- 权限（RBAC 部门级数据隔离）----
+# 默认关闭：不传 role/dept 时行为与旧版本完全一致（向后兼容）；开启后按角色白名单 + 部门行级过滤
+RBAC_ENABLED = os.getenv('CHATBI_RBAC_ENABLED', '0') == '1'
+
+# ---- 并发控制（本地 Ollama 单实例：信号量限流，超出排队而不是并发抢算力）----
+OLLAMA_POOL_SIZE = int(os.getenv('CHATBI_OLLAMA_POOL', '1'))
+
+# ---- 定时调度（spark 离线分析；默认关闭，ENABLE_SCHEDULER=1 开启）----
+ENABLE_SCHEDULER = os.getenv('ENABLE_SCHEDULER', '0') == '1'
+SCHEDULE_INTERVAL_SECONDS = int(os.getenv('SCHEDULE_INTERVAL_SECONDS', '3600'))   # 定时任务间隔（秒）

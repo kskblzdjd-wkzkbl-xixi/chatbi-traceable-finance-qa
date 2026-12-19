@@ -12,19 +12,23 @@
 - **澄清节点**：`sql` 意图下「既无时间、又无对象」的泛问（如"付了多少钱？"）→ 反问补齐时间范围/对象，不硬猜
 - **多轮对话记忆（持久化）**：LangGraph Checkpointer = `SqliteSaver`（重启不丢）+ `history` Reducer（问题+意图+答案摘要）+ 轻量实体槽位（季度/合同类型/公司/报表月份），对"那施工类呢"式追问做显式指代消解；追问意图漂移用确定性规则兜底
 - **多用户并发（排队不雪崩）**：`POST /api/chat` 立即返回 `job_id`（提交/轮询分离，避开网关 ~100s 超时被动断连），后端**单 worker 串行队列**执行（本地 Ollama 单实例不被并发抢崩），前端轮询 `/api/job/{id}` 显示排队位次 + 预计等待（`eta_s` 基于最近 20 个任务平均耗时）；同 session 防重（429）、全局队列上限默认 30（覆盖 20 人并发，满 503 前端自动等 5s 重试）、审批类问题在 classify 直接短路进确定性规则引擎（不调 LLM，毫秒级）、可选访问口令、前端轮询容错
-- **工程化底座**：任务/审计/反馈落 SQLite（WAL，`state_store.py`）；结构化 JSON 日志（含 request_id）；`/api/health` 依赖探活 + `/api/metrics`；pytest 单测 **45 项** + GitHub Actions CI；Dockerfile + docker-compose 一键起
+- **工程化底座**：任务/审计/反馈落 SQLite（WAL，`state_store.py`）；结构化 JSON 日志（含 request_id）；`/api/health` 依赖探活 + `/api/metrics`；pytest 单测 **76 项** + GitHub Actions CI；Dockerfile + docker-compose 一键起
+- **可观测性（P0 增强）**：`/metrics` 输出 **Prometheus 文本格式**（手写实现，不引入 `prometheus_client` 依赖）——`chatbi_jobs_total` / `chatbi_jobs_failed_total` / `chatbi_queue_depth` / `chatbi_request_duration_seconds`（summary：`_count`/`_sum`）/ `chatbi_llm_calls_total` / `chatbi_sql_rejected_total`，另附运行时长与当前告警数；`alerting.py` 用**纯函数**实现 3 条阈值规则（队列深度 > 20 / 单请求耗时 > 60s / 失败率 > 20%，样本 < 5 不判失败率），命中结果同时出现在 `/api/metrics` 的 `alerts` 字段
+- **RBAC 部门级数据隔离（P0 增强，默认关闭）**：`security.py` 内置 `ROLE_DEFS`（admin / finance / auditor：表级 `allowed_tables` + 行级 `dept_scope`）、`can_access_table()`、`apply_row_scope()`；`/api/chat` 可传 `role`/`dept`，开启 `CHATBI_RBAC_ENABLED=1` 后在 SQL 出结果前按部门注入 `AND dept = '...'`（仅对确有 `dept` 字段的表生效，条件插在 ORDER BY/GROUP BY/LIMIT 之前）；越权表/未知角色直接拒绝成任务失败，**不改数据库表结构**
+- **并发信号量 + 定时调度（P1 增强）**：`asyncio.Semaphore`（`CHATBI_OLLAMA_POOL`，默认 1）限制同时打给 Ollama 的请求数，超出排队而不是并发抢；`scheduler.py` 零依赖定时器（`threading.Thread` + `Event.wait`，`ENABLE_SCHEDULER=1` 开启）按 `SCHEDULE_INTERVAL_SECONDS` 定时跑 `spark_analytics.py`，失败只记日志不崩
+
 - **前端（极光玻璃拟态）**：动态极光背景 + 毛玻璃主窗体；欢迎卡片、快捷问题 chips、思考/排队状态文案、SQL 卡片一键复制、Agent 报告卡（风险徽章 + 发现卡 + 制度依据 + 可折叠工具轨迹）、👍/👎 反馈闭环、服务在线探活、响应式适配；历史主题备份：`index_aurora.html`（极光初版）/ `index_magazine.html`（杂志风）/ `index_classic.html`（经典蓝）
 - **数据/知识域**：合成 3 表（合同/付款/报表）+ **6 张合同台账主子表**（合同主表 + 变更/相对方/验收/付款阶段/收款阶段子表，schema 取自行业数据字典，数据脱敏虚构）；知识语料共 **118 段** = 制度口径 22 段 + 脱敏行业扩展 15 段（差旅标准/审批流/报销单据/合同台账/担保/项目云摘要）+ **项目云业务手册 PDF 抽取摘要 81 段**（立项/预算/进度/收尾/分析/前期/文档/风险/智能助理/计划/资源）
 - **合同审查 Agent（有界多步工具编排）**：`POST /api/agent/review`（复用任务队列/轮询/限流/脱敏）；`contract_agent.py` 工具链——定位合同（项目名/合同编号）→ 拉主表+相对方/变更/验收/付款阶段/收款阶段 → 审批流推导（复用 `approval_rules` 阈值口径：签约审批 / 变更后审批 / 单笔付款审批三阶段）→ 确定性规则体检（10 条：未验收先付款/超结算付款/变更频繁/变更占比≥10%/未结算已付/主表-子表不一致/应收未收/未付尾款/变更跨审批阈值/单笔付款超审批阈值）→ 制度取证（复用混合检索+重排给每条发现配依据）→ 可选 LLM 综合评语（`CHATBI_AGENT_LLM=1`，默认 0=纯确定性秒级报告；开启后仅基于工具事实 2-3 句）→ 结构化审查报告（风险等级 + 证据 + 工具调用 trace）；**数字与风险判定全部来自工具/规则，可审计、可评测**；前端输入「审查…」或点「合同审查 Agent」芯片出报告卡
 - **Spark SQL 离线分析（非 ETL 管道）**：`spark_analytics.py`（PySpark 3.5.9 `local[2]`，独立离线任务不在在线请求链路）用 Spark SQL 做多表 LEFT JOIN + GROUP BY 聚合 + CASE WHEN 风险标记，产出 `spark_contract_metrics`（8 行 × 33 列：每合同指标/风险标记）与 `spark_project_summary`（5 行项目汇总）；在线合同审查 Agent 读取结果表并写入报告与 trace（`spark_offline_metrics`），表缺失/未生成时静默回退明细层；`eval_spark.py` 6 项校验
-- **量化评估**：20 条 Golden Set（全链路）+ 12 题 RAG 双版本对比 + 10 题向量探针 + 扩展语料抽查（8 题）+ **多表 JOIN 评估（5 题）** + 检索级指标（Hit@K/MRR/Recall@K）+ 审批规则引擎（14 题）+ 安全层（13 项）+ 多轮追问（4 组）+ **合同审查 Agent（8 例）** + 一键回归 `eval_harness.py`
+- **量化评估**：20 条 Golden Set（全链路，对外公布基线，逐字不改）+ **分层评估集扩到 118 条单轮题**（单表 25 / 多表 JOIN 20 / 聚合 15 / RAG 制度 15 / 审批规则 10 / 安全 5 / 变更 8 + 基线 20）+ 多轮追问题库 10 组（`eval_set.MULTITURN_QAS`）+ 12 题 RAG 双版本对比 + 10 题向量探针 + 扩展语料抽查（8 题）+ **多表 JOIN 评估（5 题）** + 检索级指标（Hit@K/MRR/Recall@K）+ 审批规则引擎（14 题）+ 安全层（13 项）+ 多轮追问（4 组）+ **合同审查 Agent（8 例）** + 一键回归 `eval_harness.py`
 
 ## 架构
 
 ```
 浏览器 static/index.html（极光玻璃态：轮询 + 排队位次 + 重试 + SQL/报告卡 + 反馈闭环 + 服务探活）
         │  POST /api/chat → job_id ；POST /api/agent/review → job_id ；GET /api/job/{id} → 结果
-FastAPI 网关 server.py（中间件：X-Request-Id + JSON 日志 + 安全响应头；/api/health、/api/metrics、/api/feedback；LLM 180s 超时保护）
+FastAPI 网关 server.py（中间件：X-Request-Id + JSON 日志 + 安全响应头；/api/health、/api/metrics、/metrics（Prometheus 文本）、/api/feedback；LLM 180s 超时保护）
         │  持久化 state_store.py → data/chatbi.sqlite（jobs / audit / feedback；检查点独立 SqliteSaver）
         │
 后台单 worker 线程（串行队列 · 队列上限 · 同 session 429 · 会话淘汰）
@@ -77,6 +81,9 @@ Spark SQL 离线分析（spark_analytics.py，独立脚本不在在线请求链�
 | 合同审查 Agent 用「有界工具编排」而非自由 ReAct | 财务审查 SOP 明确（查合同→查子表→体检→取证→报告）；规则与数字交给确定性工具/规则，LLM 不参与猜数；步骤上限 5 类工具，避免本地小模型函数调用不稳定、无限循环与成本失控（workflow where possible, agent where needed） |
 | Agent 的审批流用规则推导，LLM 只可选写评语 | 审批链是明确阈值规则（50 万/单位分档），由 `approval_rules` 确定性推导；LLM 仅在 `CHATBI_AGENT_LLM=1` 时基于工具事实写 2-3 句评语且禁止新增数字/结论；8 例确定性断言锁定 |
 | Spark SQL 只做离线分析，不进在线链路 | 在线问答/Agent 需要秒级响应（本地 Ollama 已是瓶颈）；Spark 启动 ~20s 适合离线预计算指标与风险标记，结果表供在线读取；数据量小是 demo 约束（价值在离线/在线分层演示 + 巩固 Spark），结果表缺失自动回退明细层 |
+| 本地并发用 `asyncio.Semaphore` 限流，不用 vLLM | 本机无 GPU（纯 CPU 跑 Ollama），vLLM 的 continuous batching / PagedAttention 依赖 GPU 显存；在 CPU 上把并发数调大只会让每个请求更慢。信号量把「同时打给模型的请求数」卡在 `CHATBI_OLLAMA_POOL`（默认 1）——超出的请求**排队等许可**而不是一起抢核；有 GPU 时换 vLLM 只需替换 LLM 客户端层，队列/任务/轮询接口不变 |
+| RBAC 在 SQL 层收窄，不动表结构 | 演示库只有 9 张表、没有多租户列；改表要迁移 + 回填。用「角色表级白名单 + 部门行级条件」在 SQL 上收窄，开关默认关闭、不传 role 时行为完全不变；生产可平滑换成数据库行级安全（RLS）或统一鉴权网关 |
+| 告警规则写成纯函数 | `alerting.check_alerts(state)` 只做「状态快照 → 告警列表」的纯计算，不读全局、不碰网络，所以阈值语义能在无 MySQL/无 Ollama 的环境里直接单测，规则改动不怕回归 |
 
 ## 快速开始（约 10 分钟）
 
@@ -106,6 +113,16 @@ python load_data.py
 ```
 
 > 重新灌数会清空业务表；如已生成 Spark 离线结果表，请重跑 `python spark_analytics.py` 刷新（否则 Agent 会自动回退明细层，不影响使用）。
+
+**想跑规模数据（约 10 万行级）？** 先生成再灌：
+
+```bash
+python generate_ledger_synthetic.py --scale 100   # 固定种子幂等：约 2.5 万份合同 + 明细子表 ≈ 16 万行
+python load_data.py                               # 再灌进 MySQL
+```
+
+> `--scale` 默认 1（8 份合同的演示小数据，输出与历史版本逐字一致）；`--scale 100` 会覆盖 `synthetic/` 里的小数据，恢复演示数据请重跑不带 `--scale` 的命令。规模数据只改行数，不改分布口径（项目/类型/部门仍是有限枚举，聚合结果依然可解释）。
+
 
 ### 3. 构建向量索引
 
@@ -145,14 +162,15 @@ python server.py
 ### 6. 测试与评估
 
 ```bash
-python -m pytest -q        # 单测 45 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退）
+python -m pytest -q        # 单测 76 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控告警/RBAC/变更/调度）
 python eval_harness.py     # 一键回归：pytest + 8 套评估 → eval_summary.txt
 ```
 
 单独复现：
 
 ```bash
-python eval_set.py        # 20 条 Golden Set → eval_report.txt
+python eval_set.py        # 全量分层评估集 118 条（含 20 条基线）→ eval_report.txt
+python eval_set.py --baseline   # 只跑对外公布的 20 条 Golden Set
 python eval_rag_v2.py     # 12 题 RAG 双版本对比 → eval_report_rag_compare.txt
 python probe_rag_v2.py    # 向量主路径探针（全 Y = 未静默降级）
 python eval_ext.py        # 扩展知识域抽查（8 题）
@@ -174,16 +192,38 @@ cp .env.example .env
 docker compose up --build      # app:8000 + mysql:3306；Ollama / Spark 离线分析跑宿主机
 ```
 
+### 8. 监控 / 权限 / 定时调度（可选，全部默认关闭）
+
+| 能力 | 开关（`.env`） | 说明 |
+|---|---|---|
+| Prometheus 指标 | 无（始终开启） | `curl http://127.0.0.1:8000/metrics` 拿 Prometheus 文本；`/api/metrics` 里同时有 `alerts` |
+| 告警阈值 | 见 `alerting.THRESHOLDS` | 队列深度 > 20（warning）/ 单请求 > 60s（warning）/ 失败率 > 20% 且样本 ≥ 5（critical） |
+| 部门级数据隔离 | `CHATBI_RBAC_ENABLED=1` | 请求体带 `role`（admin/finance/auditor）+ `dept`；finance 只看本部门，auditor 全部门只读但看不到财务月报 |
+| Ollama 并发上限 | `CHATBI_OLLAMA_POOL=1` | `asyncio.Semaphore` 控并发，超出排队等许可 |
+| 定时跑 Spark 离线分析 | `ENABLE_SCHEDULER=1` + `SCHEDULE_INTERVAL_SECONDS=3600` | 零依赖定时器（`threading.Thread` + `Event.wait`），失败只记日志不崩 |
+
+```bash
+# 验证示例（需先启动 server.py）
+curl -s http://127.0.0.1:8000/metrics            # Prometheus 文本
+curl -s http://127.0.0.1:8000/api/metrics        # JSON：含 alerts / ollama_pool_size / rbac_enabled
+curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/json" \
+     -d '{"question":"我们部门付款合计多少？","session_id":"rbac-1","role":"finance","dept":"工程管理部"}'
+```
+
+**为什么本地用信号量而不是 vLLM？** 本项目跑在**无 GPU 的 CPU 机器**上（Ollama + qwen3:8b + bge-m3）。vLLM 的收益来自 GPU 上的 continuous batching 与 PagedAttention；CPU 上没有显存可换吞吐，盲目提高并发只会让每个请求互相争核、整体延迟更高。所以这里的策略是「**限流 + 排队**」：`asyncio.Semaphore` 把并发压到 `CHATBI_OLLAMA_POOL`，多出来的任务在队列里等到能拿许可；再叠加单 worker 串行队列、同会话 429、队列上限 503，保证 20 并发下也是排队而不是雪崩（压测见下方「并发压测」）。有 GPU 时替换 LLM 客户端层即可切 vLLM，队列/轮询/指标接口不变。
+
+
 ## API
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/chat` | `{question, session_id}` → `{job_id, status, queue_position}`；空问 400 / 同会话在跑 429 / 队列满 503 |
+| POST | `/api/chat` | `{question, session_id, role?, dept?}` → `{job_id, status, queue_position}`；空问 400 / 同会话在跑 429 / 队列满 503；`role`/`dept` 仅在 `CHATBI_RBAC_ENABLED=1` 时生效 |
 | POST | `/api/agent/review` | 合同审查 Agent：`{question, session_id}`（如「审查滨海应急指挥平台项目的合同」/「审查 HT-2026-007 合同」）→ 复用 job 轮询；结果为 `{answer, intent:'agent', report:{risk_level, contracts(含 approval_flow / spark_metrics), findings, sources, llm_comment, spark}, trace}` |
 | GET | `/api/job/{id}` | `{status, queue_position?/result?/error?}`；已完成结果持久化，重启后仍可查 |
 | POST | `/api/feedback` | `{job_id, session_id, rating(1/-1), comment?}` → 点赞/点踩落库，返回 `feedback_up/down/total` |
 | GET | `/api/health` | 依赖探活：`{status, checks:{mysql,ollama}, queue_len}` |
-| GET | `/api/metrics` | 进程计数：提交/完成/错误/队列/审计行数/运行时长 |
+| GET | `/api/metrics` | 进程计数：提交/完成/错误/队列/审计行数/运行时长 + `alerts`（命中告警）+ `ollama_pool_size` / `rbac_enabled` |
+| GET | `/metrics` | Prometheus 文本格式（手写，无第三方依赖）：jobs/失败数/队列深度/耗时 summary/LLM 调用数/SQL 拒绝数/告警数 |
 | GET | `/api/stats` | 队列与活跃任务概览 |
 
 可选鉴权：`.env` 设 `CHATBI_ACCESS_TOKEN` 后，`/api/*` 需带 `X-Access-Token` 头或 `?token=`；前端从链接 `?token=` 自动携带。
@@ -196,13 +236,15 @@ docker compose up --build      # app:8000 + mysql:3306；Ollama / Spark 离线�
   - **合同台账主子表 6 张**（`generate_ledger_synthetic.py` 生成，schema 取自行业合同台账数据字典）：`contract_main_tb` 8 条 + `contract_change_tb` 变更 7 条 / `contract_party_tb` 相对方 16 条 / `contract_acceptance_tb` 验收 5 条 / `contract_pay_stage_tb` 付款阶段 10 条 / `contract_receive_stage_tb` 收款阶段 2 条；表间以 `contract_no` 关联，供多表 JOIN 查询
 - **制度语料（共 118 段）**：`rag_corpus.py` 22 段（财务口径/业务规则/背景）；`rag_corpus_ext.py` 15 段**脱敏行业扩展语料**（差旅住宿/伙食/补贴标准、报销审批流金额阈值、报销单据类型、合同台账数据字典、担保台账字段、项目云立项/健康度/风险流程）——来源为集团财务共享基础数据资料与项目云手册的脱敏提炼；`rag_corpus_pdf.py` **81 段项目云（YonBIP）业务手册 PDF 抽取摘要**（立项/预算/进度/收尾/分析/前期/文档/风险/智能助理/计划/资源，脱敏业务口径；原件不入库，仅本地学习）
 - **审批流规则引擎**：`approval_rules.py` 把审批口径做成确定性规则——经营性支出 ≤50 万走「分管领导→总经理」、>50 万加签「董事长」；投资/融资性支出到「董事长」（还本付息到总经理）；费用报销通用链 + 超额度加签董事长；按单位分档阈值（脱敏示例 单位A 40 万）
-- **Spark SQL 离线分析结果表**（运行 `spark_analytics.py` 生成；手工触发，未接调度）：`spark_contract_metrics` 8 行 × 33 列（合同基础信息 + 变更/验收/付款阶段/收款阶段聚合 + 变更占比/付款比例 + `flag_acceptance_missing` / `flag_over_settlement` / `flag_change_frequent` / `flag_change_ratio_high` / `flag_payment_over_limit` / `flag_approval_escalation` / `flag_pay_mismatch` + `etl_batch`）；`spark_project_summary` 5 行（项目级合同数/金额/已付/应付/已收/未收/风险标记数）；在线 Agent 优先读取，缺失时静默回退明细层
+- **Spark SQL 离线分析结果表**（运行 `spark_analytics.py` 生成；手工触发，可用 `ENABLE_SCHEDULER=1` 接定时调度）：`spark_contract_metrics` 8 行 × 33 列（合同基础信息 + 变更/验收/付款阶段/收款阶段聚合 + 变更占比/付款比例 + `flag_acceptance_missing` / `flag_over_settlement` / `flag_change_frequent` / `flag_change_ratio_high` / `flag_payment_over_limit` / `flag_approval_escalation` / `flag_pay_mismatch` + `etl_batch`）；`spark_project_summary` 5 行（项目级合同数/金额/已付/应付/已收/未收/风险标记数）；在线 Agent 优先读取，缺失时静默回退明细层
+- **规模数据（可选）**：`python generate_ledger_synthetic.py --scale 100` 在基准 8 份合同之上按固定种子扩样（约 2.5 万份合同 / 16 万行明细），用于演示「数据量放大后 Spark 离线分析才有意义」；`--scale 1`（默认）与历史输出逐字一致
 
 ## 量化评估
 
 | 评估 | 结果 |
 |---|---|
-| 20 条 Golden Set 全链路 | 意图 20/20 · SQL 10/10 · RAG 7/7 · CHAT 3/3（综合 20/20） |
+| 20 条 Golden Set 全链路 | 意图 20/20 · SQL 10/10 · RAG 7/7 · CHAT 3/3（综合 20/20）——对外公布基线，`python eval_set.py --baseline` 复现 |
+| 分层评估集（118 条单轮） | 单表 25 / 多表 JOIN 20 / 聚合 15 / RAG 制度 15 / 审批规则 10 / 安全 5 / 变更 8 + 基线 20；锚点全部取自真实库数值或语料原文（`python eval_set.py`，需 MySQL + Ollama） |
 | RAG 双版本对比（12 题） | 静态话术版 6/12 → 向量版 12/12（「怎么防止对方虚开发票」原锚点误用「规范」，已按语料原文修正为「合规」） |
 | 向量探针（10 题） | 10/10（qwen3:8b 回归全过；原 4b 下「合同变更了钱怎么算？」偶发不稳的薄弱问法已命中） |
 | 扩展语料抽查（8 题） | 8/8 全过（`python eval_ext.py`） |
@@ -214,7 +256,7 @@ docker compose up --build      # app:8000 + mysql:3306；Ollama / Spark 离线�
 | 多轮追问评估（4 组双轮） | 4/4 = 100%（`python eval_multiturn.py`：槽位继承/指代消解/检索改写；修复追问 sql 漂 chat 后复测通过） |
 | 合同审查 Agent 评估（8 例） | 8/8 = 100%（`python eval_agent.py`：多合同聚合/变更规则/未验收先付款/应收未收/付款超审批阈值/低风险尾款与审批链分档/兜底，确定性断言，生成 `eval_agent_report.txt`） |
 | Spark SQL 离线分析（6 项） | 6/6 = 100%（`python eval_spark.py`：8 行合同指标表 / 5 行项目汇总 / 风险标记与 Agent 读取离线层） |
-| pytest 单测 | 45 项全过（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退） |
+| pytest 单测 | 76 项全过（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退 + 监控告警 8 / RBAC 11 / 变更场景 7 / 定时调度 5） |
 | 并发压测 | 5 用户 × 2 轮仿真：10/10 成功、锚点 8/8、总墙钟 ~349s；**20 用户同时提问（SQL/审批/Agent/RAG/闲聊 各 4 人，共 1327 次请求）：修复前 13 受理 + 7 个 503、中位 111.3s、最慢 162.2s；首轮修复后 20/20 受理并完成、中位 113.8s、最慢 214.5s；最终加固（队列 30 + 审批快路径 + Agent 默认确定性 + LLM 超时 + 安全头 + 503 自动重试 + ETA）后 20/20 受理并完成、0 错/0 超时、中位 100.8s、最慢 159.3s，健康检查全程 ok**；同会话 429 / 队列满 503 均验证 |
 
 ## 项目结构
@@ -235,10 +277,12 @@ chatbi/
 ├── rag_corpus_ext.py         # 15 段脱敏行业扩展语料
 ├── rag_corpus_pdf.py         # 81 段项目云手册 PDF 抽取摘要
 ├── reranker.py               # 检索第二阶段：轻量重排（词面覆盖/实体命中/MMR，可换 cross-encoder）
-├── security.py               # PII 脱敏 + 输出安全过滤
+├── security.py               # PII 脱敏 + 输出安全过滤 + RBAC（角色表权限 / 部门行级过滤）
+├── alerting.py               # 告警规则（纯函数）：队列深度 / 慢请求 / 失败率三条阈值
+├── scheduler.py              # 零依赖定时器（threading.Thread + Event.wait），默认关闭
 ├── build_index.py            # bge-m3 向量化 + FAISS 索引构建 + index_meta.json 清单
 ├── preflight.py              # 上线前自检：MySQL 9 表 / Ollama 模型 / FAISS 语料指纹 / Spark 结果表 / 服务健康
-├── eval_set.py               # 20 条 Golden Set 评估
+├── eval_set.py               # 评估集：20 条基线 + 分层扩层至 118 条单轮题 + 多轮题库 10 组
 ├── eval_rag_v2.py            # 12 题 RAG 双版本对比
 ├── probe_rag_v2.py           # 向量主路径探针
 ├── eval_ext.py               # 扩展知识域抽查
@@ -253,7 +297,7 @@ chatbi/
 ├── eval_harness.py           # 一键回归 → eval_summary.txt
 ├── demo.py                   # 三场景演示 → demo_out.txt
 ├── static/index.html         # 极光玻璃拟态前端（备份：index_aurora / index_magazine / index_classic.html）
-├── tests/                    # pytest 单测 45 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退）
+├── tests/                    # pytest 单测 76 项（护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度）
 ├── synthetic/                # 合成数据 CSV
 ├── rag_index/                # FAISS 索引
 ├── data/                     # 运行时 SQLite 状态库（不入库）

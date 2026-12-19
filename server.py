@@ -12,6 +12,7 @@
 #   - 持久化：任务(job)/审计(audit) 落 SQLite（state_store.py），会话检查点 SqliteSaver（graph.py）
 #   - 可观测：结构化 JSON 日志（含 request_id）、/api/health、/api/metrics
 #   - 重启策略：上次中断的排队/执行中任务标记为 error（不自动重放，避免重复执行）
+import asyncio
 import json
 import os
 import queue
@@ -26,15 +27,19 @@ sys.stdout.reconfigure(encoding='utf-8')
 import pymysql
 import urllib.request
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import alerting
 import state_store
 import security
 import contract_agent
 from settings import (DB, OLLAMA_URL, HOST, PORT, MAX_QUEUE, MAX_SESSIONS,
-                      ACCESS_TOKEN, JOB_TTL_SECONDS, LOG_LEVEL)
-from graph import build_graph   # ← 同目录导入项目主图（graph.py 顶部会加载 FAISS 索引）
+                      ACCESS_TOKEN, JOB_TTL_SECONDS, LOG_LEVEL,
+                      RBAC_ENABLED, OLLAMA_POOL_SIZE,
+                      ENABLE_SCHEDULER, SCHEDULE_INTERVAL_SECONDS)
+from graph import build_graph, run_sql as graph_run_sql   # ← 同目录导入项目主图（graph.py 顶部会加载 FAISS 索引）
 
 VERSION = '2.0.0'
 START_TIME = time.time()
@@ -48,8 +53,13 @@ _jobs = {}                # job_id -> {status, session_id, question, result, err
 _jobs_lock = threading.Lock()
 _job_q = queue.Queue()
 _last_seen = {}           # session_id -> 最近活跃时间（MemorySaver 回退时的会话淘汰依据）
-_counters = {'requests': 0, 'jobs_submitted': 0, 'jobs_done': 0, 'jobs_error': 0}
+# ↓ 进程级指标计数器：/api/metrics（JSON）与 /metrics（Prometheus 文本）共用同一份数据
+_counters = {'requests': 0, 'jobs_submitted': 0, 'jobs_done': 0, 'jobs_error': 0,
+             'llm_calls': 0, 'sql_rejected': 0}
 _latencies = []           # 最近 20 个完成任务的端到端耗时（秒），用于排队预计等待时间
+_durations = {'sum': 0.0, 'count': 0}   # 累计耗时（秒）/ 次数：Prometheus summary 的 _sum 与 _count
+_max_request_s = 0.0                    # 历史最慢单请求耗时（秒）：慢请求告警的依据
+_scheduler = None                        # 定时调度器（ENABLE_SCHEDULER=1 时启动）
 
 
 def _avg_latency() -> float:
@@ -66,6 +76,75 @@ def _log(level: str, msg: str, **fields):
         return
     rec = {'ts': round(time.time(), 3), 'level': level, 'msg': msg, **fields}
     print(json.dumps(rec, ensure_ascii=False), flush=True)
+
+
+# ---- Ollama 并发限流池：asyncio.Semaphore 控并发，配额不足时排队（不占线程、不抢算力）----
+_pool_loop: asyncio.AbstractEventLoop | None = None
+_pool_sem: asyncio.Semaphore | None = None
+_pool_lock = threading.Lock()
+
+
+def _ensure_pool():
+    """懒启动调用池：独立事件循环线程 + OLLAMA_POOL_SIZE 个并发许可"""
+    global _pool_loop, _pool_sem
+    with _pool_lock:
+        if _pool_loop is not None:
+            return
+        _pool_sem = asyncio.Semaphore(max(1, OLLAMA_POOL_SIZE))
+        _pool_loop = asyncio.new_event_loop()
+        threading.Thread(target=_pool_loop.run_forever, name='ollama-pool', daemon=True).start()
+
+
+async def _bounded_call(fn, *args, **kwargs):
+    # 许可不足时在 async with 处排队等待；拿到许可后交给线程池执行（不阻塞事件循环）
+    async with _pool_sem:
+        return await asyncio.to_thread(fn, *args, **kwargs)
+
+
+def _run_pooled(fn, *args, **kwargs):
+    """把一次 LLM/图调用投进限流池执行并同步等结果（worker 线程视角仍是串行）"""
+    _ensure_pool()
+    return asyncio.run_coroutine_threadsafe(_bounded_call(fn, *args, **kwargs), _pool_loop).result()
+
+
+def _record_duration(seconds: float):
+    """记录单请求耗时：prometheus summary（_sum/_count）+ 慢请求告警用的最大值"""
+    global _max_request_s
+    _durations['sum'] += seconds
+    _durations['count'] += 1
+    if seconds > _max_request_s:
+        _max_request_s = seconds
+
+
+def _alert_state() -> dict:
+    """告警规则入参快照（alerting.check_alerts 的输入）"""
+    return {'queue_depth': _job_q.qsize(), 'max_request_seconds': _max_request_s,
+            'jobs_total': _counters['jobs_submitted'], 'jobs_failed': _counters['jobs_error']}
+
+
+def _with_row_scope(out: dict, job: dict) -> dict:
+    """RBAC 行级隔离：按请求 role/dept 收窄 SQL 后再出结果（RBAC_ENABLED=false 时原样返回）
+
+    为不改动 graph.py 主图与路由，这里复用 graph.run_sql 这个节点函数执行收窄后的 SQL；
+    角色无权访问的表/未知角色由 security.apply_row_scope 抛 PermissionError → worker 记为任务失败。
+    """
+    if not RBAC_ENABLED or not job.get('role') or out.get('intent') != 'sql':
+        return out
+    sql = out.get('sql') or ''
+    if not sql:
+        return out
+    scoped = security.apply_row_scope(sql, job['role'], job.get('dept') or None)
+    if scoped == sql:
+        return out
+    rerun = graph_run_sql({'sql': scoped, 'question': job.get('question', '')})
+    fixed = dict(out)
+    fixed['sql'] = scoped
+    for k in ('answer', 'source'):
+        if rerun.get(k) is not None:
+            fixed[k] = rerun[k]
+    _log('INFO', 'rbac_scope_applied', job=job.get('job_id'), role=job['role'],
+         dept=job.get('dept') or '', scoped=int(scoped != sql))
+    return fixed
 
 
 @app.middleware('http')
@@ -94,8 +173,25 @@ async def request_context(request: Request, call_next):
 def _on_startup():
     state_store.init_db()
     interrupted = state_store.mark_interrupted()
+    started = _start_scheduler()
     _log('INFO', 'startup', version=VERSION, state_db=state_store.STATE_DB,
-         interrupted_jobs=interrupted, max_queue=MAX_QUEUE)
+         interrupted_jobs=interrupted, max_queue=MAX_QUEUE,
+         rbac=RBAC_ENABLED, ollama_pool=OLLAMA_POOL_SIZE, scheduler=bool(started))
+
+
+def _start_scheduler():
+    """定时调度（默认关闭）：ENABLE_SCHEDULER=1 时按 SCHEDULE_INTERVAL_SECONDS 跑 Spark 离线分析
+
+    失败不崩：scheduler.IntervalScheduler 内部吞异常并累加 failures，仅记日志。
+    """
+    global _scheduler
+    if not ENABLE_SCHEDULER or _scheduler is not None:
+        return _scheduler
+    import scheduler as scheduler_mod
+    import spark_analytics
+    _scheduler = scheduler_mod.start(spark_analytics.run, SCHEDULE_INTERVAL_SECONDS,
+                                     name='spark_offline', logger=_log)
+    return _scheduler
 
 
 def _check_token(request: Request):
@@ -164,8 +260,8 @@ def _worker():
             t0 = time.time()
             if job.get('kind') == 'agent':
                 # 合同审查 Agent：有界多步工具编排（定位合同 → 拉数据 → 规则体检 → 制度取证 → 报告）
-                out = contract_agent.run_review(
-                    job['question'], use_llm=(os.getenv('CHATBI_AGENT_LLM', '0') == '1'))
+                out = _run_pooled(contract_agent.run_review,
+                                  job['question'], use_llm=(os.getenv('CHATBI_AGENT_LLM', '0') == '1'))
                 result = {
                     'answer': security.sanitize_output(out.get('answer', '')),
                     'source': out.get('source', '合同审查Agent'),
@@ -175,11 +271,16 @@ def _worker():
                     'trace': out.get('trace', []),
                 }
             else:
-                out = app_graph.invoke(
-                    {'question': job['question']},
-                    {'configurable': {'thread_id': sid}},
-                )
+                out = _run_pooled(app_graph.invoke,
+                                  {'question': job['question']},
+                                  {'configurable': {'thread_id': sid}})
+                out = _with_row_scope(out, job)      # ← RBAC 部门级隔离（关闭时原样返回）
                 intent = out.get('intent', '')
+                # 指标近似统计（不侵入 graph.py）：走 LLM 的三条路各计 1 次调用；SQL 校验未通过计一次拒绝
+                if intent in ('sql', 'rag', 'chat'):
+                    _counters['llm_calls'] += 1
+                if intent == 'sql' and out.get('validation') not in ('ok', None):
+                    _counters['sql_rejected'] += 1
                 result = {
                     'answer': security.sanitize_output(out.get('answer', '')),   # 输出安全过滤 + PII 脱敏
                     'source': out.get('source', ''),
@@ -187,6 +288,7 @@ def _worker():
                     'sql': (out.get('sql') or '') if intent == 'sql' else '',   # 只有 sql 路才回 SQL
                 }
             finished = time.time()
+            _record_duration(finished - t0)
             with _jobs_lock:
                 job['result'] = result
                 job['status'] = 'done'
@@ -231,9 +333,12 @@ threading.Thread(target=_worker, daemon=True).start()
 class ChatRequest(BaseModel):
     question: str
     session_id: str = 'demo'   # 前端生成；同 session 连续提问走同一记忆
+    role: str = ''             # 可选：RBAC 角色（admin/finance/auditor），不传=沿用旧行为
+    dept: str = ''             # 可选：部门（finance 角色按此做行级过滤）
 
 
-def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat'):
+def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat',
+             role: str = '', dept: str = ''):
     q = (question or '').strip()
     if not q:
         raise HTTPException(status_code=400, detail='问题不能为空')
@@ -254,6 +359,7 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
         created = time.time()
         _jobs[job_id] = {'status': 'queued', 'session_id': session_id,
                          'question': q, 'created': created, 'kind': kind,
+                         'job_id': job_id, 'role': role, 'dept': dept,
                          'request_id': getattr(request.state, 'request_id', None)}
         _job_q.put(job_id)
     _counters['jobs_submitted'] += 1
@@ -267,14 +373,16 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
 @app.post('/api/chat')
 def submit_chat(req: ChatRequest, request: Request):
     _check_token(request)
-    return _enqueue(req.question, req.session_id, request, kind='chat')
+    return _enqueue(req.question, req.session_id, request, kind='chat',
+                    role=req.role, dept=req.dept)
 
 
 @app.post('/api/agent/review')
 def submit_agent_review(req: ChatRequest, request: Request):
     # 合同审查 Agent 入口：复用同一任务队列/限流/轮询，worker 里按 kind 分发
     _check_token(request)
-    return _enqueue(req.question, req.session_id, request, kind='agent')
+    return _enqueue(req.question, req.session_id, request, kind='agent',
+                    role=req.role, dept=req.dept)
 
 
 @app.get('/api/job/{job_id}')
@@ -377,8 +485,56 @@ def metrics(request: Request):
     return {**_counters, **state_store.feedback_stats(),
             'queue_len': _job_q.qsize(), 'active_jobs': active, 'max_queue': MAX_QUEUE,
             'avg_latency_s': _avg_latency(),
+            'max_latency_s': round(_max_request_s, 3),
             'uptime_s': round(time.time() - START_TIME, 1),
-            'audit_rows': state_store.count_audit()}
+            'audit_rows': state_store.count_audit(),
+            'rbac_enabled': RBAC_ENABLED, 'ollama_pool_size': max(1, OLLAMA_POOL_SIZE),
+            'alerts': alerting.check_alerts(_alert_state())}
+
+
+def _render_prometheus() -> str:
+    """手写 Prometheus 文本格式（不引入 prometheus_client 依赖）
+
+    指标：任务总量/失败量、队列深度、单请求耗时 summary(count+sum)、LLM 调用数、SQL 拒绝数，
+    另附运行时长与当前告警数（gauge），便于 Grafana 直接画面板。
+    """
+    alerts = alerting.check_alerts(_alert_state())
+    lines = [
+        '# HELP chatbi_jobs_total 提交的任务总数（排队/执行/完成/失败合计）',
+        '# TYPE chatbi_jobs_total counter',
+        f'chatbi_jobs_total {_counters["jobs_submitted"]}',
+        '# HELP chatbi_jobs_failed_total 失败任务总数（worker 执行异常）',
+        '# TYPE chatbi_jobs_failed_total counter',
+        f'chatbi_jobs_failed_total {_counters["jobs_error"]}',
+        '# HELP chatbi_queue_depth 当前等待队列深度',
+        '# TYPE chatbi_queue_depth gauge',
+        f'chatbi_queue_depth {_job_q.qsize()}',
+        '# HELP chatbi_request_duration_seconds 单任务端到端耗时（秒）',
+        '# TYPE chatbi_request_duration_seconds summary',
+        f'chatbi_request_duration_seconds_count {_durations["count"]}',
+        f'chatbi_request_duration_seconds_sum {round(_durations["sum"], 3)}',
+        '# HELP chatbi_llm_calls_total 走 LLM 的任务数（近似统计，不侵入 graph.py）',
+        '# TYPE chatbi_llm_calls_total counter',
+        f'chatbi_llm_calls_total {_counters["llm_calls"]}',
+        '# HELP chatbi_sql_rejected_total SQL 校验/反思未通过被拒绝的次数',
+        '# TYPE chatbi_sql_rejected_total counter',
+        f'chatbi_sql_rejected_total {_counters["sql_rejected"]}',
+        '# HELP chatbi_uptime_seconds 进程运行时长（秒）',
+        '# TYPE chatbi_uptime_seconds gauge',
+        f'chatbi_uptime_seconds {round(time.time() - START_TIME, 1)}',
+        '# HELP chatbi_alerts_active 当前命中的告警条数',
+        '# TYPE chatbi_alerts_active gauge',
+        f'chatbi_alerts_active {len(alerts)}',
+    ]
+    return '\n'.join(lines) + '\n'
+
+
+@app.get('/metrics')
+def prometheus_metrics(request: Request):
+    # Prometheus 抓取端点：文本格式（默认口令校验同 /api，未配 CHATBI_ACCESS_TOKEN 时开放）
+    _check_token(request)
+    return PlainTextResponse(_render_prometheus(),
+                             media_type='text/plain; version=0.0.4; charset=utf-8')
 
 
 # ↓ 静态页面托管：index.html 与 /api 同源，无跨域问题

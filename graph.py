@@ -113,6 +113,11 @@ sql_examples = [
      "a": "SELECT MAX(contract_change_tb.new_amount) FROM contract_change_tb JOIN contract_main_tb ON contract_change_tb.contract_no = contract_main_tb.contract_no WHERE contract_main_tb.project_name='临港智慧停车项目'"},
     {"q": "临港智慧停车项目目前付了多少钱？",
      "a": "SELECT SUM(paid_amount) FROM payment_tb WHERE project_name='临港智慧停车项目'"},
+    # ---- 合同变更场景补充示例（只追加，不改已有示例）----
+    {"q": "HT-2026-001 合同变更后金额是多少？",
+     "a": "SELECT MAX(contract_change_tb.new_amount) FROM contract_change_tb WHERE contract_change_tb.contract_no='HT-2026-001'"},
+    {"q": "滨海应急指挥平台项目合同变更金额合计多少？",
+     "a": "SELECT SUM(contract_change_tb.change_amount) FROM contract_change_tb JOIN contract_main_tb ON contract_change_tb.contract_no = contract_main_tb.contract_no WHERE contract_main_tb.project_name='滨海应急指挥平台'"},
 ]
 example_prompt = ChatPromptTemplate.from_messages([
     ('human', '问：{q}'),
