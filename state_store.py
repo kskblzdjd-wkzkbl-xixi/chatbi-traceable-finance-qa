@@ -55,8 +55,45 @@ def _get_conn():
             intent TEXT,
             source TEXT
         )''')
+        # 真实提问日志：公网试用期收集真实用户问法（问题先脱敏再入库）
+        _conn.execute('''CREATE TABLE IF NOT EXISTS query_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts REAL,
+            job_id TEXT,
+            session_id TEXT,
+            question TEXT,
+            intent TEXT,
+            source TEXT,
+            status TEXT,
+            elapsed_ms INTEGER,
+            ua TEXT
+        )''')
         _conn.commit()
     return _conn
+
+
+def log_query(job_id: str, session_id: str, question: str, ua: str = '') -> int:
+    """记一条真实提问（question 应已脱敏）；返回自增 id，供任务完成后补充结果"""
+    with _lock:
+        conn = _get_conn()
+        cur = conn.execute(
+            'INSERT INTO query_log(ts, job_id, session_id, question, ua) VALUES(?,?,?,?,?)',
+            (time.time(), job_id, session_id, question, (ua or '')[:300]))
+        conn.commit()
+        return cur.lastrowid
+
+
+def finish_query(log_id, intent: str = '', source: str = '',
+                 status: str = '', elapsed_ms=None):
+    """任务完成/失败时补充结果字段；log_id 为空时静默返回"""
+    if not log_id:
+        return
+    with _lock:
+        conn = _get_conn()
+        conn.execute(
+            'UPDATE query_log SET intent=?, source=?, status=?, elapsed_ms=? WHERE id=?',
+            (intent, source, status, elapsed_ms, log_id))
+        conn.commit()
 
 
 def init_db():

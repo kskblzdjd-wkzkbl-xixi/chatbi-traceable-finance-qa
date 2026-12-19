@@ -299,6 +299,8 @@ def _worker():
             state_store.save_job(job_id, sid, job['question'], 'done',
                                  created=job.get('created'), started=job['started'],
                                  finished=finished, result=result)
+            state_store.finish_query(job.get('log_id'), result['intent'], result['source'],
+                                     'done', int((finished - t0) * 1000))
             state_store.save_audit({
                 'job_id': job_id, 'session_id': sid, 'question': security.redact_pii(job['question']),
                 'intent': result['intent'], 'source': result['source'], 'sql': result['sql'],
@@ -319,6 +321,7 @@ def _worker():
                 state_store.save_job(job_id, sid, job['question'], 'error',
                                      created=job.get('created'), started=job.get('started'),
                                      finished=finished, error=job['error'])
+                state_store.finish_query(job.get('log_id'), '', '', 'error', None)
             _log('ERROR', 'job_error', job=job_id, session=sid, err=str(e)[:200])
         finally:
             if sid:
@@ -364,6 +367,15 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
         _job_q.put(job_id)
     _counters['jobs_submitted'] += 1
     state_store.save_job(job_id, session_id, q, 'queued', created=created)
+    # 真实提问日志（脱敏后入库），任务完成时再补 intent/source/status
+    try:
+        log_id = state_store.log_query(job_id, session_id, security.redact_pii(q),
+                                       ua=request.headers.get('user-agent', ''))
+        with _jobs_lock:
+            if job_id in _jobs:
+                _jobs[job_id]['log_id'] = log_id
+    except Exception:
+        log_id = None
     pos = _queue_pos(job_id)
     _log('INFO', 'job_enqueued', job=job_id, session=session_id, kind=kind,
          queue_pos=pos if pos is not None else 0)
