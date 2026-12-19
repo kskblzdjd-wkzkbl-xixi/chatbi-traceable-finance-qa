@@ -22,7 +22,7 @@ METRICS = [
     {
         'name': '合同金额',
         'keywords': ['合同金额', '合同总额', '合同额'],
-        'definition': '合同签订金额（含税），取自合同台账主表 contract_main_tb.contract_amount',
+        'definition': '合同签订金额（含税）。全量合同取 contract_tb.contract_amount；合同台账主表取 contract_main_tb.contract_amount（两表覆盖范围不同，以实际查询表为准）',
         'formula': 'SUM(contract_main_tb.contract_amount)',
         'source': 'contract_main_tb',
         'owner': '财务部',
