@@ -56,6 +56,12 @@
 - **不做预算编制、成本分摊建模** —— 需要建模，不是问答能解决的
 - **不做预测与决策** —— 财务成熟度 L1–L3 阶段是"查询与解释"，不吹成"智能决策"
 
+## 为什么做这个（需求调研依据）
+
+100 条从业者场景 + 25 篇 CFO 专访/财务 BP 访谈之后，我发现财务人真正卡住的不是"查得慢"，而是**"查出来的数不敢用"**——14 条痛点全在说"不知道这个数哪来的"。项目定位因此从"财务智能检索"改成"**可追溯的财务问答系统**"。
+
+痛点 → 设计 → 代码位置的逐条对照见 [docs/需求调研与设计依据.md](docs/需求调研与设计依据.md)。
+
 ## 架构
 
 ```
@@ -272,9 +278,15 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 - **Spark SQL 离线分析结果表**（运行 `spark_analytics.py` 生成；手工触发，可用 `ENABLE_SCHEDULER=1` 接定时调度）：`spark_contract_metrics` 8 行 × 33 列（合同基础信息 + 变更/验收/付款阶段/收款阶段聚合 + 变更占比/付款比例 + `flag_acceptance_missing` / `flag_over_settlement` / `flag_change_frequent` / `flag_change_ratio_high` / `flag_payment_over_limit` / `flag_approval_escalation` / `flag_pay_mismatch` + `etl_batch`）；`spark_project_summary` 5 行（项目级合同数/金额/已付/应付/已收/未收/风险标记数）；在线 Agent 优先读取，缺失时静默回退明细层
 - **规模数据（可选）**：`python generate_ledger_synthetic.py --scale 100` 在基准 8 份合同之上按固定种子扩样（约 2.5 万份合同 / 16 万行明细），用于演示「数据量放大后 Spark 离线分析才有意义」；`--scale 1`（默认）与历史输出逐字一致
 
+## 数据来源与合规边界
+
+- 表结构（字段 / 主外键 / 业务约束）与业务形态取自真实集团财务台账；**行数据全部虚构**——公司、项目、人名、金额均为造数。
+- 仓库内**不含任何真实企业数据与客户名称**；`data/` 已在 `.gitignore` 排除，数据由 `generate_synthetic_data.py` 固定 seed 生成、可复现。
+- 真实环境下应只在企业内网运行；公开仓库只放合成数据与脱敏知识语料。
+
 ## 量化评估
 
-> 118 条分层评估的完整实测成绩单、10 处修复清单与面试讲法见 [docs/78-CHATBI-118条分层评估实测成绩单.md](docs/78-CHATBI-118条分层评估实测成绩单.md)。
+> 118 条分层评估的完整实测成绩单、10 处修复清单与面试讲法见 [docs/78-CHATBI-118条分层评估实测成绩单.md](docs/78-CHATBI-118条分层评估实测成绩单.md)；给老师的项目评审材料见 [docs/给老师的项目评审材料.md](docs/给老师的项目评审材料.md)。
 
 | 评估 | 结果 |
 |---|---|
