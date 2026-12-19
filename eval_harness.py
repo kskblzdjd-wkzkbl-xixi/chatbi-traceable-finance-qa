@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 一键回归（P3）：顺序执行 pytest + 8 套评估，汇总为 eval_summary.txt
+# 一键回归（P3）：顺序执行 pytest + 9 套评估，汇总为 eval_summary.txt
 # 用法：python eval_harness.py（需要本机 MySQL + Ollama 在跑；单测部分离线可跑）
 import os
 import subprocess
@@ -11,6 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STEPS = [
     ('unit(pytest)', [sys.executable, '-m', 'pytest', '-q', '-p', 'no:warnings']),
     ('eval_set(20题基线)', [sys.executable, 'eval_set.py', '--baseline']),
+    ('eval_trace(可追溯四件套)', [sys.executable, 'eval_trace.py']),
     ('eval_rag_v2(双版本对比)', [sys.executable, 'eval_rag_v2.py']),
     ('probe_rag_v2(探针)', [sys.executable, 'probe_rag_v2.py']),
     ('eval_ext(扩展语料抽查)', [sys.executable, 'eval_ext.py']),

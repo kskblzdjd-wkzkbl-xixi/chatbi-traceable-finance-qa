@@ -254,6 +254,30 @@ _META_QUESTION_RE = re.compile(
 
 def _is_metadata_question(q: str) -> bool:
     return bool(_META_QUESTION_RE.search(q or ''))
+
+
+# ---- 制度流程问法（…的步骤/闭环/环节是什么）→ 强制 rag：小模型偶发误判成闲聊 ----
+_PROCESS_RE = re.compile(r'(步骤|闭环|环节|流程|方法论)')
+_PROCESS_ASK_RE = re.compile(r'(是什么|有哪些|分几|包括什么|怎么|如何)')
+_DATA_SIGNAL_RE = re.compile(r'(多少|合计|总计|几个|几条|几分|排名|最高|最低|平均|税率|金额)')
+
+
+def _is_process_question(q: str) -> bool:
+    q = q or ''
+    return bool(_PROCESS_RE.search(q)) and bool(_PROCESS_ASK_RE.search(q)) \
+        and not _DATA_SIGNAL_RE.search(q)
+
+
+# ---- 单字段属性查询（…的经办部门/相对方乙方 是什么/是谁）→ 强制 sql：小模型偶发误判成制度问答 ----
+_ATTR_FIELD_RE = re.compile(r'(经办部门|经办人|负责人|相对方|乙方|甲方|验收单位|签约日期|签订日期|合同编号|合同名称)')
+_ATTR_ASK_RE = re.compile(r'(是什么|是谁|是哪个|是哪家|分别是谁|分别是什么)')
+_ATTR_EXCLUDE_RE = re.compile(r'(规则|制度|口径|规范|格式|要求|标准)')
+
+
+def _is_attr_lookup(q: str) -> bool:
+    q = q or ''
+    return bool(_ATTR_FIELD_RE.search(q)) and bool(_ATTR_ASK_RE.search(q)) \
+        and not _ATTR_EXCLUDE_RE.search(q)
 def _classify_intent(q: str) -> str:
     # LLM 枚举分类为主；规则只做"明显闲聊硬过滤 + 异常兜底"。
     # 不再用 LLM 自报 confidence 当阈值——小模型置信度校准差，不可靠。
@@ -319,6 +343,12 @@ def classify(state:FinanceState)-> dict:
     # 元数据问法（有哪些字段/表结构/主键）→ 强制 rag，避免被当成查数据
     if _is_metadata_question(q):
         return {'intent': 'rag', 'slots': slots}
+    # 制度流程问法（…的步骤/闭环/环节是什么）→ 强制 rag，避免被判成闲聊
+    if _is_process_question(q):
+        return {'intent': 'rag', 'slots': slots}
+    # 单字段属性查询（…的经办部门/相对方乙方 是什么/是谁）→ 强制 sql，避免被判成制度问答
+    if _is_attr_lookup(q):
+        return {'intent': 'sql', 'slots': slots}
     intent = _classify_intent(q)
     # 省略式追问（那…呢）+ 上一轮是 sql → 强制走 sql（除非本轮明显在问制度口径）
     # （LLM 对无"多少/合计"信号词的省略句会偶发漂到 rag/chat，用确定性规则兜住）

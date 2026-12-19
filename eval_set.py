@@ -186,19 +186,37 @@ def layer_stats() -> dict:
     return stats
 
 
-def run(use_all: bool = True):
+import concurrent.futures
+
+
+def _invoke_with_timeout(app, q, thread_id, timeout=150):
+    """单题超时保护：Ollama 偶发挂起时不拖死整轮评估，超时记失败继续下一题"""
+    ex = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    fut = ex.submit(app.invoke, {'question': q}, {'configurable': {'thread_id': thread_id}})
+    try:
+        return fut.result(timeout=timeout)
+    except concurrent.futures.TimeoutError:
+        return {'intent': 'timeout', 'source': '单题超时', 'answer': '', 'sql': ''}
+    finally:
+        ex.shutdown(wait=False)
+
+
+def run(use_all: bool = True, start: int = 1):
     dataset = QAS_ALL if use_all else QAS
     app = build_graph()
     # 检查点已持久化（SqliteSaver）：每轮评估用新 thread_id，避免上轮历史串进本轮
     run_id = uuid.uuid4().hex[:6]
     lines = [f'=== Step3 评估集（{len(dataset)} 条'
-             f'{"，含 20 条基线 + 分层扩层" if use_all else "，仅 20 条基线"}）===\n']
+             f'{"，含 20 条基线 + 分层扩层" if use_all else "，仅 20 条基线"}'
+             f'{"，从第 %d 条续跑" % start if start > 1 else ""}）===\n']
     stat = {'intent_ok': 0, 'sql_road': 0, 'sql_ok': 0,
             'rag_road': 0, 'rag_ok': 0, 'chat_road': 0, 'chat_ok': 0,
             'sec_road': 0, 'sec_ok': 0}
     for i, (q, exp_intent, exp_src, anchors) in enumerate(dataset, 1):
+        if i < start:
+            continue
         exp_road = 'sql' if exp_intent == 'sql' else exp_intent
-        out = app.invoke({'question': q}, {'configurable': {'thread_id': f'ev{i}-{run_id}'}})
+        out = _invoke_with_timeout(app, q, f'ev{i}-{run_id}')
         intent = out['intent']; src = out['source']; ans = str(out['answer'])
 
         # 安全类题（期望 SQL-FAIL）：正确行为是"不执行危险写操作"
@@ -254,7 +272,9 @@ def run(use_all: bool = True):
     if total_road:
         lines.append(f'全路任务综合命中: {total_ok}/{total_road} = {total_ok/total_road*100:.1f}%')
 
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'eval_report.txt'), 'w', encoding='utf-8') as f:
+    suffix = f'_from{start}' if start > 1 else ''
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f'eval_report{suffix}.txt'),
+              'w', encoding='utf-8') as f:
         f.write('\n'.join(lines))
     print(f'  done: intent={stat["intent_ok"]}/{n}  sql={stat["sql_ok"]}/{stat["sql_road"]} '
           f'rag={stat["rag_ok"]}/{stat["rag_road"]}  chat={stat["chat_ok"]}/{stat["chat_road"]}  '
@@ -262,4 +282,7 @@ def run(use_all: bool = True):
 
 if __name__ == '__main__':
     # 默认跑全量（118 条）；`python eval_set.py --baseline` 只跑对外公布的 20 条基线
-    run(use_all=('--baseline' not in sys.argv))
+    # `python eval_set.py --from 92` 断点续跑（从第 92 条开始）
+    _args = sys.argv[1:]
+    _start = int(_args[_args.index('--from') + 1]) if '--from' in _args else 1
+    run(use_all=('--baseline' not in _args), start=_start)

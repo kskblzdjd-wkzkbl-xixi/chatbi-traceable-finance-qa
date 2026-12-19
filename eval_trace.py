@@ -68,6 +68,8 @@ def run():
               'w', encoding='utf-8') as f:
         f.write(report)
     print(f'  done: trace={ok}/{len(CASES)}')
+    if ok < len(CASES):
+        sys.exit(1)   # 交给 eval_harness 判 PASS/FAIL，避免「没全过也显示 PASS」
 
 
 if __name__ == '__main__':
