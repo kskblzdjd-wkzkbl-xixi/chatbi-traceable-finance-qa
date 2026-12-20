@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
 
 jobs:
@@ -17,3 +17,9 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Run unit tests (no LLM / no MySQL needed)
         run: python -m pytest -q -p no:warnings
+      - name: Eval approval rules (deterministic, no LLM / no MySQL)
+        run: python eval_approval.py
+      - name: Eval safety layer (deterministic, no LLM / no MySQL)
+        run: python eval_safety.py
+      - name: Check docs numbers against code
+        run: python check_docs.py

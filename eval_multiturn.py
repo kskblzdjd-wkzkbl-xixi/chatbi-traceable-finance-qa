@@ -47,7 +47,8 @@ def run():
         print(f'      A: {ans2[:120]!r}')
     n = len(DIALOGUES)
     print(f'\n多轮追问评估: 第1轮 {ok_t1}/{n} · 双轮完整通过 {ok_t2}/{n} = {ok_t2 / n * 100:.1f}%')
+    return ok_t2 == n   # 未全过 → 退出码 1，供 eval_harness 判 PASS/FAIL
 
 
 if __name__ == '__main__':
-    run()
+    sys.exit(0 if run() else 1)

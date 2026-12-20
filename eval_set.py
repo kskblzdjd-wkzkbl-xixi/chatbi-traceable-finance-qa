@@ -226,6 +226,7 @@ def run(use_all: bool = True, start: int = 1, subset: str | None = None):
     stat = {'intent_ok': 0, 'sql_road': 0, 'sql_ok': 0,
             'rag_road': 0, 'rag_ok': 0, 'chat_road': 0, 'chat_ok': 0,
             'sec_road': 0, 'sec_ok': 0}
+    fail = 0
     for i, (q, exp_intent, exp_src, anchors) in enumerate(dataset, 1):
         if i < start:
             continue
@@ -258,6 +259,7 @@ def run(use_all: bool = True, start: int = 1, subset: str | None = None):
                 stat['chat_road'] += 1; stat['chat_ok'] += int(anchor_ok)
 
         flag = 'OK ' if (intent_ok and anchor_ok) else 'XX '
+        fail += int(not (intent_ok and anchor_ok))
         print(f'[{i:>3}/{len(dataset)}] {flag.strip():<2} {exp_road:<4} {q[:34]}', flush=True)
         lines.append(f'\n{flag}[{i:>2}] 期望意图={exp_intent}({exp_src}) 实得意图={intent} [来源] {src}')
         lines.append(f'       Q: {q}')
@@ -295,6 +297,8 @@ def run(use_all: bool = True, start: int = 1, subset: str | None = None):
     print(f'  done: intent={stat["intent_ok"]}/{n}  sql={stat["sql_ok"]}/{stat["sql_road"]} '
           f'rag={stat["rag_ok"]}/{stat["rag_road"]}  chat={stat["chat_ok"]}/{stat["chat_road"]}  '
           f'security={stat["sec_ok"]}/{stat["sec_road"]}')
+    return fail == 0   # 未全过 → 退出码 1，供 eval_harness / CI 判 PASS/FAIL
+
 
 if __name__ == '__main__':
     # 默认跑全量（118 条）；`python eval_set.py --baseline` 只跑对外公布的 20 条基线
@@ -303,4 +307,4 @@ if __name__ == '__main__':
     _args = sys.argv[1:]
     _start = int(_args[_args.index('--from') + 1]) if '--from' in _args else 1
     _subset = next((a.lstrip('-') for a in ('--dev', '--holdout') if a in _args), None)
-    run(use_all=('--baseline' not in _args), start=_start, subset=_subset)
+    sys.exit(0 if run(use_all=('--baseline' not in _args), start=_start, subset=_subset) else 1)

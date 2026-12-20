@@ -23,3 +23,4 @@ for q, anchors in CASES:
     ok += int(hit)
     print(f"[{'Y' if hit else 'N'}] {r['source']} | {q} -> {ans[:110]!r} ... 锚点={anchors}")
 print(f'PDF 语料抽查: {ok}/{len(CASES)}')
+sys.exit(0 if ok == len(CASES) else 1)   # 未全过 → 退出码 1，供 eval_harness 判 PASS/FAIL

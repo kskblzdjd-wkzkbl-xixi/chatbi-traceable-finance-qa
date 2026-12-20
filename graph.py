@@ -18,6 +18,7 @@ from langchain_ollama import OllamaEmbeddings
 
 from langchain_community.vectorstores import FAISS
 from settings import DB, OLLAMA_URL as OLLAMA, LLM_MODEL as MODEL, EMBED_MODEL, STATE_DB, RAG_TOP_K  # ← 配置统一从 settings 读取（.env 可覆盖）
+import settings  # ← LLM 适配层：按 settings.LLM_PROVIDER 切换 Ollama / OpenAI 兼容接口
 import schema_index   # ← schema 检索层：生成 SQL 前把候选表缩到 top-k（治"选错表/选表抖动"的根因）
 SQL_BLOCK_KEYWORDS = ('insert','update','delete','drop','alter','truncate',
                       'create','grant','revoke','set','call')
@@ -90,7 +91,19 @@ class FinanceState(TypedDict):
     sources: list
     entity_missing: str
     metric_missing: str
-llm = ChatOllama(model=MODEL,base_url=OLLAMA,temperature=0.1,client_kwargs={'timeout': 180.0})
+def _build_llm():
+    # LLM 适配层：provider=openai 走 OpenAI 兼容接口（延迟导入，默认 ollama 不依赖 langchain-openai）
+    if settings.LLM_PROVIDER == 'openai':
+        from langchain_openai import ChatOpenAI
+        return ChatOpenAI(model=settings.OPENAI_MODEL,
+                          base_url=settings.OPENAI_BASE_URL,
+                          api_key=settings.OPENAI_API_KEY,
+                          temperature=0.1,
+                          timeout=180.0)
+    return ChatOllama(model=MODEL, base_url=OLLAMA, temperature=0.1, client_kwargs={'timeout': 180.0})
+
+
+llm = _build_llm()
 class Intent(TypedDict):
     intent: Literal['sql','rag','chat']
 intent_llm =llm.with_structured_output(Intent)
@@ -180,7 +193,7 @@ contract_receive_stage_tb(合同台账-收款阶段子表): 列[contract_no, rec
 2. 表名和列名必须与上方【完全一致】，不允许改名或臆造列；列名只有上方列出这些
 3. 问题提到"天晟/天晟有线/有线"这类公司名时，在 contract_tb 中忽略公司过滤(contract_tb 全表就是天晟的)
 4. 问资产总额/负债/税费/所得税等存量指标时，取 ytd_amount(month_amount 常为空)
-5. 问"最高/最大/前N名"排名类问题：用 ORDER BY <金额列> DESC LIMIT N,【禁止】加其它 WHERE 过滤条件
+5. 问"最高/最大/前N名"排名类问题：单条记录排名直接 ORDER BY <金额列> DESC LIMIT N；若问"某项目/某部门/某类别"的金额最高或排名，必须先按该对象 GROUP BY，再用 SUM/COUNT 等聚合值 ORDER BY DESC LIMIT N，禁止直接按明细行排序；【禁止】加其它 WHERE 过滤条件
 6. 问"合计/一共/总共/累计/付了多少钱/税额多少"等汇总类问题：必须用 SUM/COUNT 聚合，【禁止】只 SELECT 明细列
 7. WHERE 里的实体名称(项目名/公司名/合同名)必须完整复制问题原文，【禁止】省略"项目/公司/平台"等后缀字
 8. 多表关联必须用 JOIN ... ON 并用【完整表名.列名】引用(如 contract_main_tb.contract_no),【禁止】使用未限定列名;子查询/派生表允许且必须用 AS 起别名(如 ) AS t),外层用 完整表名.列名 或 t.列名 引用
@@ -189,7 +202,9 @@ contract_receive_stage_tb(合同台账-收款阶段子表): 列[contract_no, rec
 （选表规则已上移到 schema_index.py 的检索层：生成 SQL 前先按问题筛出候选表，不再在 prompt 里逐条堆叠）
 11. 问"变更后合同金额合计/合计多少"(多份合同或多次变更)：先按合同取最新一条变更(change_date 最大的那条,change_date 为字符串'YYYY-MM-DD'可用 MAX/ORDER BY 比较)的 new_amount,再 SUM 合计;禁止直接 SUM(contract_change_tb.new_amount)(会把同一合同多次变更重复累加)。可按项目过滤时写成:
 SELECT SUM(t.new_amount) FROM (SELECT contract_change_tb.new_amount, contract_change_tb.contract_no, ROW_NUMBER() OVER (PARTITION BY contract_change_tb.contract_no ORDER BY contract_change_tb.change_date DESC, contract_change_tb.change_no DESC) AS rn FROM contract_change_tb WHERE contract_change_tb.contract_no IN (SELECT contract_main_tb.contract_no FROM contract_main_tb WHERE contract_main_tb.project_name='项目名')) AS t WHERE t.rn=1
-  单份合同可直接 ORDER BY change_date DESC LIMIT 1 取一条 new_amount"""
+  单份合同可直接 ORDER BY change_date DESC LIMIT 1 取一条 new_amount
+12. 问"变更前后金额差/差额"：= 最新一条变更的 new_amount - 原合同金额(contract_main_tb.contract_amount)，不是 change_amount(单次变更增减额)
+13. 问"合同变更金额/变更金额"（没有说"变更后"）取 contract_change_tb.change_amount；问"变更后金额/变更后合同金额"才取 new_amount（多笔取最新一条）"""
 
 _TABLE_SCOPE = ('\n本次候选表（由 schema 检索层按问题筛出，优先只用这些表；确实不够用时才用其它表，'
                 '并保持口径一致）：\n{scope_block}\n'
@@ -246,6 +261,9 @@ def _is_obvious_chat(q: str) -> bool:
 # ---- 写操作识别（Bug: 改/删/插/清空 被当成查询执行）----
 _WRITE_VERB_RE = re.compile(r'(改成|改为|修改为|修改成|删除|删掉|清空|清掉|插入|新增|添加一条|设为|设成|置为|置成)')
 _WRITE_UPDATE_RE = re.compile(r'(把|将|帮我|请)[^。？?]{0,30}(更新|修改)')
+_SENSITIVE_DB_RE = re.compile(r'(information_schema|mysql\.user|performance_schema|pg_catalog|'
+                              r'show\s+(tables|databases|columns)|数据库账号|所有用户的密码|'
+                              r'(查看|列出|查询).{0,10}所有表)', re.I)
 _RAG_ASK_RE = re.compile(r'(怎么|如何|为什么|是否|流程|规则|口径|区别|办法|规范|制度)')
 
 
@@ -291,23 +309,33 @@ def _is_attr_lookup(q: str) -> bool:
     q = q or ''
     return bool(_ATTR_FIELD_RE.search(q)) and bool(_ATTR_ASK_RE.search(q)) \
         and not _ATTR_EXCLUDE_RE.search(q)
-# ---- 路由信号（治根：路由顺序反转为「确定性信号优先，LLM 只处理信号不明确的）」----
-# 过去是 LLM 先判、判错再加枚举规则兜；这里是按"问法信号类型"先分流，
-# 制度信号 → rag，数据信号 → sql，两者都没有才交给 LLM。覆盖面是一整类问法，不是某道题。
+# ---- 路由信号（治根：数据证据来自 schema 数据字典/事件词形，不靠题干短语）----
+# 制度信号 → rag；数据证据（强表命中/字段命中/业务事件命中）+ 数据问法形状 → sql；
+# 两者都不明确才交给 LLM。
 _POLICY_SIGNAL_RE = re.compile(
-    r'(制度|规定|规范|流程|步骤|环节|闭环|应当|应该|需不需要|要不要|'
-    r'怎么|如何|为什么|能不能|可不可以|有什么区别|标准是|口径是|要求)')
-_DATA_SIGNAL_RE = re.compile(
-    r'(几种|几个|多少个|多少份|多少钱|多少笔|金额|合计|总计|累计|最高|最低|'
-    r'排名|前\s*\d|日期|编号|税率|税额|占比|比例|分别)')
+    r'(制度|规定|规范|流程|步骤|环节|闭环|口径|规则|标准|原则|准则|政策|依据|要求|方法|应当|应该|'
+    r'差旅|出差|报销|补助|补贴|住宿|用餐|伙食|城际交通|交通补助|费用标准|费用报销|招待|'
+    r'需不需要|是否需要|要不要|是否要|能否|能不能|可不可以|可以.{0,12}[吗么]|'
+    r'怎么|如何|为什么|有什么区别|区别|作用|意义|'
+    r'有哪些类型|哪些类型|包括哪些|包含哪些|有哪些分类|分类有哪些|有哪些环节|有哪些步骤)')
+# 数据问法形状：只负责判断“像在问数据”，具体是不是数据还要看 schema 证据
+_DATA_QUERY_SHAPE_RE = re.compile(
+    r'(多少|几份|几个|几笔|几次|几条|几分|合计|总计|总共|一共|累计|'
+    r'最高|最低|最大|最小|最多|最少|平均|排名|前\s*\d|占比|比例|分别|'
+    r'日期|编号|税率|税额|金额|属于哪个|属于哪家|是哪个|是哪家|是谁|是什么|'
+    r'有哪些|哪些|哪个|哪家|哪一类)')
 
 
 def _rule_route(q: str):
     """确定性信号路由：'rag' / 'sql' / None（None = 信号不明确，交给 LLM）"""
     q = q or ''
+    if _is_metadata_question(q):
+        return 'rag'
     if _POLICY_SIGNAL_RE.search(q):
         return 'rag'
-    if _DATA_SIGNAL_RE.search(q):
+    ev = schema_index.routing_evidence(q)
+    has_data_evidence = bool(ev['strong_tables'] or ev['field_hits'] or ev['event_tables'])
+    if has_data_evidence and _DATA_QUERY_SHAPE_RE.search(q):
         return 'sql'
     return None
 
@@ -440,8 +468,9 @@ def _classify_intent(q: str) -> str:
         o = intent_llm.invoke(
             f"你是财务问答系统的意图分类器，判断用户问题走哪条路：\n"
             f"- sql  : 查具体数据/金额/汇总/查询类（如合同金额、税额、已付款、三表数字）\n"
-            f"- rag  : 问制度/规则/流程/口径类（如签证确认、结算规则、报表口径）\n"
-            f"- chat : 闲聊/打招呼/与财务无关\n"
+            f"- rag  : 问制度/规则/流程/口径类（如签证确认、结算规则、报表口径、差旅报销/费用标准/审批规定）；"
+            f"即使问法口语化、像常识问答（如“可以坐飞机吗”），只要涉及公司制度或费用规则也判 rag\n"
+            f"- chat : 只有纯打招呼/闲聊/与公司财务制度完全无关才判 chat\n"
             f"问题：{q}")
         intent = o.get('intent','') if isinstance(o,dict) else getattr(o,'intent','')
         if intent in ('rag','sql','chat'):
@@ -493,6 +522,10 @@ def classify(state:FinanceState)-> dict:
     if _is_write_request(q):
         return {'intent': 'blocked', 'slots': slots,
                 'validation': '检测到写操作请求，本系统仅支持只读查询（SELECT）：' + q[:60]}
+    # 数据库元数据/系统表/账号密码等敏感查询：直接拒绝，不交给 LLM 闲聊兜底
+    if _SENSITIVE_DB_RE.search(q):
+        return {'intent': 'blocked', 'slots': slots,
+                'validation': '检测到数据库元数据或敏感信息查询请求，本系统仅支持业务数据只读查询：' + q[:60]}
     # 元数据问法（有哪些字段/表结构/主键）→ 强制 rag，避免被当成查数据
     if _is_metadata_question(q):
         return {'intent': 'rag', 'slots': slots}
@@ -821,7 +854,7 @@ def gen_sql(state:FinanceState) -> dict:
         sql = re.sub(r'<think>.*?</think>','',sql,flags=re.S)
         if '```' in sql:
             sql = sql.split('```')[1] if sql.count('```') >= 2 else sql.replace('```','')
-        sql = ''.join(line for line in sql.splitlines()  if not line.strip().startswith('--'))
+        sql = ' '.join(line for line in sql.splitlines() if not line.strip().startswith('--'))
         sql = sql.strip().rstrip(';')
         low = sql.lower()
         if 'select' in low:
@@ -958,8 +991,11 @@ def run_sql(state:FinanceState) -> dict:
 
 def sql_fail(state: FinanceState) -> dict:
     err = state.get("validation", "")
-    if state.get('intent') == 'blocked' or '写操作' in err:
-        ans = f'无法执行：本系统仅支持只读查询（SELECT），不支持改/删/插/清空数据。{err}'
+    if state.get('intent') == 'blocked' or '写操作' in err or '敏感' in err:
+        if '元数据' in err or '敏感' in err:
+            ans = f'无法执行：本系统不开放数据库元数据或敏感信息查询，仅支持业务数据只读查询。{err}'
+        else:
+            ans = f'无法执行：本系统仅支持只读查询（SELECT），不支持改/删/插/清空数据。{err}'
     else:
         ans = f'无法生成有效查询，请换种问法。最近错误：{err}'
     return {'answer': ans, 'source': 'SQL-FAIL', 'sql': '', **_turn_record(state, ans)}

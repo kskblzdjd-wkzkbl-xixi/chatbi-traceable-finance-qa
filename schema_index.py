@@ -23,10 +23,29 @@
 """
 from __future__ import annotations
 
+import re
+
 # 子表：命中时权重更高，因为"变更/验收/付款阶段/收款阶段"这些词本身就指向子表
 _SUBTABLES = {
     'contract_change_tb', 'contract_party_tb', 'contract_acceptance_tb',
     'contract_pay_stage_tb', 'contract_receive_stage_tb',
+}
+
+# 业务事件词形（不是某道题的短语）：用于 schema 选表和意图路由的证据。
+# 例：收到款项 / 收款 / 回款 / 到账都指向收款阶段子表。
+_EVENT_PATTERNS = {
+    'contract_receive_stage_tb': re.compile(r'(收.{0,2}款|回款|到账)'),
+    'contract_pay_stage_tb': re.compile(r'(付.{0,2}款|支付)'),
+    'contract_acceptance_tb': re.compile(r'验收'),
+    'contract_change_tb': re.compile(r'变更'),
+    'contract_party_tb': re.compile(r'(相对方|乙方|甲方|对方单位)'),
+}
+_EVENT_WEIGHT = {
+    'contract_receive_stage_tb': 4,
+    'contract_pay_stage_tb': 2,
+    'contract_acceptance_tb': 4,
+    'contract_change_tb': 2,
+    'contract_party_tb': 3,
 }
 
 TABLE_DOCS = {
@@ -52,6 +71,9 @@ TABLE_DOCS = {
         'strong': ['付款合同', '付款台账', '物业板块', '付了多少钱', '目前付了', '累计付了',
                    '未付金额', '应付未付'],
         'weak': ['付款', '项目'],
+        'notes': [
+            'cat1 取值: 施工类/服务类/软件类/采购类；cat2 取值: 工程施工/系统开发/网络服务/设备采购/软件采购/运维服务',
+        ],
     },
     'contract_main_tb': {
         'title': '合同台账主表',
@@ -62,6 +84,7 @@ TABLE_DOCS = {
         'strong': ['合同台账', '合同金额', '合同额', '签订金额', '经办部门', '已付金额',
                    '合同编号', '变更次数', '结算金额', '应收未收'],
         'weak': ['合同', '项目', '金额'],
+        'notes': ['contract_type 取值: 施工/服务/租赁/购销'],
     },
     'contract_change_tb': {
         'title': '合同变更阶段子表',
@@ -69,6 +92,10 @@ TABLE_DOCS = {
                     'change_amount', 'new_amount'],
         'strong': ['变更后', '变更金额', '变更次数', '变更记录', '变更原因'],
         'weak': ['变更'],
+        'notes': [
+            'changed 取值: 是/否（是否变更）；reason 是变更原因（取值示例: 工程量增加/设计变更/服务范围增加/增加附属设施/设计内容调整/租赁面积调整/租期调整）；问“变更原因/为什么变更”用 reason，不要把原因写进 changed',
+            'change_amount 是变更金额（本次增减额）；new_amount 是变更后合同金额，两者不要混用',
+        ],
     },
     'contract_party_tb': {
         'title': '合同相对方子表',
@@ -134,10 +161,26 @@ def _score(q_low: str, name: str, doc: dict) -> float:
     if name in q_low:
         s += 8                       # 问题里直接点了表名
     w = 4 if name in _SUBTABLES else 3
+    strong_hit = any(kw in q_low for kw in doc.get('strong', []))
     s += sum(w for kw in doc.get('strong', []) if kw in q_low)
     s += sum(1 for kw in doc.get('weak', []) if kw in q_low)
+    ev = _EVENT_PATTERNS.get(name)
+    if not strong_hit and ev and ev.search(q_low):
+        s += _EVENT_WEIGHT.get(name, 2)
     s += _coverage_boost(q_low, name)
     return s
+
+
+def _with_parent(tables: list[str]) -> list[str]:
+    """子表命中时带出主表 contract_main_tb：JOIN 需要主表字段（项目/合同金额等）。
+    这是数据模型的父子关系，不是某道题的规则。"""
+    out = []
+    for t in tables:
+        if t in _SUBTABLES and 'contract_main_tb' not in out:
+            out.append('contract_main_tb')
+        if t not in out:
+            out.append(t)
+    return out[:3]
 
 
 def select_tables(question: str, top_k: int = 3) -> list[str]:
@@ -152,10 +195,27 @@ def select_tables(question: str, top_k: int = 3) -> list[str]:
         # 分差 ≥2 时只留最相关的一张：候选越少，模型选表越确定
         # （等分/接近时才保留多张，因为那通常是真需要多表 JOIN 的场景）
         if len(strong_hits) > 1 and (scored[0][0] - scored[1][0]) >= 2:
-            return [strong_hits[0]]
-        return strong_hits
+            return _with_parent([strong_hits[0]])
+        return _with_parent(strong_hits)
     weak_hits = [n for s, n in scored if s > 0][:2]
-    return weak_hits or _DEFAULT_TABLES[:top_k]
+    return _with_parent(weak_hits) if weak_hits else _DEFAULT_TABLES[:top_k]
+
+
+def routing_evidence(question: str) -> dict:
+    """结构化路由证据：强表命中 / 字段中文名命中 / 业务事件命中。
+
+    只依赖数据字典与事件词形，不依赖某道题的完整措辞。
+    """
+    q_low = (question or '').strip().lower()
+    if not q_low:
+        return {'strong_tables': [], 'field_hits': [], 'event_tables': []}
+    scored = sorted(((_score(q_low, n, d), n) for n, d in TABLE_DOCS.items()),
+                    key=lambda x: (-x[0], x[1]))
+    strong_tables = [n for s, n in scored if s >= 3]
+    field_hits = [cn for cn in set(FIELD_CN.values()) if cn and cn in q_low]
+    event_tables = [n for n, pat in _EVENT_PATTERNS.items() if pat.search(q_low)]
+    return {'strong_tables': strong_tables, 'field_hits': field_hits,
+            'event_tables': event_tables}
 
 
 def tables_block(tables: list[str]) -> str:
@@ -202,6 +262,7 @@ FIELD_CN = {
     'pay_amount': '付款金额', 'pay_date': '付款日期',
     'receive_amount': '收款金额', 'receive_date': '收款日期',
     'change_amount': '变更金额', 'new_amount': '变更后金额', 'change_date': '变更日期',
+    'changed': '是否变更', 'reason': '变更原因',
     'party_name': '相对方名称', 'party_role': '相对方角色',
     'ytd_amount': '本年累计', 'month_amount': '本月数', 'item': '指标名称',
 }

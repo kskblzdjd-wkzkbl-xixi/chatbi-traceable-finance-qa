@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 # 回归探针: 向量版 rag_answer 是否仍答对 7 条原题, 且能接住新问法
+import sys
+sys.stdout.reconfigure(encoding='utf-8')
 from graph import rag_answer, VECTOR_OK
 CASES = [
     ('对甲签证为什么要三方确认？', ['三方', '监理', '签证']),
@@ -14,7 +16,10 @@ CASES = [
     ('为什么总价对不上不含税的数？', ['税率', '不含税']), # 刁钻3
 ]
 print('VECTOR_OK =', VECTOR_OK)
+ok = 0
 for q, kws in CASES:
     r = rag_answer({'question': q})
     hit = all(k in r['answer'] for k in kws)
+    ok += int(hit)
     print(f"[{'Y' if hit else 'N'}] {r['source']} | {q} -> {'命中' if hit else '缺:'+str([k for k in kws if k not in r['answer']])}")
+sys.exit(0 if ok == len(CASES) else 1)   # 未全过 → 退出码 1，供 eval_harness 判 PASS/FAIL

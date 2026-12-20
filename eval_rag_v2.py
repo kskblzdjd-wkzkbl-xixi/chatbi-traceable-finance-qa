@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 # eval_rag_v2.py —— 同题双版对比评估（升级价值量化证据）
 # Run A 关键词版 vs Run B 向量版, 12 题, 输出双列 Report
+import sys
+sys.stdout.reconfigure(encoding='utf-8')
 from graph import rag_answer, static_fallback
 
 # ↓ 12 题: (问题, 判断命中词列表)
@@ -46,3 +48,5 @@ summary = (
 with open('eval_report_rag_compare.txt','w',encoding='utf-8') as f:
     f.write('\n'.join(lines) + '\n' + summary)
 print("written -> eval_report_rag_compare.txt\n" + summary)
+# 未全过 → 退出码 1（被评估对象是向量版 Run B，12/12 才算全过），供 eval_harness 判 PASS/FAIL
+sys.exit(0 if (stat['B7'] + stat['B刁']) == len(CASES) else 1)

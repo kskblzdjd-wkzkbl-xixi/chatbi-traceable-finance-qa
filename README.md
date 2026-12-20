@@ -24,7 +24,7 @@
 - **数据/知识域**：合成 3 表（合同/付款/报表）+ **6 张合同台账主子表**（合同主表 + 变更/相对方/验收/付款阶段/收款阶段子表，schema 取自行业数据字典，数据脱敏虚构）；知识语料共 **118 段** = 制度口径 22 段 + 脱敏行业扩展 15 段（差旅标准/审批流/报销单据/合同台账/担保/项目云摘要）+ **项目云业务手册 PDF 抽取摘要 81 段**（立项/预算/进度/收尾/分析/前期/文档/风险/智能助理/计划/资源）
 - **合同审查 Agent（有界多步工具编排）**：`POST /api/agent/review`（复用任务队列/轮询/限流/脱敏）；`contract_agent.py` 工具链——定位合同（项目名/合同编号）→ 拉主表+相对方/变更/验收/付款阶段/收款阶段 → 审批流推导（复用 `approval_rules` 阈值口径：签约审批 / 变更后审批 / 单笔付款审批三阶段）→ 确定性规则体检（11 条：未验收先付款/超结算付款/变更频繁/变更占比≥10%/未结算已付/主表-子表付款不一致/主表-子表收款不一致/应收未收/未付尾款/变更跨审批阈值/单笔付款超审批阈值）→ 制度取证（复用混合检索+重排给每条发现配依据）→ 可选 LLM 综合评语（`CHATBI_AGENT_LLM=1`，默认 0=纯确定性秒级报告；开启后仅基于工具事实 2-3 句）→ 结构化审查报告（风险等级 + 证据 + 工具调用 trace）；**数字与风险判定全部来自工具/规则，可审计、可评测**；前端输入「审查…」或点「合同审查 Agent」芯片出报告卡
 - **Spark SQL 离线分析（非 ETL 管道）**：`spark_analytics.py`（PySpark 3.5.9 `local[2]`，独立离线任务不在在线请求链路）用 Spark SQL 做多表 LEFT JOIN + GROUP BY 聚合 + CASE WHEN 风险标记，产出 `spark_contract_metrics`（8 行 × 34 列：每合同指标/风险标记）与 `spark_project_summary`（5 行项目汇总）；在线合同审查 Agent 读取结果表并写入报告与 trace（`spark_offline_metrics`），表缺失/未生成时静默回退明细层；`eval_spark.py` 6 项校验
-- **量化评估**：20 条 Golden Set（全链路，对外公布基线，逐字不改）+ **分层评估集扩到 118 条单轮题**（单表 25 / 多表 JOIN 20 / 聚合 15 / RAG 制度 15 / 审批规则 10 / 安全 5 / 变更 8 + 基线 20）+ 多轮追问题库 10 组（`eval_set.MULTITURN_QAS`）+ 12 题 RAG 双版本对比 + 10 题向量探针 + 扩展语料抽查（8 题）+ **多表 JOIN 评估（5 题）** + 检索级指标（Hit@K/MRR/Recall@K）+ 审批规则引擎（14 题）+ 安全层（13 项）+ 多轮追问（4 组）+ **合同审查 Agent（8 例）** + 一键回归 `eval_harness.py`
+- **量化评估**：20 条 Golden Set（全链路，对外公布基线，逐字不改）+ **分层评估集扩到 118 条单轮题**（单表 25 / 多表 JOIN 20 / 聚合 15 / RAG 制度 15 / 审批规则 10 / 安全 5 / 变更 8 + 基线 20）+ 多轮追问题库 10 组（`eval_set.MULTITURN_QAS`）+ 12 题 RAG 双版本对比 + 10 题向量探针 + 扩展语料抽查（8 题）+ **多表 JOIN 评估（5 题）** + 检索级指标（Hit@K/MRR/Recall@K）+ 审批规则引擎（14 题）+ 安全层（13 项）+ 多轮追问（4 组）+ **合同审查 Agent（8 例）** + 一键回归 `eval_harness.py`（pytest + 15 个评估/自检步骤，共 16 步）+ 200 题主评测集 `eval_bench.py`（开卷 155 / 闭卷 45，独立跑）+ 评测集自检 `verify_bench.py` + 文档数字自检 `check_docs.py`；共 16 个 `eval_*.py` 评估脚本
 
 ## 为什么不让模型直接回答
 
@@ -99,7 +99,7 @@ Spark SQL 离线分析（spark_analytics.py，独立脚本不在在线请求链�
   在线 Agent 读取这两张结果表（项目汇总写入报告、trace 记录 spark_offline_metrics；表缺失自动回退明细层）
 ```
 
-状态机 `FinanceState`（十二字段）：`question / intent / sql / validation / retry_count / answer / source / slots(实体槽位) / history(Reducer 累加，含答案摘要) / sources(命中语料原文) / entity_missing / metric_missing`。
+状态机 `FinanceState`（12 个字段）：`question / intent / sql / validation / retry_count / answer / source / slots(实体槽位) / history(Reducer 累加，含答案摘要) / sources(命中语料原文) / entity_missing / metric_missing`。
 三层职责边界：**LangGraph 管控制流、LangChain 管能力层、裸 Python 管规则层**。
 
 ### 关键设计取舍（ADR 摘要）
@@ -203,7 +203,7 @@ python server.py
 
 ```bash
 python -m pytest -q        # 单测 104 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控告警/RBAC/变更/调度/口径/幻觉防线）
-python eval_harness.py     # 一键回归：pytest + 9 套评估 → eval_summary.txt
+python eval_harness.py     # 一键回归：pytest + 15 个评估/自检步骤（共 16 步）→ eval_summary.txt
 ```
 
 单独复现：
@@ -223,6 +223,10 @@ python eval_multiturn.py  # 多轮追问评估（4 组双轮：槽位继承/指�
 python eval_agent.py      # 合同审查 Agent 评估（8 例：定位/取数/审批流/规则/取证/报告，确定性秒出，输出 eval_agent_report.txt）
 python spark_analytics.py # Spark SQL 离线分析（先生成 spark_contract_metrics / spark_project_summary 两张结果表）
 python eval_spark.py      # 校验 Spark 结果表 + Agent 读取离线层（6 项）
+python eval_hallucination.py    # 幻觉 / 拒答压力集（20 条，需 MySQL + Ollama）
+python eval_bench.py --split open    # 200 题主评测集开卷（155 题；--split closed 闭卷 45 题，需 MySQL + Ollama）
+python verify_bench.py    # 评测集自检（不调 LLM，需 MySQL）
+python check_docs.py      # 文档数字自检（不调 LLM、不连 MySQL）
 ```
 
 ### 7. Docker 一键起（可选）
@@ -296,6 +300,9 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 | 20 条 Golden Set 全链路 | 意图 20/20 · SQL 10/10 · RAG 7/7 · CHAT 3/3（综合 20/20）——对外公布基线，`python eval_set.py --baseline` 复现 |
 | 分层评估集（118 条单轮） | 单表 25 / 多表 JOIN 20 / 聚合 15 / RAG 制度 15 / 审批规则 10 / 安全 5 / 变更 8 + 基线 20；锚点全部取自真实库数值或语料原文（`python eval_set.py`，需 MySQL + Ollama） |
 | **分层评估集实测（开发集 / 留出集分离）** | 118 条按问题 md5 确定性拆成 **94 开发集 + 24 留出集**（`python eval_set.py --dev` / `--holdout`，划分可复现）。**开发集 87/90 = 96.7%**（意图 89/90 · SQL 60/62 · RAG 15/16 · CHAT 12/12 · 安全 4/4）；**留出集 22/24 = 91.7%**（意图 23/24 · SQL 15/16 · RAG 6/7 · CHAT 1/1）。两集相差 5 个点，即过拟合代价；**留出集三轮均为 22/24 但失败题每轮不同**（8B 小模型方差约 ±2 题），唯一稳定失败为"城际交通坐飞机"（知识库无此语料，属正确拒答）（qwen3:8b + 真实 MySQL） |
+| **200 题主评测集（v1，开卷 / 闭卷分离）** | 200 题（基线 20 / 单表 40 / 多表 JOIN 35 / 聚合 25 / 变更 15 / RAG 30 / 审批 20 / 安全 15）按问题 md5 确定性拆成 **开卷开发集 155 题 + 闭卷留出集 45 题**；4B 实测：**开卷 153/155 = 98.7%**（基线 20/20、单表 30/30、JOIN 26/26、聚合 19/19、变更 11/11、RAG 21/23、审批 15/15、安全 11/11）；**闭卷 44/45 = 97.8%**（单表 10/10、JOIN 9/9、聚合 6/6、变更 4/4、RAG 6/7、审批 5/5、安全 4/4；闭卷为字段字典/路由微调前的验收版本，按纪律不回头调参）。报告：`eval_bench_open_4b_after_routing_report.txt` / `eval_bench_closed_4b_report.txt` |
+| **三模型同题 70 题对比** | 60 开卷分层 + 10 幻觉/拒答：qwen3:4b **70/70**、deepseek-flash **70/70**、qwen3:8b **67/70 = 95.7%**（失败 `join-32` / `rag-04` / `rag-26`）；单轮分不作能力排名；复测定位 8B 三题为采样方差、`changed/reason` 字段字典缺口、报销/差旅路由边界，后两项已做通用修复并复测 3/3。报告：`eval_models_4b_report.txt` / `eval_models_deepseek_report.txt` / `eval_models_8b_report.txt` |
+| **RAG 评测规格 v2（测量系统债治理）** | 字面锚点改为要点判分（`must_facts + any_of + forbid + 证据段`）；判分器自检 **134 PASS**；v1 37 道 RAG 题 top-4 检索覆盖诊断 **37/37**（完全不可检索 0）；开卷 23 题 4B：v1 22/23 → v2 23/23；v2.1 10 题 pilot 4B 10/10（95% 置信错误率上限约 26%–31%，只当 pilot）；v2.2 30 题全新留出集 4B **30/30**（95% 置信错误率上限约 12%；一次性验收后封存，不再调参）。报告：`rag_retrieval_diagnostic_report.txt` / `bench_v2_open_4b_report.txt` / `bench_v2_holdout_v2_4b_report.txt` |
 | RAG 双版本对比（12 题） | 静态话术版 6/12 → 向量版 12/12（「怎么防止对方虚开发票」原锚点误用「规范」，已按语料原文修正为「合规」） |
 | 向量探针（10 题） | 10/10（qwen3:8b 回归全过；原 4b 下「合同变更了钱怎么算？」偶发不稳的薄弱问法已命中） |
 | 扩展语料抽查（8 题） | 8/8 全过（`python eval_ext.py`） |
@@ -353,7 +360,10 @@ chatbi/
 ├── eval_multiturn.py         # 多轮追问评估（槽位继承/指代消解/检索改写）
 ├── eval_agent.py             # 合同审查 Agent 评估（8 例确定性断言，输出 eval_agent_report.txt）
 ├── eval_spark.py             # Spark SQL 离线分析结果 + Agent 集成验证（6 项）
-├── eval_harness.py           # 一键回归 → eval_summary.txt
+├── eval_bench.py             # 200 题主评测集（开卷 155 / 闭卷 45，判分器 + 题条，独立跑）
+├── verify_bench.py           # 评测集自检（不调 LLM，需 MySQL：锚点/选表/护栏/审批/语料可复现）
+├── eval_harness.py           # 一键回归（pytest + 15 个评估/自检步骤，共 16 步）→ eval_summary.txt
+├── check_docs.py             # 文档数字自检（AST/import 实测代码数字比对 README / 评审材料）
 ├── demo.py                   # 三场景演示 → demo_out.txt
 ├── static/index.html         # 极光玻璃拟态前端（备份：index_aurora / index_magazine / index_classic.html）
 ├── tests/                    # pytest 单测 104 项（17 个文件：护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度/口径/幻觉防线）
@@ -361,7 +371,7 @@ chatbi/
 ├── rag_index/                # FAISS 索引
 ├── data/                     # 运行时 SQLite 状态库（不入库）
 ├── Dockerfile / docker-compose.yml
-├── .github/workflows/ci.yml  # GitHub Actions：pytest
+├── .github/workflows/ci.yml  # GitHub Actions：pytest + 确定性评估（eval_approval/eval_safety）+ check_docs
 └── requirements.txt / requirements-dev.txt / .env.example / LICENSE
 ```
 

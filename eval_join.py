@@ -27,7 +27,8 @@ def run():
         print(f"[{'Y' if hit else 'N'}] {q} -> 意图={out['intent']} 来源={out['source']} | {ans[:120]!r} (锚点{anchors}, {note})")
         print(f"    SQL: {str(out.get('sql',''))[:200]}")
     print(f'多表 JOIN 评估: {ok}/{len(CASES)}')
+    return ok == len(CASES)   # 未全过 → 退出码 1，供 eval_harness 判 PASS/FAIL
 
 
 if __name__ == '__main__':
-    run()
+    sys.exit(0 if run() else 1)

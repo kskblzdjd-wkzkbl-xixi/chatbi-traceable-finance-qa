@@ -48,7 +48,8 @@ def run():
         ok += int(hit)
         print(f"[{'Y' if hit else 'N'}] 非审批不误入 rule 路 | {q} -> info={info} route={route}")
     print(f'\n审批规则引擎评估: {ok}/{total} = {ok / total * 100:.1f}%')
+    return ok == total   # 未全过 → 退出码 1，供 eval_harness / CI 判 PASS/FAIL
 
 
 if __name__ == '__main__':
-    run()
+    sys.exit(0 if run() else 1)

@@ -61,7 +61,8 @@ def run():
     with open('eval_retrieval_report.txt', 'w', encoding='utf-8') as f:
         f.write(f'Hit@1={hit1}/{n} Hit@3={hit3}/{n} Hit@5={hit5}/{n} '
                 f'MRR={mrr / n:.3f} Recall@5={rec5 / n * 100:.1f}%\n')
+    return hit3 == n   # 判分口径为 Hit@3，未全过 → 退出码 1，供 eval_harness 判 PASS/FAIL
 
 
 if __name__ == '__main__':
-    run()
+    sys.exit(0 if run() else 1)

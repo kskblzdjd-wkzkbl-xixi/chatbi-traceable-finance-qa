@@ -50,7 +50,8 @@ def run():
 
     ok = sum(RESULTS)
     print(f'\n安全层评估: {ok}/{len(RESULTS)} = {ok / len(RESULTS) * 100:.1f}%')
+    return ok == len(RESULTS)   # 未全过 → 退出码 1，供 eval_harness / CI 判 PASS/FAIL
 
 
 if __name__ == '__main__':
-    run()
+    sys.exit(0 if run() else 1)

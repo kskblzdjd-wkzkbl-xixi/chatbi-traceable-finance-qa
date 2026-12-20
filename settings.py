@@ -24,6 +24,12 @@ OLLAMA_URL = os.getenv('OLLAMA_URL', 'http://127.0.0.1:11434')   # Ollama 服务
 LLM_MODEL = os.getenv('LLM_MODEL', 'qwen3:8b')                    # 对话/生成用模型
 EMBED_MODEL = os.getenv('EMBED_MODEL', 'bge-m3')                  # 向量模型
 
+# ---- LLM 适配层：LLM_PROVIDER=ollama（默认，本地 Ollama）/ openai（OpenAI 兼容接口）----
+LLM_PROVIDER = os.getenv('LLM_PROVIDER', 'ollama').strip().lower()
+OPENAI_BASE_URL = os.getenv('OPENAI_BASE_URL', 'https://api.deepseek.com')
+OPENAI_API_KEY = os.getenv('OPENAI_API_KEY', '')
+OPENAI_MODEL = os.getenv('OPENAI_MODEL', 'deepseek-chat')  # .env 里会覆盖为 deepseek-flash
+
 # ---- 服务层 ----
 HOST = os.getenv('CHATBI_HOST', '127.0.0.1')                      # 容器里设 0.0.0.0
 PORT = int(os.getenv('PORT', '8000'))
