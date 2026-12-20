@@ -272,7 +272,9 @@ def _is_process_question(q: str) -> bool:
 
 
 # ---- 单字段属性查询（…的经办部门/相对方乙方 是什么/是谁）→ 强制 sql：小模型偶发误判成制度问答 ----
-_ATTR_FIELD_RE = re.compile(r'(经办部门|经办人|负责人|相对方|乙方|甲方|验收单位|签约日期|签订日期|合同编号|合同名称)')
+# 字段中文名不再写死：从数据字典 schema_index.FIELD_CN 动态生成，新增字段自动生效
+_ATTR_FIELD_RE = re.compile(
+    '(' + '|'.join(re.escape(x) for x in schema_index.field_cn_names()) + ')')
 _ATTR_ASK_RE = re.compile(r'(是什么|是谁|是哪个|是哪家|分别是谁|分别是什么)')
 _ATTR_EXCLUDE_RE = re.compile(r'(规则|制度|口径|规范|格式|要求|标准)')
 
@@ -684,28 +686,23 @@ def _relax_eq_filters(sql: str) -> str:
     # 语义回退：字符串等值过滤放宽为 LIKE 包含匹配（治实体名截断导致的精确匹配落空）
     # 注意替换串带前导空格：'=' 被整体替换，需保留列名与 LIKE 之间的分隔
     return re.sub(r"=\s*'([^']*)'", lambda m: " LIKE '%" + m.group(1) + "%'", sql)
-# ---- 同构表重查：payment_tb 与 contract_main_tb 都有 project_name/dept/paid_amount，但覆盖的项目/部门不重叠 ----
-# payment_tb 只含 4 个项目的付款流水；项目/部门只落在合同台账主表时，查 payment_tb 会 0 行 → 换表再查一次
-_TB_PAID_SWAP = {'payment_tb': 'contract_main_tb', 'contract_main_tb': 'payment_tb'}
-_TB_ONLY_COLS = {
-    'payment_tb': {'project_code', 'party_a', 'party_b', 'cat1', 'cat2', 'start_date',
-                   'net_amount', 'tax_amount', 'unpaid_amount'},
-    'contract_main_tb': {'contract_type', 'settlement_amount', 'payable_unpaid',
-                         'received_amount', 'receivable_unpaid', 'change_count'},
-}
-
-
+# ---- 同构表重查：两张台账都有 paid_amount，但覆盖的项目/部门不重叠 ----
+# 换哪张表不再硬编码：查数据字典（哪些表有该列、源表有哪些独有列），见 schema_index
 def _swap_paid_table(sql: str) -> str:
     """把 paid_amount 查询换成另一张台账表（确定性，零 LLM 调用）。不适用时原样返回。"""
     low = (sql or '').lower()
-    src = next((t for t in _TB_PAID_SWAP if t in low), '')
+    sibs = schema_index.tables_with_column('paid_amount')
+    src = next((t for t in sibs if t in low), '')
     if not src or not re.search(r'\bpaid_amount\b', low):
         return sql
     if len(set(re.findall(r'\b[a-z_][a-z0-9_]*_tb\b', low))) != 1:
         return sql      # 多表 JOIN 语义不同，不换表
-    if set(re.findall(r'[a-z_][a-z0-9_]*', low)) & _TB_ONLY_COLS[src]:
-        return sql      # 引用了源表独有列（如 unpaid_amount/party_b），换表会改变语义
-    return re.sub(r'\b' + src + r'\b', _TB_PAID_SWAP[src], sql)
+    dst = next((t for t in sibs if t != src), '')
+    if not dst:
+        return sql
+    if set(re.findall(r'[a-z_][a-z0-9_]*', low)) & schema_index.columns_only_in(src, dst):
+        return sql      # 引用了源表独有列，换表会改变语义
+    return re.sub(r'\b' + src + r'\b', dst, sql)
 _SQL_CACHE = {}          # 规范化 SQL -> (ts, rows, cols)：只读演示库短 TTL 缓存，降 DB 压力/延迟
 _SQL_CACHE_TTL = 300
 _SQL_TIMEOUT_MS = 5000

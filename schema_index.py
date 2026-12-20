@@ -140,6 +140,58 @@ def used_tables(sql: str) -> set[str]:
     return set(re.findall(r'\b([a-z_][a-z0-9_]*_tb)\b', (sql or '').lower()))
 
 
+# ---- 覆盖范围：哪张表覆盖哪些业务值（数据字典核心，替代 prompt 里的散文和代码里的硬编码）----
+COVERAGE = {
+    'payment_tb': {
+        'project_name': ['滨海智慧园区视频监控项目', '临港智慧停车项目',
+                         '滨海应急指挥平台', '社区宽带接入项目'],
+        'dept': ['工程管理部', '技术研发部', '采购部', '运营部'],
+    },
+    'contract_main_tb': {
+        'project_name': ['滨海应急指挥平台', '临港智慧停车项目', '国资大厦弱电改造项目',
+                         '智慧园区综合管理平台', '天晟大楼租赁'],
+        'dept': ['工程部', '采购部', '设计部', '信息部', '资产部'],
+    },
+}
+
+# ---- 字段中文名：供属性查询路由 + 可追溯卡片展示，新字段只需在这里加一行 ----
+FIELD_CN = {
+    'contract_no': '合同编号', 'contract_name': '合同名称', 'contract_amount': '合同金额',
+    'project_name': '项目名称', 'company': '公司', 'contract_type': '合同类型',
+    'sign_date': '签约日期', 'settlement_amount': '结算金额', 'paid_amount': '已付金额',
+    'payable_unpaid': '应付未付', 'received_amount': '已收金额', 'receivable_unpaid': '应收未收',
+    'handler': '经办人', 'dept': '经办部门', 'change_count': '变更次数',
+    'unpaid_amount': '未付款金额', 'party_a': '甲方', 'party_b': '相对方乙方',
+    'tax_rate': '税率', 'tax_amount': '税额', 'net_amount': '不含税金额',
+    'acceptance_unit': '验收单位', 'acceptor': '验收人', 'acceptance_date': '验收日期',
+    'pay_amount': '付款金额', 'pay_date': '付款日期',
+    'receive_amount': '收款金额', 'receive_date': '收款日期',
+    'change_amount': '变更金额', 'new_amount': '变更后金额', 'change_date': '变更日期',
+    'party_name': '相对方名称', 'party_role': '相对方角色',
+    'ytd_amount': '本年累计', 'month_amount': '本月数', 'item': '指标名称',
+}
+
+
+def field_cn_names() -> list[str]:
+    """所有字段中文名，按长度降序（正则里最长优先匹配，避免"金额"抢在"合同金额"前面）"""
+    return sorted(set(FIELD_CN.values()), key=len, reverse=True)
+
+
+def tables_with_column(column: str) -> list[str]:
+    """哪些表含指定列——用于同构表换表（替代硬编码的两表互换映射）"""
+    return [t for t, d in TABLE_DOCS.items() if column in d['columns']]
+
+
+def columns_only_in(table: str, other: str) -> set[str]:
+    """某表独有列——换表前检查：SQL 引用了独有列就不能换，否则语义会变"""
+    return set(TABLE_DOCS[table]['columns']) - set(TABLE_DOCS[other]['columns'])
+
+
+def tables_covering(column: str, value: str) -> list[str]:
+    """哪些表覆盖某个业务值（如'临港智慧停车项目'落在哪几张表）"""
+    return [t for t, cov in COVERAGE.items() if value in cov.get(column, [])]
+
+
 if __name__ == '__main__':
     cases = [
         '临港智慧停车项目合同金额合计是多少？',
