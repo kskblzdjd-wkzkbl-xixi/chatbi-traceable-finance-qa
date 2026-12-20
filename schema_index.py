@@ -41,8 +41,8 @@ TABLE_DOCS = {
         'title': '收款合同台账',
         'columns': ['contract_no', 'contract_name', 'contract_amount', 'net_amount',
                     'contract_type', 'tax_rate', 'tax_amount', 'remark', 'source_month'],
-        'strong': ['收款合同', '收款台账', '印花税', '税率', '税额', '天晟'],
-        'weak': ['合同', '季度', '合同类型'],
+        'strong': ['收款合同', '收款台账', '印花税', '税率', '税额'],
+        'weak': ['合同', '季度', '合同类型', '天晟'],   # '天晟' 只是公司名（该表全表都是天晟），不能当选表强信号
     },
     'payment_tb': {
         'title': '付款合同台账（物业板块）',
@@ -99,6 +99,36 @@ TABLE_DOCS = {
 _DEFAULT_TABLES = ['contract_main_tb', 'fin_report_tb']
 
 
+def _mentioned_values(q_low: str) -> set[str]:
+    """问题里出现的、字典中登记过的业务值（项目名 / 部门名）"""
+    known = set()
+    for cov in COVERAGE.values():
+        for values in cov.values():
+            known |= set(values)
+    return {v for v in known if v in q_low}
+
+
+def _coverage_boost(q_low: str, table: str) -> float:
+    """数据字典加权：解决"同名列不同口径"的选表冲突
+
+    例：'应付未付' 同时是 payment_tb 与 contract_main_tb 的强信号，
+    但'智慧园区综合管理平台'只有 contract_main_tb 覆盖 —— 字典知道这件事，
+    所以覆盖该值的表 +5，声明了同类字段却不覆盖的表 -4。
+    这是用元数据消歧，不是再加一条选表规则。
+    """
+    mentioned = _mentioned_values(q_low)
+    if not mentioned:
+        return 0.0
+    own = set()
+    for values in COVERAGE.get(table, {}).values():
+        own |= set(values)
+    if mentioned & own:
+        return 5.0
+    if table in COVERAGE:          # 该表声明了覆盖范围，但不含问题里的值
+        return -4.0
+    return 0.0
+
+
 def _score(q_low: str, name: str, doc: dict) -> float:
     s = 0.0
     if name in q_low:
@@ -106,6 +136,7 @@ def _score(q_low: str, name: str, doc: dict) -> float:
     w = 4 if name in _SUBTABLES else 3
     s += sum(w for kw in doc.get('strong', []) if kw in q_low)
     s += sum(1 for kw in doc.get('weak', []) if kw in q_low)
+    s += _coverage_boost(q_low, name)
     return s
 
 
@@ -118,6 +149,10 @@ def select_tables(question: str, top_k: int = 3) -> list[str]:
                     key=lambda x: (-x[0], x[1]))
     strong_hits = [n for s, n in scored if s >= 3][:top_k]
     if strong_hits:
+        # 分差 ≥2 时只留最相关的一张：候选越少，模型选表越确定
+        # （等分/接近时才保留多张，因为那通常是真需要多表 JOIN 的场景）
+        if len(strong_hits) > 1 and (scored[0][0] - scored[1][0]) >= 2:
+            return [strong_hits[0]]
         return strong_hits
     weak_hits = [n for s, n in scored if s > 0][:2]
     return weak_hits or _DEFAULT_TABLES[:top_k]

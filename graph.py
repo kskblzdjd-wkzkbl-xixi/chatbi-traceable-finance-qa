@@ -189,7 +189,8 @@ SELECT SUM(t.new_amount) FROM (SELECT contract_change_tb.new_amount, contract_ch
   单份合同可直接 ORDER BY change_date DESC LIMIT 1 取一条 new_amount"""
 
 _TABLE_SCOPE = ('\n本次候选表（由 schema 检索层按问题筛出，优先只用这些表；确实不够用时才用其它表，'
-                '并保持口径一致）：\n{scope_block}')
+                '并保持口径一致）：\n{scope_block}\n'
+                '注意：即使问题看起来很简单，也【必须】输出完整 SELECT 语句，禁止直接回答数字或结论。')
 
 gen_sql_prompt = ChatPromptTemplate.from_messages([
     ('system', NL2SQL_SYS + _TABLE_SCOPE),
