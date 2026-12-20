@@ -3,9 +3,11 @@
 #   .\start-chatbi.ps1            local only (127.0.0.1)
 #   .\start-chatbi.ps1 -Lan       bind 0.0.0.0 so others on the same WiFi can open it
 #   .\start-chatbi.ps1 -Status    report status only, do not start
+#   .\start-chatbi.ps1 -Open      demo open mode: no access token (URL without ?token=)
 param(
     [switch]$Lan,
     [switch]$Status,
+    [switch]$Open,
     [int]$Port = 8000
 )
 
@@ -20,6 +22,7 @@ if (-not $token -and (Test-Path (Join-Path $root '.env'))) {
     if ($line) { $token = ($line -split '=', 2)[1].Trim().Trim('"') }
 }
 if (-not $token) { $token = 'chatbi-demo-2026' }
+if ($Open) { $token = '' }   # demo open mode: server starts without access token
 
 function Get-Health {
     try {
@@ -29,8 +32,9 @@ function Get-Health {
 }
 
 function Show-Endpoints {
+    $q = if ($token) { "?token=$token" } else { "" }
     Write-Host ""
-    Write-Host "  URL    : http://127.0.0.1:$Port/?token=$token" -ForegroundColor Green
+    Write-Host "  URL    : http://127.0.0.1:$Port/$q" -ForegroundColor Green
     Write-Host "  Health : http://127.0.0.1:$Port/api/health"
     if ($Lan) {
         Get-NetIPAddress -AddressFamily IPv4 | Where-Object {
@@ -38,7 +42,7 @@ function Show-Endpoints {
             $_.IPAddress -notlike '169.254.*' -and
             $_.InterfaceAlias -notmatch 'vEthernet|VMware|Loopback|WSL|VirtualBox|Hyper-V'
         } | ForEach-Object {
-            Write-Host ("  LAN    : http://{0}:{1}/?token={2}" -f $_.IPAddress, $Port, $token) -ForegroundColor Cyan
+            Write-Host ("  LAN    : http://{0}:{1}/{2}" -f $_.IPAddress, $Port, $q) -ForegroundColor Cyan
         }
     }
     Write-Host ""

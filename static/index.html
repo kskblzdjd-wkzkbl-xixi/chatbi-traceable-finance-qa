@@ -377,11 +377,12 @@
   const ACCESS_TOKEN = _qToken || (function () { try { return localStorage.getItem('chatbi_token') || ''; } catch (e) { return ''; } })();
   const authHeaders = () => (ACCESS_TOKEN ? { 'X-Access-Token': ACCESS_TOKEN } : {});
   // 手机浏览器常把 ?token= 丢掉：无口令时给一条明确提示，而不是让每条消息都报错
+  let tokenTip = null;
   if (!ACCESS_TOKEN) {
-    const tip = document.createElement('div');
-    tip.className = 'token-tip';
-    tip.innerHTML = '未检测到访问口令：请在网址末尾加上 <b>?token=你的口令</b> 重新打开（只需一次，之后会自动记住）。';
-    document.body.insertBefore(tip, document.body.firstChild);
+    tokenTip = document.createElement('div');
+    tokenTip.className = 'token-tip';
+    tokenTip.innerHTML = '未检测到访问口令：请在网址末尾加上 <b>?token=你的口令</b> 重新打开（只需一次，之后会自动记住）。';
+    document.body.insertBefore(tokenTip, document.body.firstChild);
   }
   const scrollBottom = () => { chat.scrollTop = chat.scrollHeight; };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -397,6 +398,8 @@
         const ok = h.status === 'ok';
         dot.classList.add(ok ? 'ok' : 'bad');
         label.textContent = ok ? '服务在线' : '依赖异常';
+        // 服务端未启用口令（演示开放模式）时，不需要提示口令
+        if (ok && tokenTip) { tokenTip.remove(); tokenTip = null; }
       })
       .catch(() => { dot.classList.add('bad'); label.textContent = '连接失败'; });
   })();
