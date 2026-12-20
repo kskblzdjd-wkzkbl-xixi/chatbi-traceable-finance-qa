@@ -566,6 +566,77 @@ def table_sample(request: Request, table: str, limit: int = 10, offset: int = 0,
             'negative_rows': negative_rows}
 
 
+def _rows_sql_from(sql: str):
+    """把执行过的聚合 SQL 还原成「本次查询命中的明细行」SQL。
+
+    只支持单表 + WHERE（常见情形）：SELECT ... FROM t WHERE cond → SELECT * FROM t WHERE cond。
+    含 JOIN / GROUP BY / 窗口函数等复杂查询返回 None，由前端回退到整表样本。
+    """
+    import re as _re
+    s = (sql or '').strip().rstrip(';')
+    low = s.lower()
+    if not low.startswith('select') or ' join ' in low or ' group ' in low or ' over(' in low.replace(' ', ''):
+        return None
+    m = _re.search(r'\bfrom\s+([a-zA-Z_][a-zA-Z0-9_]*)', s, _re.I)
+    if not m:
+        return None
+    table = m.group(1)
+    rest = s[m.end():]
+    wm = _re.search(r'\bwhere\b', rest, _re.I)
+    cond = ''
+    if wm:
+        cond = rest[wm.end():]
+        # 去掉尾部 ORDER BY / LIMIT / GROUP BY 等
+        cond = _re.split(r'\b(order\s+by|limit|group\s+by|having)\b', cond, flags=_re.I)[0].strip()
+    # 去掉表名限定（t.col → col），明细行查询不需要限定
+    cond = _re.sub(rf'\b{_re.escape(table)}\.\s*', '', cond)
+    return table, cond
+
+
+@app.get('/api/query_rows')
+def query_rows(request: Request, sql: str, limit: int = 50):
+    """本次查询命中行：把答案所用 SQL 的 WHERE 条件还原成明细行，让人看到「答案用到的到底是哪几行」。
+
+    安全：原 SQL 过白名单校验；仅允许单表 SELECT；只读；行数上限 50。
+    """
+    _check_token(request)
+    from graph import SAFE_TABLES, check_sql_whitelist, find_block_keyword
+    sql = (sql or '').strip()
+    if not sql:
+        raise HTTPException(status_code=400, detail='缺少 sql 参数')
+    if find_block_keyword(sql):
+        raise HTTPException(status_code=400, detail='只允许只读查询')
+    why = check_sql_whitelist(sql)
+    if why != 'ok':
+        raise HTTPException(status_code=400, detail=why)
+    parsed = _rows_sql_from(sql)
+    if not parsed:
+        return {'fallback': True, 'table': '', 'matched': 0, 'columns': [], 'rows': [], 'limit': limit}
+    table, cond = parsed
+    if table not in SAFE_TABLES:
+        raise HTTPException(status_code=400, detail=f'表名不在白名单：{table}')
+    limit = max(1, min(int(limit or 50), 50))
+    scope = f' WHERE {cond}' if cond else ''
+    try:
+        conn = pymysql.connect(**DB)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(f'SELECT COUNT(*) FROM {table}{scope}')
+                matched = int(cur.fetchone()[0])
+                cur.execute(f'SELECT * FROM {table}{scope} LIMIT %s', (limit,))
+                columns = [d[0] for d in (cur.description or [])]
+                rows = cur.fetchall()
+        finally:
+            conn.close()
+    except Exception as e:
+        _log('ERROR', 'query_rows_failed', err=str(e))
+        raise HTTPException(status_code=500, detail='命中行查询失败')
+    rows = [[v if isinstance(v, (int, float)) or v is None else str(v) for v in r] for r in rows]
+    _log('INFO', 'query_rows', table=table, matched=matched, rows=len(rows))
+    return {'fallback': False, 'table': table, 'where': cond, 'matched': matched,
+            'columns': columns, 'rows': rows, 'limit': limit}
+
+
 def _render_prometheus() -> str:
     """手写 Prometheus 文本格式（不引入 prometheus_client 依赖）
 

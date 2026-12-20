@@ -221,6 +221,7 @@
                  border: 1px solid rgba(245,194,107,.28); border-radius: 8px; padding: 6px 9px; }
   .sample-warn a, .sample-more a { color: #7fe6d4; text-decoration: none; }
   .sample-more { margin-top: 8px; font-size: 11px; opacity: .75; text-align: center; }
+  .sample-where { margin: 4px 0 8px; font-size: 11px; color: #7fe6d4; word-break: break-all; }
   .sample-err { color: #ff9b9b; }
 
   /* 合同审查 Agent 报告卡 */
@@ -441,7 +442,7 @@
   }
 
   // 可追溯四件套：口径 / 来源表 / 数据截止（SQL 在答案下方单独一张卡片）
-  function addProvenance(p) {
+  function addProvenance(p, sql) {
     if (!p) return;
     const row = document.createElement('div');
     row.className = 'msg bot';
@@ -456,6 +457,7 @@
     if (p.definition) h += '<div class="prov-row"><span class="prov-key">口径</span><span class="prov-val">' + esc(p.definition) + '</span></div>';
     if (p.source_table) h += '<div class="prov-row"><span class="prov-key">来源表</span><span class="prov-val prov-src">' + esc(p.source_table) + '</span></div>';
     if (p.data_as_of) h += '<div class="prov-row"><span class="prov-key">数据截止</span><span class="prov-val">' + esc(p.data_as_of) + '</span></div>';
+    if (sql) h += '<div class="prov-row"><span class="prov-key">命中行</span><span class="prov-val"><a href="javascript:void(0)" class="prov-link prov-hit">[查看本次查询命中的行]</a></span></div>';
     card.innerHTML = h;
 
     // 来源表后面挂「查看样本」：点开看该表原始记录，可自己验算答案
@@ -472,11 +474,46 @@
         srcVal.appendChild(a);
       });
     }
+    const hit = card.querySelector('.prov-hit');
+    if (hit) hit.addEventListener('click', () => openQueryRows(sql));
     body.appendChild(card);
     row.appendChild(avatar);
     row.appendChild(body);
     chat.appendChild(row);
     scrollBottom();
+  }
+
+  // 本次查询命中行：把答案 SQL 的 WHERE 条件还原成明细行，看「答案用到的是哪几行」
+  async function openQueryRows(sql) {
+    const mask = document.createElement('div');
+    mask.className = 'sample-mask';
+    mask.innerHTML = '<div class="sample-box"><div class="sample-head"><b>本次查询命中的行</b>' +
+      '<span class="sample-close">✕</span></div><div class="sample-body">加载中…</div></div>';
+    document.body.appendChild(mask);
+    mask.addEventListener('click', e => {
+      if (e.target === mask || e.target.classList.contains('sample-close')) mask.remove();
+    });
+    const bodyEl = mask.querySelector('.sample-body');
+    try {
+      const r = await fetch('/api/query_rows?sql=' + encodeURIComponent(sql), { headers: authHeaders() });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || '查询失败');
+      if (d.fallback) {
+        bodyEl.innerHTML = '<div class="sample-err">该查询含 JOIN / 聚合分组，无法还原明细行；请用上方【查看样本】看来源表。</div>';
+        return;
+      }
+      let h = '<div class="sample-meta">按 SQL 的 WHERE 条件命中 <b>' + d.matched + '</b> 行' +
+        (d.matched > d.rows.length ? ' · 显示前 ' + d.rows.length + ' 行' : ' · 全部显示') + '</div>';
+      if (d.where) h += '<div class="sample-where">条件：' + esc(d.where) + '</div>';
+      h += '<div class="sample-scroll"><table class="sample-table"><thead><tr>' +
+        d.columns.map(c => '<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>';
+      h += d.rows.map(rw => '<tr>' + rw.map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('');
+      h += '</tbody></table></div>';
+      h += '<div class="sample-note">以上为本次查询条件命中的原始记录；聚合答案由这些行计算得到。</div>';
+      bodyEl.innerHTML = h;
+    } catch (e) {
+      bodyEl.innerHTML = '<div class="sample-err">' + esc(e.message) + '</div>';
+    }
   }
 
   // 源表样本弹层：展示该表前 N 行原始记录，让人能自己验算答案
@@ -812,7 +849,7 @@
           const meta = '<span class="tag">' + esc(d.intent) + '</span><span class="tag">' + esc(d.source) + '</span>';
           const answerDiv = addMsg('bot', d.answer, meta);
           attachFeedback(answerDiv, jobId);
-          if (d.provenance && (d.provenance.definition || d.provenance.source_table)) addProvenance(d.provenance);
+          if (d.provenance && (d.provenance.definition || d.provenance.source_table)) addProvenance(d.provenance, d.sql);
           if (d.intent === 'sql' && d.sql) addMsg('bot', d.sql, '<span class="tag">执行 SQL</span>', true);
           return;
         }
