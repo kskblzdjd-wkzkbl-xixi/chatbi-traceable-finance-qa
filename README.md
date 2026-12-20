@@ -270,12 +270,12 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 ## 数据与知识域
 
 - **合成业务数据**：`generate_synthetic_data.py` 生成，保留真实企业台账 schema 与业务形态（三表结构、会计科目、合同类型枚举、季度/月度口径），公司与金额全部虚构。
-  - `contract_tb` 100 条（34 条服务类）｜ `payment_tb` 7 条（18 列）｜ `fin_report_tb` 78 条（万元）
+  - `contract_tb` 100 条（34 条服务类）｜ `payment_tb` 7 条（19 列 = 1 主键 + 18 业务列）｜ `fin_report_tb` 78 条（万元）
   - 预设锚点：服务类税额合计 `2402.49`、滨海应急指挥平台未付款 `1200000`、营业总收入本年累计 `1564` 等
   - **合同台账主子表 6 张**（`generate_ledger_synthetic.py` 生成，schema 取自行业合同台账数据字典）：`contract_main_tb` 8 条 + `contract_change_tb` 变更 7 条 / `contract_party_tb` 相对方 16 条 / `contract_acceptance_tb` 验收 5 条 / `contract_pay_stage_tb` 付款阶段 10 条 / `contract_receive_stage_tb` 收款阶段 2 条；表间以 `contract_no` 关联，供多表 JOIN 查询
 - **制度语料（共 118 段）**：`rag_corpus.py` 22 段（财务口径/业务规则/背景）；`rag_corpus_ext.py` 15 段**脱敏行业扩展语料**（差旅住宿/伙食/补贴标准、报销审批流金额阈值、报销单据类型、合同台账数据字典、担保台账字段、项目云立项/健康度/风险流程）——来源为集团财务共享基础数据资料与项目云手册的脱敏提炼；`rag_corpus_pdf.py` **81 段项目云（YonBIP）业务手册 PDF 抽取摘要**（立项/预算/进度/收尾/分析/前期/文档/风险/智能助理/计划/资源，脱敏业务口径；原件不入库，仅本地学习）
 - **审批流规则引擎**：`approval_rules.py` 把审批口径做成确定性规则——经营性支出 ≤50 万走「分管领导→总经理」、>50 万加签「董事长」；投资/融资性支出到「董事长」（还本付息到总经理）；费用报销通用链 + 超额度加签董事长；按单位分档阈值（脱敏示例 单位A 40 万）
-- **Spark SQL 离线分析结果表**（运行 `spark_analytics.py` 生成；手工触发，可用 `ENABLE_SCHEDULER=1` 接定时调度）：`spark_contract_metrics` 8 行 × 33 列（合同基础信息 + 变更/验收/付款阶段/收款阶段聚合 + 变更占比/付款比例 + `flag_acceptance_missing` / `flag_over_settlement` / `flag_change_frequent` / `flag_change_ratio_high` / `flag_payment_over_limit` / `flag_approval_escalation` / `flag_pay_mismatch` + `etl_batch`）；`spark_project_summary` 5 行（项目级合同数/金额/已付/应付/已收/未收/风险标记数）；在线 Agent 优先读取，缺失时静默回退明细层
+- **Spark SQL 离线分析结果表**（运行 `spark_analytics.py` 生成；手工触发，可用 `ENABLE_SCHEDULER=1` 接定时调度）：`spark_contract_metrics` 8 行 × 34 列（合同基础信息 + 变更/验收/付款阶段/收款阶段聚合 + 变更占比/付款比例 + `flag_acceptance_missing` / `flag_over_settlement` / `flag_change_frequent` / `flag_change_ratio_high` / `flag_payment_over_limit` / `flag_approval_escalation` / `flag_pay_mismatch` + `etl_batch`）；`spark_project_summary` 5 行（项目级合同数/金额/已付/应付/已收/未收/风险标记数）；在线 Agent 优先读取，缺失时静默回退明细层
 - **规模数据（可选）**：`python generate_ledger_synthetic.py --scale 100` 在基准 8 份合同之上按固定种子扩样（约 2.5 万份合同 / 16 万行明细），用于演示「数据量放大后 Spark 离线分析才有意义」；`--scale 1`（默认）与历史输出逐字一致
 
 ## 数据来源与合规边界
