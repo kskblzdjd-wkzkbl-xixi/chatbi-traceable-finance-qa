@@ -193,6 +193,26 @@
   .prov-card .prov-row { display: flex; gap: 8px; }
   .prov-card .prov-key { flex: none; width: 60px; color: #7f8ea8; }
   .prov-card .prov-val { flex: 1; word-break: break-word; }
+  .prov-link { color: #7fd3ff; text-decoration: none; border-bottom: 1px dashed rgba(127,211,255,.5); }
+  .prov-link:hover { color: #bfe9ff; }
+
+  /* 源表样本弹层：点「查看样本」看原始记录 */
+  .sample-mask { position: fixed; inset: 0; z-index: 99; display: flex; align-items: center; justify-content: center;
+    padding: 24px; background: rgba(4,10,20,.72); backdrop-filter: blur(6px); }
+  .sample-box { display: flex; flex-direction: column; max-width: min(920px, 94vw); max-height: 82vh; overflow: hidden;
+    background: rgba(18,26,42,.97); border: 1px solid rgba(120,180,255,.25); border-radius: 14px; }
+  .sample-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px;
+    border-bottom: 1px solid rgba(255,255,255,.08); color: #dbe9ff; font-size: 14px; }
+  .sample-close { cursor: pointer; opacity: .7; padding: 0 4px; }
+  .sample-close:hover { opacity: 1; }
+  .sample-body { padding: 12px 16px; overflow: auto; color: #c9d8ee; font-size: 12px; }
+  .sample-meta { opacity: .7; margin-bottom: 8px; }
+  .sample-scroll { max-height: 52vh; overflow: auto; }
+  .sample-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  .sample-table th, .sample-table td { border: 1px solid rgba(255,255,255,.08); padding: 6px 8px; text-align: left; white-space: nowrap; }
+  .sample-table th { position: sticky; top: 0; background: rgba(120,180,255,.1); color: #bfe0ff; }
+  .sample-note { margin-top: 10px; font-size: 11px; opacity: .6; }
+  .sample-err { color: #ff9b9b; }
 
   /* 合同审查 Agent 报告卡 */
   .risk-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
@@ -416,14 +436,56 @@
     card.className = 'prov-card';
     let h = '<div class="prov-title">可追溯信息</div>';
     if (p.definition) h += '<div class="prov-row"><span class="prov-key">口径</span><span class="prov-val">' + esc(p.definition) + '</span></div>';
-    if (p.source_table) h += '<div class="prov-row"><span class="prov-key">来源表</span><span class="prov-val">' + esc(p.source_table) + '</span></div>';
+    if (p.source_table) h += '<div class="prov-row"><span class="prov-key">来源表</span><span class="prov-val prov-src">' + esc(p.source_table) + '</span></div>';
     if (p.data_as_of) h += '<div class="prov-row"><span class="prov-key">数据截止</span><span class="prov-val">' + esc(p.data_as_of) + '</span></div>';
     card.innerHTML = h;
+
+    // 来源表后面挂「查看样本」：点开看该表原始记录，可自己验算答案
+    const srcVal = card.querySelector('.prov-src');
+    if (srcVal && p.source_table) {
+      const tables = String(p.source_table).split(/\s*[\/,、]\s*/).filter(Boolean);
+      tables.forEach(t => {
+        const a = document.createElement('a');
+        a.className = 'prov-link';
+        a.href = 'javascript:void(0)';
+        a.textContent = tables.length > 1 ? '[' + t + ' 样本]' : '[查看样本]';
+        a.addEventListener('click', () => openTableSample(t));
+        srcVal.appendChild(document.createTextNode(' '));
+        srcVal.appendChild(a);
+      });
+    }
     body.appendChild(card);
     row.appendChild(avatar);
     row.appendChild(body);
     chat.appendChild(row);
     scrollBottom();
+  }
+
+  // 源表样本弹层：展示该表前 N 行原始记录，让人能自己验算答案
+  async function openTableSample(table) {
+    const mask = document.createElement('div');
+    mask.className = 'sample-mask';
+    mask.innerHTML = '<div class="sample-box"><div class="sample-head"><b>' + esc(table) +
+      '</b><span class="sample-close">✕</span></div><div class="sample-body">加载中…</div></div>';
+    document.body.appendChild(mask);
+    mask.addEventListener('click', e => {
+      if (e.target === mask || e.target.classList.contains('sample-close')) mask.remove();
+    });
+    const bodyEl = mask.querySelector('.sample-body');
+    try {
+      const r = await fetch('/api/table_sample?table=' + encodeURIComponent(table) + '&limit=10', { headers: authHeaders() });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || '查询失败');
+      let h = '<div class="sample-meta">共 ' + d.total + ' 条记录 · 显示前 ' + d.rows.length + ' 条</div>';
+      h += '<div class="sample-scroll"><table class="sample-table"><thead><tr>' +
+        d.columns.map(c => '<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>';
+      h += d.rows.map(rw => '<tr>' + rw.map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('');
+      h += '</tbody></table></div>';
+      h += '<div class="sample-note">以上为合成演示数据；口径与表结构取自真实业务台账，可据此验算答案。</div>';
+      bodyEl.innerHTML = h;
+    } catch (e) {
+      bodyEl.innerHTML = '<div class="sample-err">' + esc(e.message) + '</div>';
+    }
   }
 
   function addWelcome() {

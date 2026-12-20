@@ -512,6 +512,37 @@ def metrics(request: Request):
             'alerts': alerting.check_alerts(_alert_state())}
 
 
+@app.get('/api/table_sample')
+def table_sample(request: Request, table: str, limit: int = 10):
+    """源表样本：可追溯卡片的「查看样本」——让人点开来源表看原始记录，自己验算答案
+
+    安全：表名走 graph.SAFE_TABLES 白名单（防注入），行数上限 50，只读查询。
+    """
+    _check_token(request)
+    from graph import SAFE_TABLES
+    if table not in SAFE_TABLES:
+        raise HTTPException(status_code=400, detail=f'表名不在白名单：{table}')
+    limit = max(1, min(int(limit or 10), 50))
+    try:
+        conn = pymysql.connect(**DB)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(f'SELECT COUNT(*) FROM {table}')
+                total = int(cur.fetchone()[0])
+                cur.execute(f'SELECT * FROM {table} LIMIT %s', (limit,))
+                columns = [d[0] for d in (cur.description or [])]
+                rows = cur.fetchall()
+        finally:
+            conn.close()
+    except Exception as e:
+        _log('ERROR', 'table_sample_failed', table=table, err=str(e))
+        raise HTTPException(status_code=500, detail='样本查询失败')
+    # 统一成 JSON 友好形态：Decimal/date/bytes 一律转字符串（原值语义不变）
+    rows = [[v if isinstance(v, (int, float)) or v is None else str(v) for v in r] for r in rows]
+    _log('INFO', 'table_sample', table=table, rows=len(rows), total=total)
+    return {'table': table, 'total': total, 'limit': limit, 'columns': columns, 'rows': rows}
+
+
 def _render_prometheus() -> str:
     """手写 Prometheus 文本格式（不引入 prometheus_client 依赖）
 

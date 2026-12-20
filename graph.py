@@ -18,6 +18,7 @@ from langchain_ollama import OllamaEmbeddings
 
 from langchain_community.vectorstores import FAISS
 from settings import DB, OLLAMA_URL as OLLAMA, LLM_MODEL as MODEL, EMBED_MODEL, STATE_DB, RAG_TOP_K  # ← 配置统一从 settings 读取（.env 可覆盖）
+import schema_index   # ← schema 检索层：生成 SQL 前把候选表缩到 top-k（治"选错表/选表抖动"的根因）
 SQL_BLOCK_KEYWORDS = ('insert','update','delete','drop','alter','truncate',
                       'create','grant','revoke','set','call')
 SAFE_TABLES = {'contract_tb','payment_tb','fin_report_tb',
@@ -182,14 +183,16 @@ contract_receive_stage_tb(合同台账-收款阶段子表): 列[contract_no, rec
 8. 多表关联必须用 JOIN ... ON 并用【完整表名.列名】引用(如 contract_main_tb.contract_no),【禁止】使用未限定列名;子查询/派生表允许且必须用 AS 起别名(如 ) AS t),外层用 完整表名.列名 或 t.列名 引用
 9. 合同台账主子表通过 contract_no 关联;问变更用 contract_change_tb 或主表 change_count,问验收/付款/收款用对应阶段子表,并 JOIN contract_main_tb 按 project_name 过滤
 10. contract_main_tb.project_name 标准值只有：滨海应急指挥平台 / 临港智慧停车项目 / 国资大厦弱电改造项目 / 智慧园区综合管理平台 / 天晟大楼租赁;问题说"滨海应急指挥平台项目"时过滤值用 '滨海应急指挥平台'(以标准值为准,不要自行加"项目"后缀)
-11. 问"某项目累计/目前付了多少钱/款"且【未提】合同/阶段/台账/变更/验收时：用 payment_tb 的 SUM(paid_amount) 按 project_name 过滤(如"临港智慧停车项目目前付了多少钱")；只有明确提到"某合同/付款阶段/收款阶段"时，才用 contract_pay_stage_tb / contract_receive_stage_tb 关联合同台账主子表
-12. 问"已付金额"(尤其是"某项目已付金额合计""某部门经办合同的已付金额合计")：优先用 contract_main_tb 的 SUM(paid_amount)(含 dept 过滤);【只有】问题明确提到"付款台账"或"付了多少款/未付款金额"时才用 payment_tb 的 paid_amount/unpaid_amount。payment_tb 只覆盖 4 个项目、contract_main_tb 覆盖另外 5 个项目,问到的项目只在其中一张表里时,直接用覆盖它的那张表
-13. 问"变更后合同金额合计/合计多少"(多份合同或多次变更)：先按合同取最新一条变更(change_date 最大的那条,change_date 为字符串'YYYY-MM-DD'可用 MAX/ORDER BY 比较)的 new_amount,再 SUM 合计;禁止直接 SUM(contract_change_tb.new_amount)(会把同一合同多次变更重复累加)。可按项目过滤时写成:
+（选表规则已上移到 schema_index.py 的检索层：生成 SQL 前先按问题筛出候选表，不再在 prompt 里逐条堆叠）
+11. 问"变更后合同金额合计/合计多少"(多份合同或多次变更)：先按合同取最新一条变更(change_date 最大的那条,change_date 为字符串'YYYY-MM-DD'可用 MAX/ORDER BY 比较)的 new_amount,再 SUM 合计;禁止直接 SUM(contract_change_tb.new_amount)(会把同一合同多次变更重复累加)。可按项目过滤时写成:
 SELECT SUM(t.new_amount) FROM (SELECT contract_change_tb.new_amount, contract_change_tb.contract_no, ROW_NUMBER() OVER (PARTITION BY contract_change_tb.contract_no ORDER BY contract_change_tb.change_date DESC, contract_change_tb.change_no DESC) AS rn FROM contract_change_tb WHERE contract_change_tb.contract_no IN (SELECT contract_main_tb.contract_no FROM contract_main_tb WHERE contract_main_tb.project_name='项目名')) AS t WHERE t.rn=1
   单份合同可直接 ORDER BY change_date DESC LIMIT 1 取一条 new_amount"""
 
+_TABLE_SCOPE = ('\n本次候选表（由 schema 检索层按问题筛出，优先只用这些表；确实不够用时才用其它表，'
+                '并保持口径一致）：\n{scope_block}')
+
 gen_sql_prompt = ChatPromptTemplate.from_messages([
-    ('system', NL2SQL_SYS),
+    ('system', NL2SQL_SYS + _TABLE_SCOPE),
     few_shot,                                            # few-shot 块整体注入
     ('human', '{history_block}{slots_block}\n问题:{question}\n{retry_note}答：'),
 ])
@@ -278,6 +281,27 @@ def _is_attr_lookup(q: str) -> bool:
     q = q or ''
     return bool(_ATTR_FIELD_RE.search(q)) and bool(_ATTR_ASK_RE.search(q)) \
         and not _ATTR_EXCLUDE_RE.search(q)
+# ---- 路由信号（治根：路由顺序反转为「确定性信号优先，LLM 只处理信号不明确的）」----
+# 过去是 LLM 先判、判错再加枚举规则兜；这里是按"问法信号类型"先分流，
+# 制度信号 → rag，数据信号 → sql，两者都没有才交给 LLM。覆盖面是一整类问法，不是某道题。
+_POLICY_SIGNAL_RE = re.compile(
+    r'(制度|规定|规范|流程|步骤|环节|闭环|应当|应该|需不需要|要不要|'
+    r'怎么|如何|为什么|能不能|可不可以|有什么区别|标准是|口径是|要求)')
+_DATA_SIGNAL_RE = re.compile(
+    r'(几种|几个|多少个|多少份|多少钱|多少笔|金额|合计|总计|累计|最高|最低|'
+    r'排名|前\s*\d|日期|编号|税率|税额|占比|比例|分别)')
+
+
+def _rule_route(q: str):
+    """确定性信号路由：'rag' / 'sql' / None（None = 信号不明确，交给 LLM）"""
+    q = q or ''
+    if _POLICY_SIGNAL_RE.search(q):
+        return 'rag'
+    if _DATA_SIGNAL_RE.search(q):
+        return 'sql'
+    return None
+
+
 def _classify_intent(q: str) -> str:
     # LLM 枚举分类为主；规则只做"明显闲聊硬过滤 + 异常兜底"。
     # 不再用 LLM 自报 confidence 当阈值——小模型置信度校准差，不可靠。
@@ -349,6 +373,10 @@ def classify(state:FinanceState)-> dict:
     # 单字段属性查询（…的经办部门/相对方乙方 是什么/是谁）→ 强制 sql，避免被判成制度问答
     if _is_attr_lookup(q):
         return {'intent': 'sql', 'slots': slots}
+    # 信号路由：制度问法 → rag、数据问法 → sql（信号不明确才交给 LLM，省一次调用也更稳）
+    routed = _rule_route(q)
+    if routed:
+        return {'intent': routed, 'slots': slots}
     intent = _classify_intent(q)
     # 省略式追问（那…呢）+ 上一轮是 sql → 强制走 sql（除非本轮明显在问制度口径）
     # （LLM 对无"多少/合计"信号词的省略句会偶发漂到 rag/chat，用确定性规则兜住）
@@ -414,7 +442,7 @@ def _history_block(state:FinanceState,n: int =2) -> str:
     lines = [f"用户: {it.get('q','')}\n助手: {it.get('a','')}" for it in h[-n:]]
     return '对话历史（上几轮问答）：\n' + '\n'.join(lines) + '\n'
 # 静态话术保底：向量检索失败/空召回时的固定兜底句（不是对语料的关键词检索）
-_STATIC_FALLBACK_RULES = [
+_STATIC_FALLBACK_RULES = [   # 已停用：static_fallback 不再读取（保留作历史对照，审计结论见函数注释）
     ('签证', '对甲签证采用三方确认（甲方 / 乙方 / 监理方）共同确认工程量，避免签证金额争议。'),
     ('过程结算', '过程结算按已完成工程量阶段性计量付款；最终结算待工程全部完工验收合格后进行。'),
     ('结算', '收款合同按客户回款结算；付款合同按合同进度付款，先票后付 / 先款后付以协议约定为准。'),
@@ -422,10 +450,10 @@ _STATIC_FALLBACK_RULES = [
     ('发票', '发票管理须合规，业务应与票据一致，先票后付以防范税务风险。'),
 ]
 def static_fallback(q: str) -> str:
-    for kw,txt in _STATIC_FALLBACK_RULES:
-        if kw  in q:
-            return txt
-    return '制度知识库暂不可用，请稍后重试或换种问法。'
+    # 停用「关键词 → 固定话术」兜底（2026-12-20 审计结论：那是用关键词匹配冒充检索，会掩盖失败）
+    # 检索不到依据就如实说，让用户换问法或指明制度名
+    return ('这个问题在制度库里没有检索到足够依据，我不做猜测。'
+            '可以换一种问法，或指明制度名称（如差旅标准 / 审批权限 / 合同结算规则）后再问。')
 def clamp(o,limit=4000):
     s= str(o)
     return s if len(s) <= limit else s[:limit] + '…[输出过长已截断]'
@@ -595,6 +623,7 @@ def gen_sql(state:FinanceState) -> dict:
             'slots_block': _slots_block(state),
             'question':q,
             'retry_note': retry_note,
+            'scope_block': schema_index.tables_block(schema_index.select_tables(q)),
         }).strip()
         sql = re.sub(r'<think>.*?</think>','',sql,flags=re.S)
         if '```' in sql:
@@ -628,6 +657,11 @@ def validate_sql(state:FinanceState) -> dict:
     # 触发词刻意不含"累计/是多少"——"本年累计是多少"是 ytd_amount 单值 lookup，不是聚合。
     if _AGG_QUESTION_RE.search(state.get('question','')) and not _AGG_FUNC_RE.search(sql):
         return {'validation': '语义校验失败:汇总类问题必须用 SUM/COUNT 聚合,当前SQL只查明细,请重写为聚合查询'}
+    # 选表范围校验：SQL 用到的表必须落在 schema 检索层的候选表内（完全不相交则判失败重试）
+    used = schema_index.used_tables(sql)
+    allowed = set(schema_index.select_tables(state.get('question', '')))
+    if used and not (used & allowed):
+        return {'validation': f'选表超出检索层候选范围:{sorted(used)};本题应优先用{sorted(allowed)},请重写SQL'}
     try:
         if 'limit' not in low:
             sql += ' LIMIT 50'

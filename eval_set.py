@@ -201,8 +201,22 @@ def _invoke_with_timeout(app, q, thread_id, timeout=150):
         ex.shutdown(wait=False)
 
 
-def run(use_all: bool = True, start: int = 1):
+import hashlib
+
+
+def _is_dev(q: str) -> bool:
+    """开发集判定：按问题文本 md5 取模，约 76% 进开发集、24% 进留出集
+
+    纪律（防过拟合）：加规则、调口径时只许看开发集；留出集只在最后验收时跑一次。
+    用 md5 而不是 random，是为了划分可复现——换机器、换进程结果都一致。
+    """
+    return int(hashlib.md5(q.encode('utf-8')).hexdigest(), 16) % 100 >= 24
+
+
+def run(use_all: bool = True, start: int = 1, subset: str | None = None):
     dataset = QAS_ALL if use_all else QAS
+    if subset in ('dev', 'holdout'):
+        dataset = [x for x in dataset if _is_dev(x[0]) == (subset == 'dev')]
     app = build_graph()
     # 检查点已持久化（SqliteSaver）：每轮评估用新 thread_id，避免上轮历史串进本轮
     run_id = uuid.uuid4().hex[:6]
@@ -273,6 +287,8 @@ def run(use_all: bool = True, start: int = 1):
         lines.append(f'全路任务综合命中: {total_ok}/{total_road} = {total_ok/total_road*100:.1f}%')
 
     suffix = f'_from{start}' if start > 1 else ''
+    if subset:
+        suffix = f'_{subset}' + suffix
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f'eval_report{suffix}.txt'),
               'w', encoding='utf-8') as f:
         f.write('\n'.join(lines))
@@ -283,6 +299,8 @@ def run(use_all: bool = True, start: int = 1):
 if __name__ == '__main__':
     # 默认跑全量（118 条）；`python eval_set.py --baseline` 只跑对外公布的 20 条基线
     # `python eval_set.py --from 92` 断点续跑（从第 92 条开始）
+    # `python eval_set.py --dev` / `--holdout` 按 md5 划分开发集 / 留出集（后者只在最后验收跑）
     _args = sys.argv[1:]
     _start = int(_args[_args.index('--from') + 1]) if '--from' in _args else 1
-    run(use_all=('--baseline' not in _args), start=_start)
+    _subset = next((a.lstrip('-') for a in ('--dev', '--holdout') if a in _args), None)
+    run(use_all=('--baseline' not in _args), start=_start, subset=_subset)
