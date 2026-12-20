@@ -64,6 +64,11 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 
   /* ============ 玻璃拟态主容器 ============ */
+  .token-tip {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 99;
+    padding: 10px 16px; font-size: 13px; text-align: center;
+    background: rgba(245,194,107,.92); color: #1a1a1a;
+  }
   .app {
     position: relative; z-index: 1;
     max-width: 1100px; height: calc(100vh - 36px); margin: 18px auto;
@@ -366,8 +371,17 @@
   const input = document.getElementById('input');
   const send = document.getElementById('send');
   const sessionId = 'web-' + Date.now();
-  const ACCESS_TOKEN = new URLSearchParams(location.search).get('token') || '';
+  const _qToken = new URLSearchParams(location.search).get('token') || '';
+  if (_qToken) { try { localStorage.setItem('chatbi_token', _qToken); } catch (e) {} }
+  const ACCESS_TOKEN = _qToken || (function () { try { return localStorage.getItem('chatbi_token') || ''; } catch (e) { return ''; } })();
   const authHeaders = () => (ACCESS_TOKEN ? { 'X-Access-Token': ACCESS_TOKEN } : {});
+  // 手机浏览器常把 ?token= 丢掉：无口令时给一条明确提示，而不是让每条消息都报错
+  if (!ACCESS_TOKEN) {
+    const tip = document.createElement('div');
+    tip.className = 'token-tip';
+    tip.innerHTML = '未检测到访问口令：请在网址末尾加上 <b>?token=你的口令</b> 重新打开（只需一次，之后会自动记住）。';
+    document.body.insertBefore(tip, document.body.firstChild);
+  }
   const scrollBottom = () => { chat.scrollTop = chat.scrollHeight; };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
