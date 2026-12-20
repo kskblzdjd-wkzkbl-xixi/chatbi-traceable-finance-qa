@@ -88,6 +88,8 @@ class FinanceState(TypedDict):
     slots: dict
     history: Annotated[list,add]
     sources: list
+    entity_missing: str
+    metric_missing: str
 llm = ChatOllama(model=MODEL,base_url=OLLAMA,temperature=0.1,client_kwargs={'timeout': 180.0})
 class Intent(TypedDict):
     intent: Literal['sql','rag','chat']
@@ -200,7 +202,11 @@ gen_sql_prompt = ChatPromptTemplate.from_messages([
 ])
 gen_sql_chain = gen_sql_prompt | llm | StrOutputParser()
 rag_prompt = ChatPromptTemplate.from_messages([
-    ('system', """你是一位企业财务制度专家。基于以下真实业务口径回答问题，回答需专业、分条：
+    ('system', """你是一位企业财务制度专家。严格基于以下真实业务口径回答问题，回答需专业、分条：
+- 以【参考语料】为唯一依据作答，不要编造语料之外的具体规定、数字或流程。
+- 若【参考语料】与问题主题完全无关（没有涉及该制度/流程/标准），直接回答「制度库中没有找到与该问题相关的依据，我不做猜测」，不要给出通用建议。
+- 若【参考语料】部分相关，可基于语料作答，并说明依据来自语料。
+- 回答中出现的数字必须与【参考语料】原文一致，不得改写或推算。
 【参考语料】
 {context}"""),
     ('human', '{history_block}问题：{question}\n'),
@@ -306,6 +312,125 @@ def _rule_route(q: str):
     return None
 
 
+# ---- 实体校验：问题里点了公司/项目/相对方，但数据里根本没有这个实体 → 澄清，不静默忽略 ----
+# 背景：'天晟2026年二季度服务类收款合同税额合计' 这类问法，如果实体名写错（如'华夏公司'），
+# 过去模型会把实体条件悄悄丢掉、按全表算出一个数——数字'对'，但问的不是用户问的那家公司。
+_ENTITY_SUFFIX_RE = re.compile(r'([\u4e00-\u9fa5A-Za-z0-9]{2,12})(项目|平台|公司|集团|大厦|园区|工程|中心|设计院|科技)')
+_ENTITY_STOP = ('哪些', '哪个', '哪家', '什么', '所有', '全部', '各个', '各家', '相关', '其他',
+                '某个', '一个', '上述', '以上', '该', '本', '这', '那', '此', '其',
+                '的', '和', '与', '及', '里', '中')
+_ENTITY_CACHE = {'ts': 0.0, 'values': set()}
+
+
+def _known_entities() -> set:
+    """从数据字典 + 数据库实际取值构造已知实体词表（公司/项目/部门/相对方/合同名），缓存 10 分钟"""
+    now = time.time()
+    if _ENTITY_CACHE['values'] and now - _ENTITY_CACHE['ts'] < 600:
+        return _ENTITY_CACHE['values']
+    vals = {'天晟'}
+    try:
+        conn = pymysql.connect(**DB)
+        cur = conn.cursor()
+        for t, cols in (('payment_tb', ('company', 'project_name', 'dept', 'contract_name')),
+                        ('contract_main_tb', ('company', 'project_name', 'dept', 'contract_name')),
+                        ('contract_party_tb', ('party_name',))):
+            for c in cols:
+                cur.execute(f'SELECT DISTINCT {c} FROM {t}')
+                vals |= {str(r[0]) for r in cur.fetchall() if r[0]}
+        cur.close(); conn.close()
+    except Exception:
+        for cov in schema_index.COVERAGE.values():
+            for vs in cov.values():
+                vals |= set(vs)
+    _ENTITY_CACHE.update(ts=now, values=vals)
+    return vals
+
+
+def _missing_entity(q: str) -> str:
+    """问题里出现了'XX公司/XX项目/XX平台'但词表里没有 → 返回该候选名；都有/没提 → 返回空串"""
+    known = _known_entities()
+    text = q or ''
+    # 先把已知实体从文本里抹掉（避免'工程部'里的'工程'、'项目结项'里的'项目'被误当成未知实体）
+    for k in sorted(known, key=len, reverse=True):
+        if k and k in text:
+            text = text.replace(k, '　')
+    for m in _ENTITY_SUFFIX_RE.finditer(text):
+        cand = m.group(0)
+        if any(s in cand for s in _ENTITY_STOP):
+            continue
+        return cand
+    return ''
+
+
+def _intent_result(q: str, slots: dict, intent: str) -> dict:
+    """统一出口：sql 意图先过实体校验与指标校验，不存在则带上缺失项交给 clarify"""
+    if intent == 'sql':
+        miss = _missing_entity(q)
+        if miss:
+            return {'intent': 'sql', 'slots': slots, 'entity_missing': miss}
+        miss_m = _missing_metric(q)
+        if miss_m:
+            return {'intent': 'sql', 'slots': slots, 'metric_missing': miss_m}
+    return {'intent': intent, 'slots': slots}
+
+
+# ---- 指标校验：问题里问了数据字典里没有的指标（如'违约罚息金额'）→ 澄清，不让模型硬套到相近列上 ----
+_METRIC_SUFFIX_RE = re.compile(r'([\u4e00-\u9fa5]{2,8})(金额|费用|税额|人数|号码|收益率|比率)')
+_METRIC_BREAK = set('的了和与及里中是有在把将被让给对向从到为以于年月日')
+_METRIC_SKIP = ('前后', '之间', '以上', '以下', '左右', '多少', '合计', '总计', '一共', '总共', '平均')
+_METRIC_CACHE = {'ts': 0.0, 'values': set()}
+
+
+def _known_metrics() -> set:
+    """已知指标/字段词表：metrics.py 指标名与关键词 + 字段中文名 + 报表指标项，缓存 10 分钟"""
+    now = time.time()
+    if _METRIC_CACHE['values'] and now - _METRIC_CACHE['ts'] < 600:
+        return _METRIC_CACHE['values']
+    vals = set()
+    try:
+        import metrics as _metrics
+        for m in getattr(_metrics, 'METRICS', []):
+            if m.get('name'):
+                vals.add(m['name'])
+            for k in m.get('keywords', []):
+                vals.add(k)
+    except Exception:
+        pass
+    vals |= set(schema_index.FIELD_CN.values())
+    try:
+        conn = pymysql.connect(**DB)
+        cur = conn.cursor()
+        cur.execute('SELECT DISTINCT item FROM fin_report_tb')
+        vals |= {str(r[0]) for r in cur.fetchall() if r[0]}
+        cur.close(); conn.close()
+    except Exception:
+        pass
+    _METRIC_CACHE.update(ts=now, values=vals)
+    return vals
+
+
+def _missing_metric(q: str) -> str:
+    """问题里出现了'XX金额/XX费用/XX人数…'但字典里没有 → 返回该候选；都有/没提 → 空串"""
+    known = _known_metrics()
+    text = q or ''
+    for k in sorted(known, key=len, reverse=True):
+        if len(k) >= 2 and k in text:
+            text = text.replace(k, '　')
+    for m in _METRIC_SUFFIX_RE.finditer(text):
+        pre = m.group(1)
+        for i in range(len(pre) - 1, -1, -1):
+            if pre[i] in _METRIC_BREAK:
+                pre = pre[i + 1:]
+                break
+        if len(pre) < 2:
+            continue
+        cand = pre + m.group(2)
+        if any(s in cand for s in _ENTITY_STOP) or any(s in cand for s in _METRIC_SKIP):
+            continue
+        return cand
+    return ''
+
+
 def _classify_intent(q: str) -> str:
     # LLM 枚举分类为主；规则只做"明显闲聊硬过滤 + 异常兜底"。
     # 不再用 LLM 自报 confidence 当阈值——小模型置信度校准差，不可靠。
@@ -376,11 +501,11 @@ def classify(state:FinanceState)-> dict:
         return {'intent': 'rag', 'slots': slots}
     # 单字段属性查询（…的经办部门/相对方乙方 是什么/是谁）→ 强制 sql，避免被判成制度问答
     if _is_attr_lookup(q):
-        return {'intent': 'sql', 'slots': slots}
+        return _intent_result(q, slots, 'sql')
     # 信号路由：制度问法 → rag、数据问法 → sql（信号不明确才交给 LLM，省一次调用也更稳）
     routed = _rule_route(q)
     if routed:
-        return {'intent': routed, 'slots': slots}
+        return _intent_result(q, slots, routed)
     intent = _classify_intent(q)
     # 省略式追问（那…呢）+ 上一轮是 sql → 强制走 sql（除非本轮明显在问制度口径）
     # （LLM 对无"多少/合计"信号词的省略句会偶发漂到 rag/chat，用确定性规则兜住）
@@ -389,7 +514,7 @@ def classify(state:FinanceState)-> dict:
         if hist and hist[-1].get('intent') == 'sql' and \
                 not any(k in q for k in ('制度', '规则', '流程', '为什么', '如何', '办法', '规范', '口径', '区别')):
             intent = 'sql'
-    return {'intent': intent, 'slots': slots}
+    return _intent_result(q, slots, intent)
 def route_intent(state: FinanceState) -> str:
     return state['intent']
 
@@ -415,7 +540,18 @@ def _needs_clarify(state: FinanceState) -> bool:
 
 
 def clarify_node(state: FinanceState) -> dict:
-    ans = '你想查哪部分数据？请补充一下时间范围（如 2026年二季度 / 2026年8月）或对象（项目名 / 合同类型）。'
+    miss = state.get('entity_missing')
+    miss_m = state.get('metric_missing')
+    if miss:
+        projs = sorted({v for cov in schema_index.COVERAGE.values() for v in cov.get('project_name', [])})
+        ans = (f'当前数据里没有找到「{miss}」这个公司/项目/相对方，我不做猜测。'
+               f'现有数据覆盖的项目：' + '、'.join(projs) + '。请确认名称后重试。')
+    elif miss_m:
+        ans = (f'数据字典里没有「{miss_m}」这个指标，我不做猜测。'
+               f'可以换一个已定义的口径问法（如 合同金额 / 已付金额 / 未付金额 / 税额 / 营业收入 / 资产总额），'
+               f'或先补充该指标的口径定义。')
+    else:
+        ans = '你想查哪部分数据？请补充一下时间范围（如 2026年二季度 / 2026年8月）或对象（项目名 / 合同类型）。'
     return {'answer': ans, 'source': '澄清追问', 'sql': '', **_turn_record(state, ans)}
 
 
@@ -426,7 +562,8 @@ def route_after_classify(state: FinanceState) -> str:
         return 'rule'
     if state.get('intent') == 'blocked':
         return 'fail'          # 写操作请求：直接失败分支，不进 SQL 生成
-    if state.get('intent') == 'sql' and _needs_clarify(state):
+    if state.get('intent') == 'sql' and (state.get('entity_missing') or state.get('metric_missing')
+                                         or _needs_clarify(state)):
         return 'clarify'
     return state['intent']
 
@@ -573,6 +710,41 @@ def retrieve(q: str, k: int = None) -> list:
         return cand[:k]
 
 
+# ---- 数字落地校验：LLM 生成的制度回答里，每个数字都必须能在命中语料原文里找到 ----
+# 为什么需要：锚点判分只查"期望词在不在"，模型多编一个数字（比如把 120 说成 150）照样过关；
+# 这里把"答案里的数字 ⊆ 依据里的数字"做成确定性校验，不通过就退回原文摘录。
+_NUM_RE = re.compile(r'\d+(?:,\d{3})*(?:\.\d+)?')
+_LIST_MARK_RE = re.compile(r'(?m)^\s*\d+\s*[.、)]\s*')
+
+
+def _norm_nums(text: str) -> set:
+    out = set()
+    for m in _NUM_RE.finditer(text or ''):
+        t = m.group(0).replace(',', '')
+        try:
+            out.add('%g' % float(t))
+        except Exception:
+            pass
+    return out
+
+
+def _ungrounded_numbers(answer: str, allowed_text: str) -> list:
+    """返回答案里「在依据文本中找不到」的数字列表；空列表 = 全部有依据"""
+    cleaned = _LIST_MARK_RE.sub('', answer or '')
+    cleaned = re.sub(r'【参考来源】.*', '', cleaned)
+    allowed = _norm_nums(allowed_text)
+    bad = []
+    for m in _NUM_RE.finditer(cleaned):
+        t = m.group(0).replace(',', '')
+        try:
+            k = '%g' % float(t)
+        except Exception:
+            continue
+        if k not in allowed and t not in bad:
+            bad.append(t)
+    return bad
+
+
 def rag_answer(state:FinanceState) -> dict:
     q = state['question']
     ans = ''
@@ -603,6 +775,14 @@ def rag_answer(state:FinanceState) -> dict:
             if ans.strip() and topics:
                 ans = ans.rstrip() + '\n\n【参考来源】' + ' / '.join(topics[:3])
             src = 'RAG混合检索(向量+BM25)'
+            # 数字落地校验：回答里的数字必须能在命中语料/问题里找到，否则视为编造 → 退回原文摘录
+            allowed_text = ' '.join([q] + [t for t, _, _ in hits] +
+                                    [f"{(m or {}).get('topic','')} {(m or {}).get('source','')}" for _, m, _ in hits])
+            bad = _ungrounded_numbers(ans, allowed_text)
+            if bad:
+                ans = (_extractive_fallback(hits) +
+                       '\n（提示：模型回答中的数字 ' + '、'.join(bad[:3]) + ' 未在制度原文中出现，已改为原文摘录）')
+                src = 'RAG语料摘录(数字校验回退)'
         except Exception:
             ans = ''
             llm_failed = True
