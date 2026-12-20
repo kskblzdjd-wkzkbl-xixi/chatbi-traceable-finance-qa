@@ -532,6 +532,19 @@ def table_sample(request: Request, table: str, limit: int = 10):
                 cur.execute(f'SELECT * FROM {table} LIMIT %s', (limit,))
                 columns = [d[0] for d in (cur.description or [])]
                 rows = cur.fetchall()
+                # 负值行（红字冲销/退货冲销）会让"样本前 N 行手加"与"全表合计"对不上，
+                # 因此把负值行数一并返回，前端在弹层如实提示"合计为净额"
+                cur.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema=DATABASE() AND table_name=%s "
+                    "AND data_type IN ('decimal','numeric','int','bigint','smallint','tinyint','double','float')",
+                    (table,))
+                num_cols = [r[0] for r in cur.fetchall()]
+                negative_rows = 0
+                if num_cols:
+                    where = ' OR '.join(f'`{c}` < 0' for c in num_cols)
+                    cur.execute(f'SELECT COUNT(*) FROM {table} WHERE {where}')
+                    negative_rows = int(cur.fetchone()[0])
         finally:
             conn.close()
     except Exception as e:
@@ -540,7 +553,8 @@ def table_sample(request: Request, table: str, limit: int = 10):
     # 统一成 JSON 友好形态：Decimal/date/bytes 一律转字符串（原值语义不变）
     rows = [[v if isinstance(v, (int, float)) or v is None else str(v) for v in r] for r in rows]
     _log('INFO', 'table_sample', table=table, rows=len(rows), total=total)
-    return {'table': table, 'total': total, 'limit': limit, 'columns': columns, 'rows': rows}
+    return {'table': table, 'total': total, 'limit': limit, 'columns': columns, 'rows': rows,
+            'negative_rows': negative_rows}
 
 
 def _render_prometheus() -> str:

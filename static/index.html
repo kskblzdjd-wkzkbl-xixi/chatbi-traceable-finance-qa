@@ -212,6 +212,8 @@
   .sample-table th, .sample-table td { border: 1px solid rgba(255,255,255,.08); padding: 6px 8px; text-align: left; white-space: nowrap; }
   .sample-table th { position: sticky; top: 0; background: rgba(120,180,255,.1); color: #bfe0ff; }
   .sample-note { margin-top: 10px; font-size: 11px; opacity: .6; }
+  .sample-warn { margin-top: 8px; font-size: 11px; color: #f5c26b; background: rgba(245,194,107,.08);
+                 border: 1px solid rgba(245,194,107,.28); border-radius: 8px; padding: 6px 9px; }
   .sample-err { color: #ff9b9b; }
 
   /* 合同审查 Agent 报告卡 */
@@ -482,6 +484,11 @@
       h += d.rows.map(rw => '<tr>' + rw.map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('');
       h += '</tbody></table></div>';
       h += '<div class="sample-note">以上为合成演示数据；口径与表结构取自真实业务台账，可据此验算答案。</div>';
+      // 有负值行（红字冲销）时如实说明：否则"前 N 行手加"与合计对不上，会被误读成答错
+      if (d.negative_rows > 0) {
+        h += '<div class="sample-warn">本表含 ' + d.negative_rows + ' 条红字冲销行（负值金额）。' +
+             '因此把当前显示的行直接相加，会与「全表合计」不一致——合计口径是<b>含冲销后的净额</b>。</div>';
+      }
       bodyEl.innerHTML = h;
     } catch (e) {
       bodyEl.innerHTML = '<div class="sample-err">' + esc(e.message) + '</div>';
