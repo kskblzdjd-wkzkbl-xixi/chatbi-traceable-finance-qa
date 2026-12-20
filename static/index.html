@@ -214,6 +214,8 @@
   .sample-note { margin-top: 10px; font-size: 11px; opacity: .6; }
   .sample-warn { margin-top: 8px; font-size: 11px; color: #f5c26b; background: rgba(245,194,107,.08);
                  border: 1px solid rgba(245,194,107,.28); border-radius: 8px; padding: 6px 9px; }
+  .sample-warn a, .sample-more a { color: #7fe6d4; text-decoration: none; }
+  .sample-more { margin-top: 8px; font-size: 11px; opacity: .75; text-align: center; }
   .sample-err { color: #ff9b9b; }
 
   /* 合同审查 Agent 报告卡 */
@@ -464,35 +466,61 @@
   }
 
   // 源表样本弹层：展示该表前 N 行原始记录，让人能自己验算答案
-  async function openTableSample(table) {
+  async function openTableSample(table, opts) {
+    opts = opts || {};
+    const onlyNeg = !!opts.negative;
+    const pageSize = 10;
+    const st = { offset: 0 };
     const mask = document.createElement('div');
     mask.className = 'sample-mask';
     mask.innerHTML = '<div class="sample-box"><div class="sample-head"><b>' + esc(table) +
-      '</b><span class="sample-close">✕</span></div><div class="sample-body">加载中…</div></div>';
+      (onlyNeg ? ' · 只看负值行' : '') + '</b><span class="sample-close">✕</span></div><div class="sample-body">加载中…</div></div>';
     document.body.appendChild(mask);
     mask.addEventListener('click', e => {
       if (e.target === mask || e.target.classList.contains('sample-close')) mask.remove();
     });
     const bodyEl = mask.querySelector('.sample-body');
-    try {
-      const r = await fetch('/api/table_sample?table=' + encodeURIComponent(table) + '&limit=10', { headers: authHeaders() });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.detail || '查询失败');
-      let h = '<div class="sample-meta">共 ' + d.total + ' 条记录 · 显示前 ' + d.rows.length + ' 条</div>';
-      h += '<div class="sample-scroll"><table class="sample-table"><thead><tr>' +
-        d.columns.map(c => '<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>';
-      h += d.rows.map(rw => '<tr>' + rw.map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('');
-      h += '</tbody></table></div>';
-      h += '<div class="sample-note">以上为合成演示数据；口径与表结构取自真实业务台账，可据此验算答案。</div>';
-      // 有负值行（红字冲销）时如实说明：否则"前 N 行手加"与合计对不上，会被误读成答错
-      if (d.negative_rows > 0) {
-        h += '<div class="sample-warn">本表含 ' + d.negative_rows + ' 条红字冲销行（负值金额）。' +
-             '因此把当前显示的行直接相加，会与「全表合计」不一致——合计口径是<b>含冲销后的净额</b>。</div>';
+    async function load() {
+      try {
+        const r = await fetch('/api/table_sample?table=' + encodeURIComponent(table) + '&limit=' + pageSize +
+          '&offset=' + st.offset + (onlyNeg ? '&negative=1' : ''), { headers: authHeaders() });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || '查询失败');
+        const from = d.rows.length ? st.offset + 1 : 0;
+        const to = st.offset + d.rows.length;
+        const head = onlyNeg
+          ? '负值行 ' + d.matched + ' 条（全表 ' + d.total + ' 条）· 当前显示 ' + from + '–' + to
+          : '共 ' + d.total + ' 条记录 · 当前显示 ' + from + '–' + to + ' 条';
+        let h = '<div class="sample-meta">' + head + '</div>';
+        h += '<div class="sample-scroll"><table class="sample-table"><thead><tr>' +
+          d.columns.map(c => '<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>';
+        h += d.rows.map(rw => '<tr>' + rw.map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('');
+        h += '</tbody></table></div>';
+        h += '<div class="sample-note">以上为合成演示数据；口径与表结构取自真实业务台账，可据此验算答案。</div>';
+        // 有负值行（红字冲销）时如实说明，并给出「只看负值行」入口——否则前 N 行手加与合计对不上
+        if (d.negative_rows > 0 && !onlyNeg) {
+          h += '<div class="sample-warn">本表含 ' + d.negative_rows + ' 条红字冲销行（负值金额）。' +
+               '因此把当前显示的行直接相加，会与「全表合计」不一致——合计口径是<b>含冲销后的净额</b>。 ' +
+               '<a href="javascript:void(0)" class="sample-jump">只看负值行 →</a></div>';
+        }
+        if (to < d.matched) {
+          h += '<div class="sample-more"><a href="javascript:void(0)">显示更多（还剩 ' + (d.matched - to) + ' 条）</a></div>';
+        } else if (st.offset > 0) {
+          h += '<div class="sample-more">已到末页 · <a href="javascript:void(0)" data-act="first">回到第 1 条</a></div>';
+        }
+        bodyEl.innerHTML = h;
+        const jump = bodyEl.querySelector('.sample-jump');
+        if (jump) jump.addEventListener('click', () => { mask.remove(); openTableSample(table, { negative: true }); });
+        const more = bodyEl.querySelector('.sample-more a');
+        if (more) more.addEventListener('click', () => {
+          st.offset = (more.dataset.act === 'first') ? 0 : st.offset + pageSize;
+          load();
+        });
+      } catch (e) {
+        bodyEl.innerHTML = '<div class="sample-err">' + esc(e.message) + '</div>';
       }
-      bodyEl.innerHTML = h;
-    } catch (e) {
-      bodyEl.innerHTML = '<div class="sample-err">' + esc(e.message) + '</div>';
     }
+    load();
   }
 
   function addWelcome() {

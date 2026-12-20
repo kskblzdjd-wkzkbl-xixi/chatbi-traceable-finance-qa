@@ -513,38 +513,45 @@ def metrics(request: Request):
 
 
 @app.get('/api/table_sample')
-def table_sample(request: Request, table: str, limit: int = 10):
+def table_sample(request: Request, table: str, limit: int = 10, offset: int = 0, negative: int = 0):
     """源表样本：可追溯卡片的「查看样本」——让人点开来源表看原始记录，自己验算答案
 
     安全：表名走 graph.SAFE_TABLES 白名单（防注入），行数上限 50，只读查询。
+    参数：offset 分页翻完全表；negative=1 只看负值行（红字冲销），用于核对"合计为什么对不上"。
     """
     _check_token(request)
     from graph import SAFE_TABLES
     if table not in SAFE_TABLES:
         raise HTTPException(status_code=400, detail=f'表名不在白名单：{table}')
     limit = max(1, min(int(limit or 10), 50))
+    offset = max(0, int(offset or 0))
+    only_neg = str(negative) in ('1', 'true', 'True')
     try:
         conn = pymysql.connect(**DB)
         try:
             with conn.cursor() as cur:
                 cur.execute(f'SELECT COUNT(*) FROM {table}')
                 total = int(cur.fetchone()[0])
-                cur.execute(f'SELECT * FROM {table} LIMIT %s', (limit,))
-                columns = [d[0] for d in (cur.description or [])]
-                rows = cur.fetchall()
-                # 负值行（红字冲销/退货冲销）会让"样本前 N 行手加"与"全表合计"对不上，
-                # 因此把负值行数一并返回，前端在弹层如实提示"合计为净额"
+                # 负值行（红字冲销/退货冲销）会让"样本手加"与"全表合计"对不上，
+                # 因此把负值行数一并返回，前端据此提示"合计为净额"，并可只看负值行核对
                 cur.execute(
                     "SELECT column_name FROM information_schema.columns "
                     "WHERE table_schema=DATABASE() AND table_name=%s "
                     "AND data_type IN ('decimal','numeric','int','bigint','smallint','tinyint','double','float')",
                     (table,))
                 num_cols = [r[0] for r in cur.fetchall()]
+                neg_where = ''
                 negative_rows = 0
                 if num_cols:
-                    where = ' OR '.join(f'`{c}` < 0' for c in num_cols)
-                    cur.execute(f'SELECT COUNT(*) FROM {table} WHERE {where}')
+                    neg_where = ' WHERE (' + ' OR '.join(f'`{c}` < 0' for c in num_cols) + ')'
+                    cur.execute(f'SELECT COUNT(*) FROM {table}{neg_where}')
                     negative_rows = int(cur.fetchone()[0])
+                scope = neg_where if (only_neg and neg_where) else ''
+                cur.execute(f'SELECT COUNT(*) FROM {table}{scope}')
+                matched = int(cur.fetchone()[0])
+                cur.execute(f'SELECT * FROM {table}{scope} LIMIT %s OFFSET %s', (limit, offset))
+                columns = [d[0] for d in (cur.description or [])]
+                rows = cur.fetchall()
         finally:
             conn.close()
     except Exception as e:
@@ -552,8 +559,10 @@ def table_sample(request: Request, table: str, limit: int = 10):
         raise HTTPException(status_code=500, detail='样本查询失败')
     # 统一成 JSON 友好形态：Decimal/date/bytes 一律转字符串（原值语义不变）
     rows = [[v if isinstance(v, (int, float)) or v is None else str(v) for v in r] for r in rows]
-    _log('INFO', 'table_sample', table=table, rows=len(rows), total=total)
-    return {'table': table, 'total': total, 'limit': limit, 'columns': columns, 'rows': rows,
+    _log('INFO', 'table_sample', table=table, rows=len(rows), total=total,
+         offset=offset, negative=only_neg)
+    return {'table': table, 'total': total, 'matched': matched, 'limit': limit, 'offset': offset,
+            'negative_only': only_neg, 'columns': columns, 'rows': rows,
             'negative_rows': negative_rows}
 
 
