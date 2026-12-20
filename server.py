@@ -294,6 +294,7 @@ def _worker():
                     'sql': (out.get('sql') or '') if intent == 'sql' else '',   # 只有 sql 路才回 SQL
                     'provenance': metric_catalog.trace_for(job['question'],
                                                     (out.get('sql') or '') if intent == 'sql' else ''),
+                    'sources': (out.get('sources') or []) if intent == 'rag' else [],
                 }
             finished = time.time()
             _record_duration(finished - t0)

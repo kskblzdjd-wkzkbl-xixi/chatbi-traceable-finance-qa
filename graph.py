@@ -87,6 +87,7 @@ class FinanceState(TypedDict):
     source: str
     slots: dict
     history: Annotated[list,add]
+    sources: list
 llm = ChatOllama(model=MODEL,base_url=OLLAMA,temperature=0.1,client_kwargs={'timeout': 180.0})
 class Intent(TypedDict):
     intent: Literal['sql','rag','chat']
@@ -580,6 +581,15 @@ def rag_answer(state:FinanceState) -> dict:
     # 层① 检索两阶段（混合召回 RRF → 轻量重排）+ 多轮追问检索改写 → LLM 生成 + 参考来源
     search_q = _rewrite_for_retrieval(state)
     hits = retrieve(search_q, k=RAG_TOP_K)
+    # 命中语料原文（供前端「查看制度原文」：不是只给 topic 标签，而是把段落本身摆出来）
+    sources = []
+    for t, meta, sc in (hits or []):
+        try:
+            sc = round(float(sc), 3)
+        except Exception:
+            sc = None
+        sources.append({'text': t, 'topic': (meta or {}).get('topic', ''),
+                        'source': (meta or {}).get('source', ''), 'score': sc})
     if hits:
         try:
             context = '\n'.join(t for t, _, _ in hits)
@@ -607,7 +617,7 @@ def rag_answer(state:FinanceState) -> dict:
             ans = static_fallback(q)
             if llm_failed:
                 ans += '\n（提示：模型服务暂时不可用，请确认 Ollama 正在运行后重试）'
-    return {'answer': clamp(ans), 'source': src, 'sql': '', **_turn_record(state, ans)}
+    return {'answer': clamp(ans), 'source': src, 'sql': '', 'sources': sources, **_turn_record(state, ans)}
 
 
 def _extractive_fallback(hits: list) -> str:

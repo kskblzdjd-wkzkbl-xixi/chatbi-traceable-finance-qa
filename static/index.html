@@ -222,6 +222,9 @@
   .sample-warn a, .sample-more a { color: #7fe6d4; text-decoration: none; }
   .sample-more { margin-top: 8px; font-size: 11px; opacity: .75; text-align: center; }
   .sample-where { margin: 4px 0 8px; font-size: 11px; color: #7fe6d4; word-break: break-all; }
+  .src-item { margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(127,230,212,.18); }
+  .src-head { font-size: 11px; color: #7fe6d4; margin-bottom: 4px; }
+  .src-text { font-size: 12px; line-height: 1.65; opacity: .88; white-space: pre-wrap; word-break: break-word; }
   .sample-err { color: #ff9b9b; }
 
   /* 合同审查 Agent 报告卡 */
@@ -479,6 +482,33 @@
     }
     const hit = card.querySelector('.prov-hit');
     if (hit) hit.addEventListener('click', () => openQueryRows(sql));
+    body.appendChild(card);
+    row.appendChild(avatar);
+    row.appendChild(body);
+    chat.appendChild(row);
+    scrollBottom();
+  }
+
+  // 制度原文：RAG 回答的参考依据——把命中的语料段落原文摆出来（不是只给 topic 标签）
+  function addSources(list) {
+    if (!list || !list.length) return;
+    const row = document.createElement('div');
+    row.className = 'msg bot';
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.textContent = '✓';
+    const body = document.createElement('div');
+    body.className = 'body';
+    const card = document.createElement('div');
+    card.className = 'prov-card src-card';
+    let h = '<div class="prov-title">参考依据 · 命中语料原文（' + list.length + ' 段）</div>';
+    list.forEach((s, i) => {
+      const tag = [s.topic, s.source].filter(Boolean).join(' · ') || '语料';
+      h += '<div class="src-item"><div class="src-head">[' + (i + 1) + '] ' + esc(tag) +
+        (s.score != null ? ' · 相关度 ' + esc(s.score) : '') + '</div>' +
+        '<div class="src-text">' + esc(s.text) + '</div></div>';
+    });
+    card.innerHTML = h;
     body.appendChild(card);
     row.appendChild(avatar);
     row.appendChild(body);
@@ -853,6 +883,7 @@
           const answerDiv = addMsg('bot', d.answer, meta);
           attachFeedback(answerDiv, jobId);
           if (d.provenance && (d.provenance.definition || d.provenance.source_table)) addProvenance(d.provenance, d.sql);
+          if (d.intent === 'rag' && d.sources && d.sources.length) addSources(d.sources);
           if (d.intent === 'sql' && d.sql) addMsg('bot', d.sql, '<span class="tag">执行 SQL</span>', true);
           return;
         }
