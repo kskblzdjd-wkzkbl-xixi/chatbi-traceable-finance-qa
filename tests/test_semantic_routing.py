@@ -85,6 +85,9 @@ def test_window_sql_passes_whitelist():
 
 def test_change_amount_question_requires_sum(monkeypatch):
     # 汇总类问法必须聚合：直接 SUM(new_amount) 也应通过聚合校验（口径由 prompt 保证）
+    # 单测不依赖本地 MySQL：用假连接承接 validate_sql 的执行校验
+    cur = _FakeCursor()
+    monkeypatch.setattr(graph.pymysql, 'connect', lambda **kw: _FakeConn(cur))
     r = graph.validate_sql({'question': '滨海应急指挥平台项目变更后合同金额合计是多少？',
                             'sql': _CHANGE_SQL})
     assert r['validation'] == 'ok'
