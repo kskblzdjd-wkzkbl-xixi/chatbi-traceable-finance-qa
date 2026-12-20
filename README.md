@@ -7,6 +7,7 @@
 ## 特性
 
 - **可追溯四件套（口径 / 来源表 / 数据截止 / SQL）**：`metrics.py` 定义 20 个核心指标的口径字典（定义、公式、来源表、负责方、更新时间）；答案下方自动带出「可追溯信息」卡片，SQL 路另附执行 SQL 卡片；数据截止日期 `CHATBI_DATA_AS_OF` 可配置；`eval_trace.py` 单独评估「可追溯通过率」（10 条）
+- **幻觉防线（实体校验 / 指标校验 / 数字落地校验）**：`sql` 意图先过实体校验（词表取自库内公司/项目/部门/相对方/合同名）与指标校验（`metrics.py` 指标名与关键词 + 字段中文名 + 报表指标项），问题里出现字典里没有的实体或指标（如「华夏公司」「违约罚息金额」）→ 走 `clarify` 明确说没有、不做猜测，不让模型静默忽略或硬套到相近列；RAG 回答做数字落地校验（答案里的数字必须能在命中语料原文里找到，否则退回原文摘录）；`eval_hallucination.py` 20 条压力集 20/20、幻觉/越界作答率 0%
 - **LangGraph 状态机工作流（workflow + reflection，不是黑盒 agent）**：意图路由 → `rag` / `sql` / `chat` / `clarify` / `rule` 五路；SQL 生成、SQL 反思修复由 LLM 在节点内完成，执行拓扑由状态机写死——用确定性拓扑约束 LLM 的不确定性；**审批流走确定性规则引擎**（不是让 LLM 编审批链）
 - **NL2SQL 安全护栏（5 层）**：黑名单危险词过滤 → 表/列白名单校验（防幻觉臆造列）→ 聚合语义校验（汇总问法必须 SUM/COUNT，未聚合判失败）→ 强制 LIMIT + 查询超时（`max_execution_time=5000`）执行验证 → 失败报错回填 LLM 反思重试 ≤3 次；执行后另有聚合空值自检：结果全 NULL 时自动放宽为 `LIKE` 重查一次（零额外 LLM 调用，治实体名截断）；只读演示库短 TTL 结果缓存；**支持 6 张合同台账主子表的多表 JOIN**（主表 + 变更/相对方/验收/付款阶段/收款阶段）
 - **混合检索 RAG（两阶段：召回 + 精排）**：bge-m3 向量 + 字符二元组 BM25 双路召回 → RRF 融合 + 领域加权（`domain` 财务制度/项目云手册，命中域 ×1.0、跨域 ×0.6）→ **轻量重排** `reranker.py`（词面覆盖 + 实体数字命中 + MMR 去冗余，接口固定可换 bge-reranker cross-encoder）→ top-4（`CHATBI_RAG_TOP_K`）→ LLM 分条作答并附「参考来源」；**多轮追问检索改写**（`那施工类的呢？` 拼上一轮问题再检索，不改写原问题）；任一路失效不拖垮另一路；两层降级：混合检索（主力）→ 静态话术保底（固定兜底句）
@@ -14,14 +15,14 @@
 - **澄清节点**：`sql` 意图下「既无时间、又无对象」的泛问（如"付了多少钱？"）→ 反问补齐时间范围/对象，不硬猜
 - **多轮对话记忆（持久化）**：LangGraph Checkpointer = `SqliteSaver`（重启不丢）+ `history` Reducer（问题+意图+答案摘要）+ 轻量实体槽位（季度/合同类型/公司/报表月份），对"那施工类呢"式追问做显式指代消解；追问意图漂移用确定性规则兜底
 - **多用户并发（排队不雪崩）**：`POST /api/chat` 立即返回 `job_id`（提交/轮询分离，避开网关 ~100s 超时被动断连），后端**单 worker 串行队列**执行（本地 Ollama 单实例不被并发抢崩），前端轮询 `/api/job/{id}` 显示排队位次 + 预计等待（`eta_s` 基于最近 20 个任务平均耗时）；同 session 防重（429）、全局队列上限默认 30（覆盖 20 人并发，满 503 前端自动等 5s 重试）、审批类问题在 classify 直接短路进确定性规则引擎（不调 LLM，毫秒级）、可选访问口令、前端轮询容错
-- **工程化底座**：任务/审计/反馈落 SQLite（WAL，`state_store.py`）；结构化 JSON 日志（含 request_id）；`/api/health` 依赖探活 + `/api/metrics`；pytest 单测 **98 项** + GitHub Actions CI；Dockerfile + docker-compose 一键起
+- **工程化底座**：任务/审计/反馈落 SQLite（WAL，`state_store.py`）；结构化 JSON 日志（含 request_id）；`/api/health` 依赖探活 + `/api/metrics`；pytest 单测 **104 项** + GitHub Actions CI；Dockerfile + docker-compose 一键起
 - **可观测性（P0 增强）**：`/metrics` 输出 **Prometheus 文本格式**（手写实现，不引入 `prometheus_client` 依赖）——`chatbi_jobs_total` / `chatbi_jobs_failed_total` / `chatbi_queue_depth` / `chatbi_request_duration_seconds`（summary：`_count`/`_sum`）/ `chatbi_llm_calls_total` / `chatbi_sql_rejected_total`，另附运行时长与当前告警数；`alerting.py` 用**纯函数**实现 3 条阈值规则（队列深度 > 20 / 单请求耗时 > 60s / 失败率 > 20%，样本 < 5 不判失败率），命中结果同时出现在 `/api/metrics` 的 `alerts` 字段
 - **RBAC 部门级数据隔离（P0 增强，默认关闭）**：`security.py` 内置 `ROLE_DEFS`（admin / finance / auditor：表级 `allowed_tables` + 行级 `dept_scope`）、`can_access_table()`、`apply_row_scope()`；`/api/chat` 可传 `role`/`dept`，开启 `CHATBI_RBAC_ENABLED=1` 后在 SQL 出结果前按部门注入 `AND dept = '...'`（仅对确有 `dept` 字段的表生效，条件插在 ORDER BY/GROUP BY/LIMIT 之前）；越权表/未知角色直接拒绝成任务失败，**不改数据库表结构**
 - **并发信号量 + 定时调度（P1 增强）**：`asyncio.Semaphore`（`CHATBI_OLLAMA_POOL`，默认 1）限制同时打给 Ollama 的请求数，超出排队而不是并发抢；`scheduler.py` 零依赖定时器（`threading.Thread` + `Event.wait`，`ENABLE_SCHEDULER=1` 开启）按 `SCHEDULE_INTERVAL_SECONDS` 定时跑 `spark_analytics.py`，失败只记日志不崩
 
-- **前端（极光玻璃拟态）**：动态极光背景 + 毛玻璃主窗体；欢迎卡片、快捷问题 chips、思考/排队状态文案、SQL 卡片一键复制、Agent 报告卡（风险徽章 + 发现卡 + 制度依据 + 可折叠工具轨迹）、👍/👎 反馈闭环、服务在线探活、响应式适配；历史主题备份：`index_aurora.html`（极光初版）/ `index_magazine.html`（杂志风）/ `index_classic.html`（经典蓝）
+- **前端（极光玻璃拟态）**：动态极光背景 + 毛玻璃主窗体；欢迎卡片、快捷问题 chips（标签即实际发送问题范围，悬停看完整问题）、思考/排队状态文案、SQL 卡片一键复制、可追溯信息卡（来源表可点「查看样本」：分页翻完 + 只看负值行；「查看本次查询命中的行」按 SQL WHERE 还原明细）、RAG 回答附「参考依据 · 命中语料原文」卡片、Agent 报告卡（风险徽章 + 发现卡 + 制度依据 + 可折叠工具轨迹）、👍/👎 反馈闭环、服务在线探活、访问口令 localStorage 记忆、响应式适配；历史主题备份：`index_aurora.html`（极光初版）/ `index_magazine.html`（杂志风）/ `index_classic.html`（经典蓝）
 - **数据/知识域**：合成 3 表（合同/付款/报表）+ **6 张合同台账主子表**（合同主表 + 变更/相对方/验收/付款阶段/收款阶段子表，schema 取自行业数据字典，数据脱敏虚构）；知识语料共 **118 段** = 制度口径 22 段 + 脱敏行业扩展 15 段（差旅标准/审批流/报销单据/合同台账/担保/项目云摘要）+ **项目云业务手册 PDF 抽取摘要 81 段**（立项/预算/进度/收尾/分析/前期/文档/风险/智能助理/计划/资源）
-- **合同审查 Agent（有界多步工具编排）**：`POST /api/agent/review`（复用任务队列/轮询/限流/脱敏）；`contract_agent.py` 工具链——定位合同（项目名/合同编号）→ 拉主表+相对方/变更/验收/付款阶段/收款阶段 → 审批流推导（复用 `approval_rules` 阈值口径：签约审批 / 变更后审批 / 单笔付款审批三阶段）→ 确定性规则体检（10 条：未验收先付款/超结算付款/变更频繁/变更占比≥10%/未结算已付/主表-子表不一致/应收未收/未付尾款/变更跨审批阈值/单笔付款超审批阈值）→ 制度取证（复用混合检索+重排给每条发现配依据）→ 可选 LLM 综合评语（`CHATBI_AGENT_LLM=1`，默认 0=纯确定性秒级报告；开启后仅基于工具事实 2-3 句）→ 结构化审查报告（风险等级 + 证据 + 工具调用 trace）；**数字与风险判定全部来自工具/规则，可审计、可评测**；前端输入「审查…」或点「合同审查 Agent」芯片出报告卡
+- **合同审查 Agent（有界多步工具编排）**：`POST /api/agent/review`（复用任务队列/轮询/限流/脱敏）；`contract_agent.py` 工具链——定位合同（项目名/合同编号）→ 拉主表+相对方/变更/验收/付款阶段/收款阶段 → 审批流推导（复用 `approval_rules` 阈值口径：签约审批 / 变更后审批 / 单笔付款审批三阶段）→ 确定性规则体检（11 条：未验收先付款/超结算付款/变更频繁/变更占比≥10%/未结算已付/主表-子表付款不一致/主表-子表收款不一致/应收未收/未付尾款/变更跨审批阈值/单笔付款超审批阈值）→ 制度取证（复用混合检索+重排给每条发现配依据）→ 可选 LLM 综合评语（`CHATBI_AGENT_LLM=1`，默认 0=纯确定性秒级报告；开启后仅基于工具事实 2-3 句）→ 结构化审查报告（风险等级 + 证据 + 工具调用 trace）；**数字与风险判定全部来自工具/规则，可审计、可评测**；前端输入「审查…」或点「合同审查 Agent」芯片出报告卡
 - **Spark SQL 离线分析（非 ETL 管道）**：`spark_analytics.py`（PySpark 3.5.9 `local[2]`，独立离线任务不在在线请求链路）用 Spark SQL 做多表 LEFT JOIN + GROUP BY 聚合 + CASE WHEN 风险标记，产出 `spark_contract_metrics`（8 行 × 34 列：每合同指标/风险标记）与 `spark_project_summary`（5 行项目汇总）；在线合同审查 Agent 读取结果表并写入报告与 trace（`spark_offline_metrics`），表缺失/未生成时静默回退明细层；`eval_spark.py` 6 项校验
 - **量化评估**：20 条 Golden Set（全链路，对外公布基线，逐字不改）+ **分层评估集扩到 118 条单轮题**（单表 25 / 多表 JOIN 20 / 聚合 15 / RAG 制度 15 / 审批规则 10 / 安全 5 / 变更 8 + 基线 20）+ 多轮追问题库 10 组（`eval_set.MULTITURN_QAS`）+ 12 题 RAG 双版本对比 + 10 题向量探针 + 扩展语料抽查（8 题）+ **多表 JOIN 评估（5 题）** + 检索级指标（Hit@K/MRR/Recall@K）+ 审批规则引擎（14 题）+ 安全层（13 项）+ 多轮追问（4 组）+ **合同审查 Agent（8 例）** + 一键回归 `eval_harness.py`
 
@@ -73,10 +74,10 @@ FastAPI 网关 server.py（中间件：X-Request-Id + JSON 日志 + 安全响应
 后台单 worker 线程（串行队列 · 队列上限 · 同 session 429 · 会话淘汰）
         │  app_graph.invoke（单进程；checkpointer = SqliteSaver）
 LangGraph 状态机（graph.py）
-  START → classify ─┬─ rule（审批流规则引擎：支出类型/金额/单据 → 确定性审批链）
-                    ├─ clarify（泛问反问补齐）
-                    ├─ rag   [混合检索: FAISS向量 + BM25 → RRF → LLM + 参考来源]
-                    │        └ 保底: 静态话术
+  START → classify（信号路由 + 实体校验/指标校验）─┬─ rule（审批流规则引擎：支出类型/金额/单据 → 确定性审批链）
+                    ├─ clarify（泛问反问补齐 / 实体或指标不存在 → 明确说没有，不做猜测）
+                    ├─ rag   [混合检索: FAISS向量 + BM25 → RRF → LLM + 参考来源 + 命中语料原文 sources]
+                    │        └ 数字落地校验（答案数字必须能在语料原文找到，否则退回原文摘录）→ 无命中则如实拒答
                     ├─ gen_sql(LLM) → validate(黑名单/白名单/语义) ─┬─ ok → run_sql(超时/缓存/LIKE回退)
                     │                                                 ├─ retry → gen_sql（≤3）
                     │                                                 └─ fail
@@ -87,7 +88,7 @@ LangGraph 状态机（graph.py）
   contract_agent.run_review → ① resolve_contract（项目名/合同编号）
     → ② get_contract_facts（主表 + 相对方/变更/验收/付款阶段/收款阶段）
     → ③ approval_flow（复用审批规则引擎：签约/变更后/单笔付款三阶段审批链推导）
-    → ④ rule_check（10 条确定性规则 → findings + 风险等级，含变更跨阈值/付款超阈值）
+    → ④ rule_check（11 条确定性规则 → findings + 风险等级，含变更跨阈值/付款超阈值）
     → ⑤ policy_retrieve（复用混合检索+重排，为每条 finding 配制度依据）
     → ⑥ [可选] llm_comment（仅基于工具事实写 2-3 句评语，CHATBI_AGENT_LLM）
     → ⑦ compose_report（结构化报告 + trace，不依赖 LLM 猜数字）
@@ -98,7 +99,7 @@ Spark SQL 离线分析（spark_analytics.py，独立脚本不在在线请求链�
   在线 Agent 读取这两张结果表（项目汇总写入报告、trace 记录 spark_offline_metrics；表缺失自动回退明细层）
 ```
 
-状态机 `FinanceState`（九字段）：`question / intent / sql / validation / retry_count / answer / source / slots(实体槽位) / history(Reducer 累加，含答案摘要)`。
+状态机 `FinanceState`（十二字段）：`question / intent / sql / validation / retry_count / answer / source / slots(实体槽位) / history(Reducer 累加，含答案摘要) / sources(命中语料原文) / entity_missing / metric_missing`。
 三层职责边界：**LangGraph 管控制流、LangChain 管能力层、裸 Python 管规则层**。
 
 ### 关键设计取舍（ADR 摘要）
@@ -116,7 +117,7 @@ Spark SQL 离线分析（spark_analytics.py，独立脚本不在在线请求链�
 | SQLite 持久化（任务/审计/检查点） | 零外部依赖单机够用；state_store 接口隔离，未来换 Postgres/Redis 只改一层 |
 | 静态话术保底 ≠ 关键词检索 | 兜底是固定话术；关键词检索是 BM25 混合检索一路——名实要对得上 |
 | 审批流走确定性规则引擎 | 审批链是明确规则（金额阈值/支出类型/单据类型），不该让 LLM 编；规则节点输出确定、可测、可解释，RAG 只负责解释制度原文 |
-| 检索仍保留 FAISS 向量 + BM25 混合，不做全量塞上下文（LLM Wiki） | 当前 118 段全量注入虽可行（约几万 token），但延迟/成本随知识库线性涨且无法溯源；混合检索 top-3 每问只喂 3 段、附来源。知识库到几十万字时全量注入不可行——留检索层才是可扩展架构 |
+| 检索仍保留 FAISS 向量 + BM25 混合，不做全量塞上下文（LLM Wiki） | 当前 118 段全量注入虽可行（约几万 token），但延迟/成本随知识库线性涨且无法溯源；混合检索 top-4（`CHATBI_RAG_TOP_K` 默认 4）每问只喂 4 段、附来源。知识库到几十万字时全量注入不可行——留检索层才是可扩展架构 |
 | 合同审查 Agent 用「有界工具编排」而非自由 ReAct | 财务审查 SOP 明确（查合同→查子表→体检→取证→报告）；规则与数字交给确定性工具/规则，LLM 不参与猜数；步骤上限 5 类工具，避免本地小模型函数调用不稳定、无限循环与成本失控（workflow where possible, agent where needed） |
 | Agent 的审批流用规则推导，LLM 只可选写评语 | 审批链是明确阈值规则（50 万/单位分档），由 `approval_rules` 确定性推导；LLM 仅在 `CHATBI_AGENT_LLM=1` 时基于工具事实写 2-3 句评语且禁止新增数字/结论；8 例确定性断言锁定 |
 | Spark SQL 只做离线分析，不进在线链路 | 在线问答/Agent 需要秒级响应（本地 Ollama 已是瓶颈）；Spark 启动 ~20s 适合离线预计算指标与风险标记，结果表供在线读取；数据量小是 demo 约束（价值在离线/在线分层演示 + 巩固 Spark），结果表缺失自动回退明细层 |
@@ -201,8 +202,8 @@ python server.py
 ### 6. 测试与评估
 
 ```bash
-python -m pytest -q        # 单测 98 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控告警/RBAC/变更/调度/口径）
-python eval_harness.py     # 一键回归：pytest + 8 套评估 → eval_summary.txt
+python -m pytest -q        # 单测 104 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控告警/RBAC/变更/调度/口径/幻觉防线）
+python eval_harness.py     # 一键回归：pytest + 9 套评估 → eval_summary.txt
 ```
 
 单独复现：
@@ -264,6 +265,8 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 | GET | `/api/metrics` | 进程计数：提交/完成/错误/队列/审计行数/运行时长 + `alerts`（命中告警）+ `ollama_pool_size` / `rbac_enabled` |
 | GET | `/metrics` | Prometheus 文本格式（手写，无第三方依赖）：jobs/失败数/队列深度/耗时 summary/LLM 调用数/SQL 拒绝数/告警数 |
 | GET | `/api/stats` | 队列与活跃任务概览 |
+| GET | `/api/table_sample` | 源表样本：`table` 白名单校验，`limit/offset` 分页，`negative=1` 只看负值行；返回 `columns/rows/total/matched/negative_rows`（前端「查看样本 / 只看负值行」） |
+| GET | `/api/query_rows` | 按答案 SQL 的 WHERE 条件还原「本次查询命中的明细行」（白名单 + 仅单表 SELECT；JOIN/分组时回退提示用样本弹层） |
 
 可选鉴权：`.env` 设 `CHATBI_ACCESS_TOKEN` 后，`/api/*` 需带 `X-Access-Token` 头或 `?token=`；前端从链接 `?token=` 自动携带。
 
@@ -305,7 +308,9 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 | 合同审查 Agent 评估（8 例） | 8/8 = 100%（`python eval_agent.py`：多合同聚合/变更规则/未验收先付款/应收未收/付款超审批阈值/低风险尾款与审批链分档/兜底，确定性断言，生成 `eval_agent_report.txt`） |
 | Spark SQL 离线分析（6 项） | 6/6 = 100%（`python eval_spark.py`：8 行合同指标表 / 5 行项目汇总 / 风险标记与 Agent 读取离线层） |
 | **可追溯评估层（10 条）** | **10/10 = 100%**（`python eval_trace.py`：口径 / 来源表 / 数据截止 / SQL 四件套齐全；数据类 8 条 + 制度类 2 条） |
-| pytest 单测 | 98 项全过（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退 + 监控告警 8 / RBAC 11 / 变更场景 7 / 定时调度 5 / 评估暴露问题修复 9 / 语义路由与口径 5 / 指标口径与可追溯 4） |
+| **幻觉 / 拒答压力集（20 条）** | **20/20 = 100%**（`python eval_hallucination.py`：实体不存在 5 / 指标不存在 5 / 超范围时间 4 / 库外语料 6；判分要求澄清、0 行或拒答，答案数字必须能在依据里找到；幻觉/越界作答率 0/20，报告见 `eval_hallucination_report.txt`） |
+| 前端冒烟（17 项） | **17/17**（`python smoke_ui.py`：无头 Edge 真点 5 个示例 + 命中行 + 样本弹层翻页/只看负值行 + 参考依据原文 + Agent 报告卡 + 无 JS 异常/console error/4xx/5xx） |
+| pytest 单测 | 104 项全过（17 个测试文件；护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退 + 监控告警 8 / RBAC 11 / 变更场景 7 / 定时调度 5 / 评估暴露问题修复 9 / 语义路由与口径 5 / 指标口径与可追溯 4 / 幻觉防线 6） |
 | 并发压测 | 5 用户 × 2 轮仿真：10/10 成功、锚点 8/8、总墙钟 ~349s；**20 用户同时提问（SQL/审批/Agent/RAG/闲聊 各 4 人，共 1327 次请求）：修复前 13 受理 + 7 个 503、中位 111.3s、最慢 162.2s；首轮修复后 20/20 受理并完成、中位 113.8s、最慢 214.5s；最终加固（队列 30 + 审批快路径 + Agent 默认确定性 + LLM 超时 + 安全头 + 503 自动重试 + ETA）后 20/20 受理并完成、0 错/0 超时、中位 100.8s、最慢 159.3s，健康检查全程 ok**；同会话 429 / 队列满 503 均验证 |
 
 ## 项目结构
@@ -315,7 +320,7 @@ chatbi/
 ├── graph.py                  # LangGraph 主图：路由/澄清/审批规则/NL2SQL 护栏/混合检索 RAG/记忆
 ├── metrics.py                # 指标口径字典：20 个核心指标（定义/公式/来源表/负责方）+ 可追溯四件套生成
 ├── approval_rules.py         # 审批流规则引擎（确定性规则：支出类型/金额/单据 → 审批链）
-├── contract_agent.py         # 合同审查 Agent：工具层 + 三阶段审批流推导 + 10 条规则体检 + 制度取证 + 报告与 trace（读 Spark 离线结果）
+├── contract_agent.py         # 合同审查 Agent：工具层 + 三阶段审批流推导 + 11 条规则体检 + 制度取证 + 报告与 trace（读 Spark 离线结果）
 ├── spark_analytics.py        # Spark SQL 离线分析：合同指标/风险标记宽表 + 项目汇总（纯 Spark SQL，不在在线链路）
 ├── settings.py               # 统一配置入口（.env，零配置可跑）
 ├── server.py                 # FastAPI 网关：中间件/健康检查/指标/任务队列/轮询
@@ -333,6 +338,9 @@ chatbi/
 ├── build_index.py            # bge-m3 向量化 + FAISS 索引构建 + index_meta.json 清单
 ├── preflight.py              # 上线前自检：MySQL 9 表 / Ollama 模型 / FAISS 语料指纹 / Spark 结果表 / 服务健康
 ├── eval_set.py               # 评估集：20 条基线 + 分层扩层至 118 条单轮题 + 多轮题库 10 组
+├── eval_hallucination.py     # 幻觉 / 拒答压力集（20 条：实体/指标不存在、超范围时间、库外语料）
+├── smoke_ui.py               # 前端冒烟（17 项，无头 Edge 真点主流程）
+├── start-chatbi.ps1 / start-tunnel.ps1  # 一键启动（幂等 + 健康自检，-Open 免口令 / -Lan 局域网）与临时隧道脚本
 ├── eval_trace.py             # 可追溯评估层（10 条：口径/来源表/数据截止/SQL）
 ├── eval_rag_v2.py            # 12 题 RAG 双版本对比
 ├── probe_rag_v2.py           # 向量主路径探针
@@ -348,14 +356,13 @@ chatbi/
 ├── eval_harness.py           # 一键回归 → eval_summary.txt
 ├── demo.py                   # 三场景演示 → demo_out.txt
 ├── static/index.html         # 极光玻璃拟态前端（备份：index_aurora / index_magazine / index_classic.html）
-├── tests/                    # pytest 单测 98 项（护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度/口径）
+├── tests/                    # pytest 单测 104 项（17 个文件：护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度/口径/幻觉防线）
 ├── synthetic/                # 合成数据 CSV
 ├── rag_index/                # FAISS 索引
 ├── data/                     # 运行时 SQLite 状态库（不入库）
 ├── Dockerfile / docker-compose.yml
 ├── .github/workflows/ci.yml  # GitHub Actions：pytest
-├── requirements.txt / requirements-dev.txt / .env.example / LICENSE
-└── _dev_tools/               # 开发期临时探针（不入 git 主仓库）
+└── requirements.txt / requirements-dev.txt / .env.example / LICENSE
 ```
 
 ## License
