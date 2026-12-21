@@ -327,7 +327,14 @@ def _worker():
                     'sources': (out.get('sources') or []) if intent == 'rag' else [],
                 }
             if settings.MULTI_AGENT_ENABLED:
-                result['multi_agent'] = _multi_agent_review(job['question'], result)
+                ma = _multi_agent_review(job['question'], result)
+                if ma.get('requires_human'):
+                    try:
+                        ma['review_id'] = state_store.add_review_item(
+                            job_id, sid, job['question'], result, ma)
+                    except Exception as e:
+                        _log('ERROR', 'review_enqueue_failed', job=job_id, err=str(e)[:200])
+                result['multi_agent'] = ma
             finished = time.time()
             _record_duration(finished - t0)
             with _jobs_lock:
@@ -475,6 +482,50 @@ class FeedbackRequest(BaseModel):
     comment: str = ''
 
 
+class ReviewDecisionRequest(BaseModel):
+    decision: str          # approved / rejected
+    reviewer: str = ''
+    note: str = ''
+
+
+@app.get('/api/review')
+def list_reviews(request: Request, status: str = 'pending', limit: int = 50):
+    # 人工确认队列：多 Agent/高风险结果落 SQLite；默认看 pending
+    _check_token(request)
+    st = (status or 'pending').strip().lower()
+    if st not in ('pending', 'approved', 'rejected', 'all'):
+        raise HTTPException(status_code=400, detail='status 只能为 pending/approved/rejected/all')
+    items = state_store.list_review_items(None if st == 'all' else st, limit)
+    return {'status': st, 'items': items, **state_store.review_stats()}
+
+
+@app.post('/api/review/{review_id}/decision')
+def decide_review(review_id: int, req: ReviewDecisionRequest, request: Request):
+    # 关键位置人工确认：只有人通过该接口批准/驳回，记录 reviewer/note/时间
+    _check_token(request)
+    decision = (req.decision or '').strip().lower()
+    if decision not in ('approved', 'rejected'):
+        raise HTTPException(status_code=400, detail='decision 只能为 approved 或 rejected')
+    row = state_store.decide_review_item(
+        review_id, decision, (req.reviewer or '').strip() or 'human', (req.note or '').strip())
+    if row is None:
+        raise HTTPException(status_code=404, detail='人工确认记录不存在')
+    _log('INFO', 'review_decided', review_id=review_id, decision=decision,
+         reviewer=row.get('reviewer', ''))
+    return {'ok': True, 'item': row, **state_store.review_stats()}
+
+
+@app.get('/api/metric-aliases')
+def list_metric_aliases(request: Request, status: str = 'all'):
+    # 口径别名维度：mapped/candidate/confirmed/all；候选未人工确认不得自动并入正式口径
+    _check_token(request)
+    import metric_alias
+    st = (status or 'all').strip().lower()
+    if st not in ('all', 'mapped', 'candidate', 'confirmed'):
+        raise HTTPException(status_code=400, detail='status 只能为 all/mapped/candidate/confirmed')
+    return {'status': st, 'stats': metric_alias.stats(), 'items': metric_alias.list_items(st)}
+
+
 @app.post('/api/feedback')
 def submit_feedback(req: FeedbackRequest, request: Request):
     # 用户反馈闭环：点赞/点踩 → 落 SQLite feedback 表 → /api/metrics 出好评率
@@ -575,7 +626,7 @@ def metrics(request: Request):
     _check_token(request)
     with _jobs_lock:
         active = sum(1 for j in _jobs.values() if j['status'] in ('queued', 'running'))
-    return {**_counters, **state_store.feedback_stats(),
+    return {**_counters, **state_store.feedback_stats(), **state_store.review_stats(),
             'queue_len': _job_q.qsize(), 'active_jobs': active, 'max_queue': MAX_QUEUE,
             'avg_latency_s': _avg_latency(),
             'max_latency_s': round(_max_request_s, 3),

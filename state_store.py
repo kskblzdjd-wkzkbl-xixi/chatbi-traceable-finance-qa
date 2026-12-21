@@ -68,6 +68,22 @@ def _get_conn():
             elapsed_ms INTEGER,
             ua TEXT
         )''')
+        # 人工确认队列：多 Agent/高风险结果进入 pending，由人通过 API 审批或驳回
+        _conn.execute('''CREATE TABLE IF NOT EXISTS review_queue (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts REAL,
+            job_id TEXT UNIQUE,
+            session_id TEXT,
+            question TEXT,
+            intent TEXT,
+            answer TEXT,
+            sql_text TEXT,
+            meta_json TEXT,
+            status TEXT DEFAULT 'pending',   -- pending / approved / rejected
+            reviewer TEXT,
+            decision_note TEXT,
+            decided_ts REAL
+        )''')
         _conn.commit()
     return _conn
 
@@ -190,3 +206,97 @@ def feedback_stats() -> dict:
     up = sum(c for r, c in rows if r == 1)
     down = sum(c for r, c in rows if r == -1)
     return {'feedback_total': up + down, 'feedback_up': up, 'feedback_down': down}
+
+
+def _review_row(row) -> dict:
+    meta = {}
+    if row[8]:
+        try:
+            meta = json.loads(row[8])
+        except Exception:
+            meta = {}
+    return {
+        'id': row[0], 'ts': row[1], 'job_id': row[2], 'session_id': row[3],
+        'question': row[4], 'intent': row[5], 'answer': row[6], 'sql': row[7],
+        'meta': meta, 'status': row[9], 'reviewer': row[10],
+        'decision_note': row[11], 'decided_ts': row[12],
+    }
+
+
+def add_review_item(job_id: str, session_id: str, question: str, result: dict,
+                    meta: dict = None) -> int:
+    """多 Agent/高风险结果进入人工确认队列；同一 job 幂等返回已有 id。"""
+    meta = meta or {}
+    keep = {k: meta.get(k) for k in (
+        'verdict', 'consensus', 'deterministic_pass', 'reason',
+        'human_confirmation', 'reviewers') if k in meta}
+    with _lock:
+        conn = _get_conn()
+        cur = conn.execute('SELECT id FROM review_queue WHERE job_id=?', (job_id,))
+        row = cur.fetchone()
+        if row:
+            return row[0]
+        cur = conn.execute(
+            '''INSERT INTO review_queue(ts, job_id, session_id, question, intent, answer,
+                                        sql_text, meta_json, status)
+               VALUES(?,?,?,?,?,?,?,?,?)''',
+            (time.time(), job_id, session_id, (question or '')[:2000],
+             result.get('intent', ''), (result.get('answer') or '')[:4000],
+             (result.get('sql') or '')[:2000],
+             json.dumps(keep, ensure_ascii=False), 'pending'))
+        conn.commit()
+        return cur.lastrowid
+
+
+def list_review_items(status: str = None, limit: int = 50) -> list[dict]:
+    limit = max(1, min(int(limit or 50), 200))
+    with _lock:
+        conn = _get_conn()
+        if status:
+            rows = conn.execute(
+                '''SELECT id,ts,job_id,session_id,question,intent,answer,sql_text,meta_json,
+                          status,reviewer,decision_note,decided_ts
+                   FROM review_queue WHERE status=? ORDER BY id DESC LIMIT ?''',
+                (status, limit)).fetchall()
+        else:
+            rows = conn.execute(
+                '''SELECT id,ts,job_id,session_id,question,intent,answer,sql_text,meta_json,
+                          status,reviewer,decision_note,decided_ts
+                   FROM review_queue ORDER BY id DESC LIMIT ?''',
+                (limit,)).fetchall()
+    return [_review_row(r) for r in rows]
+
+
+def decide_review_item(review_id: int, decision: str, reviewer: str = 'human',
+                       note: str = ''):
+    """人工确认：approved / rejected；返回更新后的记录，不存在返回 None。"""
+    if decision not in ('approved', 'rejected'):
+        raise ValueError('decision 只能为 approved 或 rejected')
+    with _lock:
+        conn = _get_conn()
+        cur = conn.execute(
+            '''UPDATE review_queue SET status=?, reviewer=?, decision_note=?, decided_ts=?
+               WHERE id=?''',
+            (decision, (reviewer or 'human')[:100], (note or '')[:1000],
+             time.time(), review_id))
+        conn.commit()
+        if cur.rowcount == 0:
+            return None
+        row = conn.execute(
+            '''SELECT id,ts,job_id,session_id,question,intent,answer,sql_text,meta_json,
+                      status,reviewer,decision_note,decided_ts
+               FROM review_queue WHERE id=?''', (review_id,)).fetchone()
+    return _review_row(row) if row else None
+
+
+def review_stats() -> dict:
+    with _lock:
+        conn = _get_conn()
+        rows = conn.execute('SELECT status, COUNT(*) FROM review_queue GROUP BY status').fetchall()
+    counts = {s: c for s, c in rows}
+    return {
+        'review_pending': counts.get('pending', 0),
+        'review_approved': counts.get('approved', 0),
+        'review_rejected': counts.get('rejected', 0),
+        'review_total': sum(counts.values()),
+    }

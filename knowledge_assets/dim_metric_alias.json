@@ -1,0 +1,1011 @@
+{
+  "schema_version": "dim_metric_alias_v1",
+  "exported_at": "2026-12-21T16:45:57.897832+00:00",
+  "source_rules_version": "v2-full-20261221",
+  "note": "mapped_seed 为种子映射；candidate_manual_review 需人工确认后才能进入正式口径，未确认不得标金标",
+  "total_candidates": 100,
+  "mapped_seed": 41,
+  "candidate_manual_review": 59,
+  "items": [
+    {
+      "dataset": "sec_fsds",
+      "tag": "StockholdersEquity",
+      "rows": 6040275,
+      "share_in_top_scan_pct": 3.2,
+      "mapped_alias_cn": "所有者权益",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "NetIncomeLoss",
+      "rows": 3785958,
+      "share_in_top_scan_pct": 2.0,
+      "mapped_alias_cn": "净利润",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+      "rows": 3538681,
+      "share_in_top_scan_pct": 1.87,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+      "rows": 3209081,
+      "share_in_top_scan_pct": 1.7,
+      "mapped_alias_cn": "营业收入（合同收入）",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "Revenues",
+      "rows": 2647408,
+      "share_in_top_scan_pct": 1.4,
+      "mapped_alias_cn": "营业收入",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "OperatingIncomeLoss",
+      "rows": 2284147,
+      "share_in_top_scan_pct": 1.21,
+      "mapped_alias_cn": "营业利润",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "Assets",
+      "rows": 2091316,
+      "share_in_top_scan_pct": 1.11,
+      "mapped_alias_cn": "资产",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "InvestmentOwnedAtFairValue",
+      "rows": 1882430,
+      "share_in_top_scan_pct": 1.0,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "ProfitLoss",
+      "rows": 1874988,
+      "share_in_top_scan_pct": 0.99,
+      "mapped_alias_cn": "净利润",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "IncomeTaxExpenseBenefit",
+      "rows": 1752118,
+      "share_in_top_scan_pct": 0.93,
+      "mapped_alias_cn": "所得税费用",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "CashAndCashEquivalentsAtCarryingValue",
+      "rows": 1673466,
+      "share_in_top_scan_pct": 0.89,
+      "mapped_alias_cn": "现金及现金等价物",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "InvestmentOwnedAtCost",
+      "rows": 1515749,
+      "share_in_top_scan_pct": 0.8,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "CommonStockSharesOutstanding",
+      "rows": 1271408,
+      "share_in_top_scan_pct": 0.67,
+      "mapped_alias_cn": "流通股数",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "EarningsPerShareBasic",
+      "rows": 1194796,
+      "share_in_top_scan_pct": 0.63,
+      "mapped_alias_cn": "基本每股收益",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "InterestExpense",
+      "rows": 1190740,
+      "share_in_top_scan_pct": 0.63,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "AdjustmentsToAdditionalPaidInCapitalSharebasedCompensationRequisiteServicePeriodRecognitionValue",
+      "rows": 1163903,
+      "share_in_top_scan_pct": 0.62,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "EarningsPerShareDiluted",
+      "rows": 1153006,
+      "share_in_top_scan_pct": 0.61,
+      "mapped_alias_cn": "稀释每股收益",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "LiabilitiesAndStockholdersEquity",
+      "rows": 1132524,
+      "share_in_top_scan_pct": 0.6,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "Goodwill",
+      "rows": 1122892,
+      "share_in_top_scan_pct": 0.59,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "InvestmentOwnedBalancePrincipalAmount",
+      "rows": 1088570,
+      "share_in_top_scan_pct": 0.58,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "InvestmentOwnedPercentOfNetAssets",
+      "rows": 1082429,
+      "share_in_top_scan_pct": 0.57,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+      "rows": 1076569,
+      "share_in_top_scan_pct": 0.57,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "CommonStockSharesIssued",
+      "rows": 1064676,
+      "share_in_top_scan_pct": 0.56,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "Liabilities",
+      "rows": 1057780,
+      "share_in_top_scan_pct": 0.56,
+      "mapped_alias_cn": "负债",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "NetCashProvidedByUsedInOperatingActivities",
+      "rows": 1048224,
+      "share_in_top_scan_pct": 0.56,
+      "mapped_alias_cn": "经营活动现金流",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "PropertyPlantAndEquipmentNet",
+      "rows": 1044984,
+      "share_in_top_scan_pct": 0.55,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "ComprehensiveIncomeNetOfTax",
+      "rows": 1036075,
+      "share_in_top_scan_pct": 0.55,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "NetCashProvidedByUsedInFinancingActivities",
+      "rows": 1013566,
+      "share_in_top_scan_pct": 0.54,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "SharesOutstanding",
+      "rows": 992426,
+      "share_in_top_scan_pct": 0.53,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "ShareBasedCompensation",
+      "rows": 980359,
+      "share_in_top_scan_pct": 0.52,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "OtherComprehensiveIncomeLossNetOfTax",
+      "rows": 979006,
+      "share_in_top_scan_pct": 0.52,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "AccumulatedOtherComprehensiveIncomeLossNetOfTax",
+      "rows": 970967,
+      "share_in_top_scan_pct": 0.51,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "CommonStockParOrStatedValuePerShare",
+      "rows": 970484,
+      "share_in_top_scan_pct": 0.51,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "CommonStockValue",
+      "rows": 969116,
+      "share_in_top_scan_pct": 0.51,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "GrossProfit",
+      "rows": 955533,
+      "share_in_top_scan_pct": 0.51,
+      "mapped_alias_cn": "毛利",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "CommonStockSharesAuthorized",
+      "rows": 952783,
+      "share_in_top_scan_pct": 0.5,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "GeneralAndAdministrativeExpense",
+      "rows": 949602,
+      "share_in_top_scan_pct": 0.5,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "NetCashProvidedByUsedInInvestingActivities",
+      "rows": 943955,
+      "share_in_top_scan_pct": 0.5,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "RetainedEarningsAccumulatedDeficit",
+      "rows": 936067,
+      "share_in_top_scan_pct": 0.5,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "WeightedAverageNumberOfSharesOutstandingBasic",
+      "rows": 911364,
+      "share_in_top_scan_pct": 0.48,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "InvestmentBasisSpreadVariableRate",
+      "rows": 903087,
+      "share_in_top_scan_pct": 0.48,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "OperatingExpenses",
+      "rows": 890319,
+      "share_in_top_scan_pct": 0.47,
+      "mapped_alias_cn": "营业费用",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "StockIssuedDuringPeriodValueNewIssues",
+      "rows": 888756,
+      "share_in_top_scan_pct": 0.47,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "AssetsCurrent",
+      "rows": 887637,
+      "share_in_top_scan_pct": 0.47,
+      "mapped_alias_cn": "流动资产",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "LiabilitiesCurrent",
+      "rows": 884481,
+      "share_in_top_scan_pct": 0.47,
+      "mapped_alias_cn": "流动负债",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "SalesRevenueNet",
+      "rows": 871530,
+      "share_in_top_scan_pct": 0.46,
+      "mapped_alias_cn": "营业收入",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "WeightedAverageNumberOfDilutedSharesOutstanding",
+      "rows": 857155,
+      "share_in_top_scan_pct": 0.45,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "PaymentsToAcquirePropertyPlantAndEquipment",
+      "rows": 836265,
+      "share_in_top_scan_pct": 0.44,
+      "mapped_alias_cn": "购建固定资产支出",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "InvestmentInterestRate",
+      "rows": 787847,
+      "share_in_top_scan_pct": 0.42,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_fsds",
+      "tag": "DepreciationDepletionAndAmortization",
+      "rows": 775174,
+      "share_in_top_scan_pct": 0.41,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "NetIncomeLoss",
+      "rows": 1602384,
+      "share_in_top_scan_pct": 1.25,
+      "mapped_alias_cn": "净利润",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "StockholdersEquity",
+      "rows": 1270154,
+      "share_in_top_scan_pct": 0.99,
+      "mapped_alias_cn": "所有者权益",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "CashAndCashEquivalentsAtCarryingValue",
+      "rows": 1161173,
+      "share_in_top_scan_pct": 0.91,
+      "mapped_alias_cn": "现金及现金等价物",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "OperatingIncomeLoss",
+      "rows": 1138760,
+      "share_in_top_scan_pct": 0.89,
+      "mapped_alias_cn": "营业利润",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "EarningsPerShareBasic",
+      "rows": 1041548,
+      "share_in_top_scan_pct": 0.81,
+      "mapped_alias_cn": "基本每股收益",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "EarningsPerShareDiluted",
+      "rows": 1003753,
+      "share_in_top_scan_pct": 0.79,
+      "mapped_alias_cn": "稀释每股收益",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "IncomeTaxExpenseBenefit",
+      "rows": 984327,
+      "share_in_top_scan_pct": 0.77,
+      "mapped_alias_cn": "所得税费用",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "WeightedAverageNumberOfSharesOutstandingBasic",
+      "rows": 926301,
+      "share_in_top_scan_pct": 0.72,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "Assets",
+      "rows": 890397,
+      "share_in_top_scan_pct": 0.7,
+      "mapped_alias_cn": "资产",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "WeightedAverageNumberOfDilutedSharesOutstanding",
+      "rows": 881760,
+      "share_in_top_scan_pct": 0.69,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "LiabilitiesAndStockholdersEquity",
+      "rows": 846750,
+      "share_in_top_scan_pct": 0.66,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "NetCashProvidedByUsedInOperatingActivities",
+      "rows": 796345,
+      "share_in_top_scan_pct": 0.62,
+      "mapped_alias_cn": "经营活动现金流",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "RetainedEarningsAccumulatedDeficit",
+      "rows": 780127,
+      "share_in_top_scan_pct": 0.61,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "NetCashProvidedByUsedInFinancingActivities",
+      "rows": 769884,
+      "share_in_top_scan_pct": 0.6,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "ComprehensiveIncomeNetOfTax",
+      "rows": 757309,
+      "share_in_top_scan_pct": 0.59,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "InterestExpense",
+      "rows": 751986,
+      "share_in_top_scan_pct": 0.59,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "Liabilities",
+      "rows": 704594,
+      "share_in_top_scan_pct": 0.55,
+      "mapped_alias_cn": "负债",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "NetCashProvidedByUsedInInvestingActivities",
+      "rows": 698443,
+      "share_in_top_scan_pct": 0.55,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "CommonStockSharesAuthorized",
+      "rows": 697146,
+      "share_in_top_scan_pct": 0.55,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "CommonStockValue",
+      "rows": 685515,
+      "share_in_top_scan_pct": 0.54,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "CommonStockSharesIssued",
+      "rows": 679619,
+      "share_in_top_scan_pct": 0.53,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "GeneralAndAdministrativeExpense",
+      "rows": 673992,
+      "share_in_top_scan_pct": 0.53,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "OperatingExpenses",
+      "rows": 672873,
+      "share_in_top_scan_pct": 0.53,
+      "mapped_alias_cn": "营业费用",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "AssetsCurrent",
+      "rows": 671052,
+      "share_in_top_scan_pct": 0.53,
+      "mapped_alias_cn": "流动资产",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "LiabilitiesCurrent",
+      "rows": 670853,
+      "share_in_top_scan_pct": 0.52,
+      "mapped_alias_cn": "流动负债",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "CommonStockParOrStatedValuePerShare",
+      "rows": 668437,
+      "share_in_top_scan_pct": 0.52,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "ShareBasedCompensation",
+      "rows": 645338,
+      "share_in_top_scan_pct": 0.5,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+      "rows": 644051,
+      "share_in_top_scan_pct": 0.5,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "PropertyPlantAndEquipmentNet",
+      "rows": 639949,
+      "share_in_top_scan_pct": 0.5,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "ProfitLoss",
+      "rows": 637885,
+      "share_in_top_scan_pct": 0.5,
+      "mapped_alias_cn": "净利润",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "CommonStockSharesOutstanding",
+      "rows": 632552,
+      "share_in_top_scan_pct": 0.49,
+      "mapped_alias_cn": "流通股数",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "Revenues",
+      "rows": 630749,
+      "share_in_top_scan_pct": 0.49,
+      "mapped_alias_cn": "营业收入",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "GrossProfit",
+      "rows": 614606,
+      "share_in_top_scan_pct": 0.48,
+      "mapped_alias_cn": "毛利",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "AccumulatedOtherComprehensiveIncomeLossNetOfTax",
+      "rows": 553811,
+      "share_in_top_scan_pct": 0.43,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "PaymentsToAcquirePropertyPlantAndEquipment",
+      "rows": 551097,
+      "share_in_top_scan_pct": 0.43,
+      "mapped_alias_cn": "购建固定资产支出",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+      "rows": 543260,
+      "share_in_top_scan_pct": 0.43,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "OtherNonoperatingIncomeExpense",
+      "rows": 539866,
+      "share_in_top_scan_pct": 0.42,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+      "rows": 499402,
+      "share_in_top_scan_pct": 0.39,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "AccountsPayableCurrent",
+      "rows": 489174,
+      "share_in_top_scan_pct": 0.38,
+      "mapped_alias_cn": "应付账款",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "NonoperatingIncomeExpense",
+      "rows": 464403,
+      "share_in_top_scan_pct": 0.36,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "PreferredStockSharesAuthorized",
+      "rows": 457617,
+      "share_in_top_scan_pct": 0.36,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "DepreciationDepletionAndAmortization",
+      "rows": 453684,
+      "share_in_top_scan_pct": 0.35,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "IncreaseDecreaseInAccountsReceivable",
+      "rows": 445627,
+      "share_in_top_scan_pct": 0.35,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "CashAndCashEquivalentsPeriodIncreaseDecrease",
+      "rows": 444474,
+      "share_in_top_scan_pct": 0.35,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "SellingGeneralAndAdministrativeExpense",
+      "rows": 444196,
+      "share_in_top_scan_pct": 0.35,
+      "mapped_alias_cn": "销售及管理费用",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "AdditionalPaidInCapital",
+      "rows": 440263,
+      "share_in_top_scan_pct": 0.34,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "Goodwill",
+      "rows": 438744,
+      "share_in_top_scan_pct": 0.34,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "AmortizationOfIntangibleAssets",
+      "rows": 423460,
+      "share_in_top_scan_pct": 0.33,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "AccountsReceivableNetCurrent",
+      "rows": 422056,
+      "share_in_top_scan_pct": 0.33,
+      "mapped_alias_cn": "应收账款",
+      "mapping_status": "mapped_seed",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    },
+    {
+      "dataset": "sec_companyfacts",
+      "tag": "OtherAssetsNoncurrent",
+      "rows": 419522,
+      "share_in_top_scan_pct": 0.33,
+      "mapped_alias_cn": "",
+      "mapping_status": "candidate_manual_review",
+      "source": "rule_preselected_from_full_audit",
+      "human_reviewed": false
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 > 基于 **LangGraph 状态机工作流 + 混合检索 RAG + NL2SQL 安全护栏 + 有界工具 Agent + Spark SQL 离线分析** 的企业财务场景 AI 应用（个人项目）：用自然语言查合同台账、付款进度与财务报表指标，也能问制度口径、问审批规则，还能对合同做多步审查并输出带证据与工具轨迹的风险报告。
 > **核心定位：可追溯** —— 每个数字答案都附「口径 / 来源表 / 数据截止 / 执行 SQL」四件套（`metrics.py` 指标口径字典），业务方拿去汇报经得起追问；不让模型直接编数字，而是模型生成 SQL → 五层护栏校验 → 数据库执行 → 拿真数回来。
-> 前端为极光玻璃拟态动态界面（历史三套主题已备份）；数据层按「真实公开数据为主、调研/schema 补缺」组织：以 SEC 公开财报（FSDS / submissions / companyfacts）与 USAspending 联邦合同归档等公开真实数据做清洗、标注、画像与规模验证（采集与清洗标注进行中，状态见文档），用真实集团财务调研 + 公开模型调研补企业内部合同/付款 schema，演示行数据明确标注为合成、不冒充真实企业数据；仓库不包含任何真实企业敏感信息或客户数据（见 [数据与知识域](#数据与知识域)）。
+> 前端为极光玻璃拟态动态界面（历史三套主题已备份）；数据层按「真实公开数据为主、调研/schema 补缺」组织：以 SEC 公开财报（FSDS / submissions / companyfacts）与 USAspending 联邦合同/援助归档等公开真实数据做清洗、标注、画像与规模验证（已完成 75 个原始 ZIP 约 9.99 GiB / 解压 69.35 GiB 的全量扫描清洗与规则预标注，3.54 亿条原始记录，状态见文档），用真实集团财务调研 + 公开模型调研补企业内部合同/付款 schema，演示行数据明确标注为合成、不冒充真实企业数据；仓库不包含任何真实企业敏感信息或客户数据（见 [数据与知识域](#数据与知识域)）。
 > 业务背景与数据边界说明：[docs/业务背景与数据边界.md](docs/业务背景与数据边界.md)（真实集团财务调研背景 + 真实台账 schema + 合成行数据）；公开数据源、许可、清洗标注与边界见 [docs/数据源与数据边界说明.md](docs/数据源与数据边界说明.md)。
 
 ## 特性
@@ -16,7 +16,7 @@
 - **澄清节点**：`sql` 意图下「既无时间、又无对象」的泛问（如"付了多少钱？"）→ 反问补齐时间范围/对象，不硬猜
 - **多轮对话记忆（持久化）**：LangGraph Checkpointer = `SqliteSaver`（重启不丢）+ `history` Reducer（问题+意图+答案摘要）+ 轻量实体槽位（季度/合同类型/公司/报表月份），对"那施工类呢"式追问做显式指代消解；追问意图漂移用确定性规则兜底
 - **多用户并发（排队不雪崩）**：`POST /api/chat` 立即返回 `job_id`（提交/轮询分离，避开网关 ~100s 超时被动断连），后端**单 worker 串行队列**执行（本地 Ollama 单实例不被并发抢崩），前端轮询 `/api/job/{id}` 显示排队位次 + 预计等待（`eta_s` 基于最近 20 个任务平均耗时）；同 session 防重（429）、全局队列上限默认 30（覆盖 20 人并发，满 503 前端自动等 5s 重试）、审批类问题在 classify 直接短路进确定性规则引擎（不调 LLM，毫秒级）、可选访问口令、前端轮询容错
-- **工程化底座**：任务/审计/反馈落 SQLite（WAL，`state_store.py`）；结构化 JSON 日志（含 request_id）；`/api/health` 依赖探活 + `/api/metrics`；pytest 单测 **151 项** + GitHub Actions CI；Dockerfile + docker-compose 一键起
+- **工程化底座**：任务/审计/反馈落 SQLite（WAL，`state_store.py`）；结构化 JSON 日志（含 request_id）；`/api/health` 依赖探活 + `/api/metrics`；pytest 单测 **156 项** + GitHub Actions CI；Dockerfile + docker-compose 一键起
 - **可观测性（P0 增强）**：`/metrics` 输出 **Prometheus 文本格式**（手写实现，不引入 `prometheus_client` 依赖）——`chatbi_jobs_total` / `chatbi_jobs_failed_total` / `chatbi_queue_depth` / `chatbi_request_duration_seconds`（summary：`_count`/`_sum`）/ `chatbi_llm_calls_total` / `chatbi_sql_rejected_total`，另附运行时长与当前告警数；`alerting.py` 用**纯函数**实现 3 条阈值规则（队列深度 > 20 / 单请求耗时 > 60s / 失败率 > 20%，样本 < 5 不判失败率），命中结果同时出现在 `/api/metrics` 的 `alerts` 字段
 - **RBAC 部门级数据隔离（P0 增强，默认关闭）**：`security.py` 内置 `ROLE_DEFS`（admin / finance / auditor：表级 `allowed_tables` + 行级 `dept_scope`）、`can_access_table()`、`apply_row_scope()`；`/api/chat` 可传 `role`/`dept`，开启 `CHATBI_RBAC_ENABLED=1` 后在 SQL 出结果前按部门注入 `AND dept = '...'`（仅对确有 `dept` 字段的表生效，条件插在 ORDER BY/GROUP BY/LIMIT 之前）；越权表/未知角色直接拒绝成任务失败，**不改数据库表结构**
 - **并发信号量 + 定时调度（P1 增强）**：`asyncio.Semaphore`（`CHATBI_OLLAMA_POOL`，默认 1）限制同时打给 Ollama 的请求数，超出排队而不是并发抢；`scheduler.py` 零依赖定时器（`threading.Thread` + `Event.wait`，`ENABLE_SCHEDULER=1` 开启）按 `SCHEDULE_INTERVAL_SECONDS` 定时跑 `spark_analytics.py`，失败只记日志不崩
@@ -203,7 +203,7 @@ python server.py
 ### 6. 测试与评估
 
 ```bash
-python -m pytest -q        # 单测 151 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控告警/RBAC/变更/调度/口径/幻觉防线）
+python -m pytest -q        # 单测 156 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控告警/RBAC/变更/调度/口径/幻觉防线/人工确认与别名）
 python eval_harness.py     # 一键回归：pytest + 15 个评估/自检步骤（共 16 步）→ eval_summary.txt
 ```
 
@@ -266,8 +266,11 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 | POST | `/api/agent/review` | 合同审查 Agent：`{question, session_id}`（如「审查滨海应急指挥平台项目的合同」/「审查 HT-2026-007 合同」）→ 复用 job 轮询；结果为 `{answer, intent:'agent', report:{risk_level, contracts(含 approval_flow / spark_metrics), findings, sources, llm_comment, spark}, trace}` |
 | GET | `/api/job/{id}` | `{status, queue_position?/result?/error?}`；已完成结果持久化，重启后仍可查 |
 | POST | `/api/feedback` | `{job_id, session_id, rating(1/-1), comment?}` → 点赞/点踩落库，返回 `feedback_up/down/total` |
+| GET | `/api/review` | 人工确认队列：`status=pending/approved/rejected/all&limit=50` → `{status, items, review_pending/approved/rejected/total}`；多 Agent 判为需人工时自动入队 |
+| POST | `/api/review/{review_id}/decision` | `{decision:'approved'|'rejected', reviewer?, note?}` → 写入人工确认结果并返回更新后的记录 |
+| GET | `/api/metric-aliases` | 科目别名维度：`status=all/mapped/candidate/confirmed` → `{status, stats, items}`；候选未人工确认不自动并入正式口径 |
 | GET | `/api/health` | 依赖探活：`{status, checks:{mysql,ollama}, queue_len}` |
-| GET | `/api/metrics` | 进程计数：提交/完成/错误/队列/审计行数/运行时长 + `alerts`（命中告警）+ `ollama_pool_size` / `rbac_enabled` |
+| GET | `/api/metrics` | 进程计数：提交/完成/错误/队列/审计行数/运行时长 + `feedback_*`/`review_*` + `alerts`（命中告警）+ `ollama_pool_size` / `rbac_enabled` |
 | GET | `/metrics` | Prometheus 文本格式（手写，无第三方依赖）：jobs/失败数/队列深度/耗时 summary/LLM 调用数/SQL 拒绝数/告警数 |
 | GET | `/api/stats` | 队列与活跃任务概览 |
 | GET | `/api/table_sample` | 源表样本：`table` 白名单校验，`limit/offset` 分页，`negative=1` 只看负值行；返回 `columns/rows/total/matched/negative_rows`（前端「查看样本 / 只看负值行」） |
@@ -278,12 +281,12 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 ## 数据与知识域
 
 - **公开真实数据（主数据源，用于清洗标注 / 数据画像 / 规模验证；采集在仓库外 `chatbi_public_data`，不进 Git）**：只采官方公开来源，来源 URL、许可说明、大小、sha256 与边界见 [docs/数据源与数据边界说明.md](docs/数据源与数据边界说明.md)。
-  - **SEC Financial Statement Data Sets**：季度 XBRL 财报结构化数据；`manifest.jsonl` 记录 71 个 completed ZIP（合计 5,709,555,814 字节，约 5.32 GiB，覆盖 2009q1–2026q3）
-  - **SEC submissions**：EDGAR 批量申报元数据；`manifest.jsonl` 记录 `submissions.zip` completed（1,586,836,656 字节，约 1.48 GiB）
-  - **SEC companyfacts**：XBRL company facts 批量归档；下载中（`companyfacts.zip.part` 与分块文件尚未完成，未计入 manifest 完成统计）
-  - **USAspending Award Data Archive Contracts Delta**：美国联邦合同授予增量归档；下载中（`usaspending_contracts_delta_20261216.zip.part` 尚未完成，暂无 manifest 记录）
-  - `manifest.json` 快照（`generated_at` 2026-12-21T13:31:49Z）：目标 10.00 GiB、已完成 72 个文件、6.80 GiB；10GB / 20GB 是阶段容量目标，不是乱堆数据，未测的全量数字不编造
-  - 清洗与规则预标注（`scripts/clean_label_finance_data.py`）：已跑通 2 ZIP / 8 ZIP 抽样试点（`human_reviewed=false`，规则预标注不是人工金标），画像、隔离与 Spark 抽样数字见数据源文档，不能外推为 10GB 全量
+  - **SEC Financial Statement Data Sets**：季度 XBRL 财报结构化数据；`manifest.jsonl` 记录 71 个 completed ZIP（覆盖 2009q1–2026q3；ZIP 内成员解压后约 30.03 GiB）
+  - **SEC submissions**：EDGAR 批量申报元数据；`submissions.zip` completed（约 1.32 GiB 压缩 / 解压 5.46 GiB，1,003,493 个成员，997,907 个公司主文件 + 5,585 个历史 part）
+  - **SEC companyfacts**：XBRL company facts 批量归档；`companyfacts.zip` completed（约 1.33 GiB 压缩 / 解压 18.29 GiB，21,063 个公司 JSON）
+  - **USAspending Award Data Archive Contracts Delta / Assistance Delta**：美国联邦合同与援助交易归档；Contracts `1,190,233,396` 字节（解压 7.66 GiB，4 CSV）与 Assistance `804,162,804` 字节（解压 7.91 GiB，6 CSV）均已 completed 并写入 manifest（URL、许可、sha256、zip 完整性 ok）
+  - `manifest.json` 最终快照（`generated_at` 2026-12-21T14:37:19Z）：目标 10.00 GiB、**75 个文件 / 10,723,270,517 字节 / 9.9868 GiB**；10GB 阶段目标已达成，20GB 仍是计划口径不是已落盘事实
+  - 全量清洗/规则预标注/画像（`scripts/audit_full_finance_data.py`，规则版本 `v2-full-20261221`）：全量扫描 **354,067,666** 条原始行/记录（FSDS 188,865,277、companyfacts 127,814,626、submissions 27,890,913、USAspending 9,496,850），clean **345,984,509**、quarantine **8,083,157**；clean 抽样导出 81,163 条、人工复核队列 2,068 条（`human_reviewed=false`，规则预标注不是人工金标）。通用数据吸收模型、26 个场景模板（`scenario_templates_v2.md`）、100 个科目别名候选（41 个种子映射 / 59 个待人工确认）与财务方向改进清单见数据源文档；全量统计不是逐行落库，不能与旧 Spark 抽样 v1 数字混比
 - **合成演示数据（调研 / schema 补缺，不冒充真实数据）**：企业内部合同/付款/审批场景无合法公开数据，由 `generate_synthetic_data.py` 生成，保留真实企业台账 schema 与业务形态（三表结构、会计科目、合同类型枚举、季度/月度口径），公司与金额全部虚构。
   - `contract_tb` 100 条（34 条服务类）｜ `payment_tb` 7 条（19 列 = 1 主键 + 18 业务列）｜ `fin_report_tb` 78 条（万元）
   - 预设锚点：服务类税额合计 `2402.49`、滨海应急指挥平台未付款 `1200000`、营业总收入本年累计 `1564` 等
@@ -299,7 +302,7 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 - **数据分层**：公开真实数据（SEC / USAspending，见 [docs/数据源与数据边界说明.md](docs/数据源与数据边界说明.md)）为数据画像与规模验证的主数据源；表结构（字段 / 主外键 / 业务约束）与业务形态取自真实集团财务台账，并由调研 + 公开财务模型调研补齐企业内部合同/付款 schema，再由**明确标注的合成演示数据**补行数据（公司、项目、人名、金额均为造数），不在公开美国数据上硬套企业口径。
 - **禁止编造与冒充**：不编造真实企业、真实合同、真实金额；合成数据只标为演示/合成，不冒充真实数据；SEC 公开财报 / USAspending 联邦合同授予数据不冒充中国企业内部合同/付款台账。
 - **客户敏感数据**：仓库内**不含任何真实企业数据与客户名称**；不使用客户/集团内部敏感数据，不把真实脱敏账套入库；`data/` 已在 `.gitignore` 排除，采集的公开数据目录在仓库外、不进 Git，由采集脚本记录 URL/许可/sha256 且可复核；演示数据由 `generate_synthetic_data.py` 固定 seed 生成、可复现。
-- **清洗标注与人工确认**：公开数据必须走 `scripts/clean_label_finance_data.py` 做数值/日期/单位校验、去重、异常隔离与规则预标注；规则预标注不是人工金标，异常/未映射/高风险项进人工复核队列，关键结论需人工确认。
+- **清洗标注与人工确认**：公开数据走 `scripts/audit_full_finance_data.py`（全量 v2 规则）与 `scripts/clean_label_finance_data.py`（试点导出）做数值/日期/单位/币种校验、去重、异常隔离与规则预标注；规则预标注不是人工金标，异常/未映射/高风险项进人工复核队列（本次全量导出 2,068 条候选），关键结论需人工确认。
 - **独立评审不自我验证**：数字以数据库执行结果、证据段、规则引擎为准，独立复核模型与主生成分离，分歧/失败/高风险转人工确认（`multi_agent.py` 默认关闭）；**评测集围绕主数据构建**，现有的 118 / 200 题成绩基于合成演示库，不冒充公开真实数据成绩。
 - 真实企业环境应只在企业内网运行；公开仓库只放脚本、文档、合成演示小数据与脱敏知识语料。
 
@@ -329,7 +332,7 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 | **可追溯评估层（10 条）** | **10/10 = 100%**（`python eval_trace.py`：口径 / 来源表 / 数据截止 / SQL 四件套齐全；数据类 8 条 + 制度类 2 条） |
 | **幻觉 / 拒答压力集（20 条）** | **20/20 = 100%**（`python eval_hallucination.py`：实体不存在 5 / 指标不存在 5 / 超范围时间 4 / 库外语料 6；判分要求澄清、0 行或拒答，答案数字必须能在依据里找到；幻觉/越界作答率 0/20，报告见 `eval_hallucination_report.txt`） |
 | 前端冒烟（17 项） | **17/17**（`python smoke_ui.py`：无头 Edge 真点 5 个示例 + 命中行 + 样本弹层翻页/只看负值行 + 参考依据原文 + Agent 报告卡 + 无 JS 异常/console error/4xx/5xx） |
-| pytest 单测 | 151 项全过（20 个测试文件；护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退 + 监控告警 8 / RBAC 11 / 变更场景 7 / 定时调度 5 / 评估暴露问题修复 9 / 语义路由与口径 5 / 指标口径与可追溯 4 / 幻觉防线 6） |
+| pytest 单测 | 156 项全过（22 个测试文件；护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退 + 监控告警 8 / RBAC 11 / 变更场景 7 / 定时调度 5 / 评估暴露问题修复 9 / 语义路由与口径 5 / 指标口径与可追溯 4 / 幻觉防线 6 / 人工确认与别名 5） |
 | 并发压测 | 5 用户 × 2 轮仿真：10/10 成功、锚点 8/8、总墙钟 ~349s；**20 用户同时提问（SQL/审批/Agent/RAG/闲聊 各 4 人，共 1327 次请求）：修复前 13 受理 + 7 个 503、中位 111.3s、最慢 162.2s；首轮修复后 20/20 受理并完成、中位 113.8s、最慢 214.5s；最终加固（队列 30 + 审批快路径 + Agent 默认确定性 + LLM 超时 + 安全头 + 503 自动重试 + ETA）后 20/20 受理并完成、0 错/0 超时、中位 100.8s、最慢 159.3s，健康检查全程 ok**；同会话 429 / 队列满 503 均验证 |
 
 ## 项目结构
@@ -378,7 +381,7 @@ chatbi/
 ├── check_docs.py             # 文档数字自检（AST/import 实测代码数字比对 README / 评审材料）
 ├── demo.py                   # 三场景演示 → demo_out.txt
 ├── static/index.html         # 极光玻璃拟态前端（备份：index_aurora / index_magazine / index_classic.html）
-├── tests/                    # pytest 单测 151 项（20 个文件：护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度/口径/幻觉防线/多 Agent 复核）
+├── tests/                    # pytest 单测 156 项（22 个文件：护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度/口径/幻觉防线/多 Agent 复核/人工确认/别名）
 ├── synthetic/                # 合成数据 CSV
 ├── rag_index/                # FAISS 索引
 ├── data/                     # 运行时 SQLite 状态库（不入库）
