@@ -36,10 +36,13 @@ import metrics as metric_catalog
 import state_store
 import security
 import contract_agent
+import settings
 from settings import (DB, OLLAMA_URL, HOST, PORT, MAX_QUEUE, MAX_SESSIONS,
                       ACCESS_TOKEN, JOB_TTL_SECONDS, LOG_LEVEL,
                       RBAC_ENABLED, OLLAMA_POOL_SIZE,
-                      ENABLE_SCHEDULER, SCHEDULE_INTERVAL_SECONDS)
+                      ENABLE_SCHEDULER, SCHEDULE_INTERVAL_SECONDS,
+                      LLM_PROVIDER, OPENAI_BASE_URL, OPENAI_API_KEY,
+                      EMBED_PROVIDER, EMBED_BASE_URL, EMBED_API_KEY)
 from graph import build_graph, run_sql as graph_run_sql   # ← 同目录导入项目主图（graph.py 顶部会加载 FAISS 索引）
 
 VERSION = '2.0.0'
@@ -242,6 +245,33 @@ def _evict_sessions():
         _last_seen.pop(sid, None)
 
 
+def _multi_agent_review(question: str, result: dict) -> dict:
+    """可选多 Agent 旁路复核：规划框架 + 独立模型交叉复核 + 人工确认标记；不改主回答。"""
+    if not settings.MULTI_AGENT_ENABLED:
+        return {'enabled': False}
+    try:
+        import multi_agent
+
+        planner_llm = None
+        if settings.MULTI_AGENT_PLANNER_LLM:
+            if settings.LLM_PROVIDER == 'openai':
+                planner_llm = multi_agent.build_llm('openai', settings.OPENAI_MODEL)
+            else:
+                planner_llm = multi_agent.build_llm('ollama', settings.LLM_MODEL)
+        reviewer_llms = [
+            (f'{p}/{m}', multi_agent.build_llm(p, m))
+            for p, m in multi_agent._reviewer_specs()
+        ]
+        return multi_agent.evaluate_result(
+            question, result, planner_llm=planner_llm, reviewer_llms=reviewer_llms
+        )
+    except Exception as e:
+        return {
+            'enabled': True, 'verdict': 'degraded', 'requires_human': True,
+            'human_confirmation': 'pending', 'reason': f'多 Agent 复核失败: {str(e)[:200]}',
+        }
+
+
 def _worker():
     # 唯一执行线程：串行调 LangGraph，保证本地 Ollama 不被并发请求打爆（多用户 = 排队不是崩）
     while True:
@@ -296,6 +326,8 @@ def _worker():
                                                     (out.get('sql') or '') if intent == 'sql' else ''),
                     'sources': (out.get('sources') or []) if intent == 'rag' else [],
                 }
+            if settings.MULTI_AGENT_ENABLED:
+                result['multi_agent'] = _multi_agent_review(job['question'], result)
             finished = time.time()
             _record_duration(finished - t0)
             with _jobs_lock:
@@ -486,15 +518,55 @@ def _ping_ollama() -> bool:
         return False
 
 
+def _ping_openai_compatible(base_url: str, api_key: str = '') -> bool:
+    base = (base_url or '').rstrip('/')
+    if not base:
+        return False
+    headers = {'Authorization': f'Bearer {api_key}'} if api_key else {}
+    urls = [base + '/models']
+    if not base.endswith('/v1'):
+        urls.append(base + '/v1/models')
+    for url in urls:
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=2) as r:
+                if r.status == 200:
+                    return True
+        except Exception:
+            continue
+    return False
+
+
+def _ping_llm() -> bool:
+    if LLM_PROVIDER == 'openai':
+        return _ping_openai_compatible(OPENAI_BASE_URL, OPENAI_API_KEY)
+    return _ping_ollama()
+
+
+def _ping_embedding() -> bool:
+    if EMBED_PROVIDER == 'ollama':
+        return _ping_ollama()
+    base = EMBED_BASE_URL or ('http://127.0.0.1:9997/v1' if EMBED_PROVIDER == 'xinference' else '')
+    key = EMBED_API_KEY or (OPENAI_API_KEY if EMBED_PROVIDER == 'openai' else 'local')
+    return _ping_openai_compatible(base, key)
+
+
 @app.get('/api/health')
 def health():
     # 健康检查：依赖探活（短超时），给监控/容器编排用
     mysql_ok = _ping_mysql()
-    ollama_ok = _ping_ollama()
-    return {'status': 'ok' if (mysql_ok and ollama_ok) else 'degraded',
+    llm_ok = _ping_llm()
+    embed_ok = _ping_embedding()
+    if LLM_PROVIDER == 'ollama' and EMBED_PROVIDER == 'ollama':
+        checks = {'mysql': 'ok' if mysql_ok else 'down',
+                  'ollama': 'ok' if (llm_ok and embed_ok) else 'down'}
+    else:
+        checks = {'mysql': 'ok' if mysql_ok else 'down',
+                  'llm': 'ok' if llm_ok else 'down',
+                  'embedding': 'ok' if embed_ok else 'down'}
+    return {'status': 'ok' if (mysql_ok and llm_ok and embed_ok) else 'degraded',
             'version': VERSION, 'uptime_s': round(time.time() - START_TIME, 1),
-            'checks': {'mysql': 'ok' if mysql_ok else 'down',
-                       'ollama': 'ok' if ollama_ok else 'down'},
+            'checks': checks,
             'queue_len': _job_q.qsize()}
 
 

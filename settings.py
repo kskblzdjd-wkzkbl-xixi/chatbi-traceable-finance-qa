@@ -30,6 +30,41 @@ OPENAI_BASE_URL = os.getenv('OPENAI_BASE_URL', 'https://api.deepseek.com')
 OPENAI_API_KEY = os.getenv('OPENAI_API_KEY', '')
 OPENAI_MODEL = os.getenv('OPENAI_MODEL', 'deepseek-chat')  # .env 里会覆盖为 deepseek-flash
 
+# ---- Embedding 适配层：EMBED_PROVIDER=ollama（默认）/ xinference / openai（OpenAI 兼容接口）----
+EMBED_PROVIDER = os.getenv('EMBED_PROVIDER', 'ollama').strip().lower()
+EMBED_BASE_URL = os.getenv('EMBED_BASE_URL', '').strip().rstrip('/')
+EMBED_API_KEY = os.getenv('EMBED_API_KEY', 'local').strip()
+
+
+def embeddings_base_url():
+    if EMBED_BASE_URL:
+        return EMBED_BASE_URL
+    if EMBED_PROVIDER == 'ollama':
+        return OLLAMA_URL.rstrip('/')
+    if EMBED_PROVIDER == 'xinference':
+        return 'http://127.0.0.1:9997/v1'
+    return ''
+
+
+def make_embeddings():
+    """按 EMBED_PROVIDER 创建向量模型客户端；graph.py 与 build_index.py 共用同一入口。"""
+    base = embeddings_base_url()
+    if EMBED_PROVIDER == 'ollama':
+        from langchain_ollama import OllamaEmbeddings
+        return OllamaEmbeddings(model=EMBED_MODEL, base_url=base,
+                                client_kwargs={'timeout': 30.0})
+    if EMBED_PROVIDER in ('xinference', 'openai'):
+        if not base:
+            raise RuntimeError('EMBED_PROVIDER=openai 需要配置 EMBED_BASE_URL')
+        from langchain_openai import OpenAIEmbeddings
+        key = EMBED_API_KEY or (OPENAI_API_KEY if EMBED_PROVIDER == 'openai' else 'local')
+        return OpenAIEmbeddings(model=EMBED_MODEL,
+                                base_url=base,
+                                api_key=key,
+                                check_embedding_ctx_length=False,
+                                request_timeout=30.0)
+    raise RuntimeError(f'未知 EMBED_PROVIDER: {EMBED_PROVIDER}')
+
 # ---- 服务层 ----
 HOST = os.getenv('CHATBI_HOST', '127.0.0.1')                      # 容器里设 0.0.0.0
 PORT = int(os.getenv('PORT', '8000'))
@@ -56,3 +91,7 @@ OLLAMA_POOL_SIZE = int(os.getenv('CHATBI_OLLAMA_POOL', '1'))
 # ---- 定时调度（spark 离线分析；默认关闭，ENABLE_SCHEDULER=1 开启）----
 ENABLE_SCHEDULER = os.getenv('ENABLE_SCHEDULER', '0') == '1'
 SCHEDULE_INTERVAL_SECONDS = int(os.getenv('SCHEDULE_INTERVAL_SECONDS', '3600'))   # 定时任务间隔（秒）
+
+# ---- 多 Agent 协同（默认关闭：主链路和评测不变；开启后增加规划 + 多模型复核 + 人工确认标记）----
+MULTI_AGENT_ENABLED = os.getenv('CHATBI_MULTI_AGENT', '0') == '1'
+MULTI_AGENT_PLANNER_LLM = os.getenv('CHATBI_MULTI_AGENT_PLANNER_LLM', '1') == '1'

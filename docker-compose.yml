@@ -1,31 +1,80 @@
 # 一键起：app（FastAPI）+ mysql（业务库）；Ollama 跑在宿主机（默认 host.docker.internal:11434）
-# 用法：cp .env.example .env → 按需改密码 → docker compose up --build
+# 用法：cp .env.example .env → 按需改密码/模型配置 → docker compose up -d --build
+# 安全默认：app / mysql 端口只绑定宿主机回环 127.0.0.1，不直接暴露公网（外部访问请走反向代理或隧道）
 services:
   app:
     build: .
+    image: chatbi-app:local
+    restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
     env_file:
       - .env
     environment:
+      # ---- 容器内连接项（覆盖 .env 里的本地开发值）----
       CHATBI_HOST: 0.0.0.0
+      PORT: 8000
       DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: "${DB_USER:-root}"
+      # 与 mysql 服务的 MYSQL_ROOT_PASSWORD 保持同一默认值，避免 .env 留空时 app 连不上库
+      DB_PASSWORD: "${DB_PASSWORD:-chatbi}"
+      DB_NAME: "${DB_NAME:-finance_chatbi}"
       OLLAMA_URL: http://host.docker.internal:11434
+      # ---- LLM 适配层（来自 .env，未配置时与 settings.py 默认值一致）----
+      LLM_PROVIDER: "${LLM_PROVIDER:-ollama}"
+      LLM_MODEL: "${LLM_MODEL:-qwen3:8b}"
+      OPENAI_BASE_URL: "${OPENAI_BASE_URL:-https://api.deepseek.com}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-deepseek-chat}"
+      # ---- Embedding 适配层 ----
+      EMBED_PROVIDER: "${EMBED_PROVIDER:-ollama}"
+      EMBED_MODEL: "${EMBED_MODEL:-bge-m3}"
+      EMBED_BASE_URL: "${EMBED_BASE_URL:-}"
+      EMBED_API_KEY: "${EMBED_API_KEY:-local}"
+      # ---- 服务 / 检索 / 权限 / 调度 / 多 Agent 开关 ----
+      CHATBI_MAX_QUEUE: "${CHATBI_MAX_QUEUE:-30}"
+      CHATBI_MAX_SESSIONS: "${CHATBI_MAX_SESSIONS:-200}"
+      CHATBI_ACCESS_TOKEN: "${CHATBI_ACCESS_TOKEN:-}"
+      CHATBI_JOB_TTL: "${CHATBI_JOB_TTL:-600}"
+      CHATBI_LOG_LEVEL: "${CHATBI_LOG_LEVEL:-INFO}"
+      CHATBI_STATE_DB: "${CHATBI_STATE_DB:-/app/data/chatbi.sqlite}"
+      CHATBI_RAG_TOP_K: "${CHATBI_RAG_TOP_K:-4}"
+      CHATBI_AGENT_LLM: "${CHATBI_AGENT_LLM:-0}"
+      CHATBI_RBAC_ENABLED: "${CHATBI_RBAC_ENABLED:-0}"
+      CHATBI_OLLAMA_POOL: "${CHATBI_OLLAMA_POOL:-1}"
+      ENABLE_SCHEDULER: "${ENABLE_SCHEDULER:-0}"
+      SCHEDULE_INTERVAL_SECONDS: "${SCHEDULE_INTERVAL_SECONDS:-3600}"
+      CHATBI_MULTI_AGENT: "${CHATBI_MULTI_AGENT:-0}"
+      CHATBI_MULTI_AGENT_PLANNER_LLM: "${CHATBI_MULTI_AGENT_PLANNER_LLM:-1}"
+      MULTI_AGENT_REVIEWERS: "${MULTI_AGENT_REVIEWERS:-ollama/qwen3:8b,ollama/qwen3:4b}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       mysql:
         condition: service_healthy
     volumes:
+      # SQLite 状态库（任务/审计/会话检查点）持久化
       - chatbi_data:/app/data
+      # FAISS 检索索引只读挂载：版本由宿主机 ./rag_index/ 显式控制，容器内路径不变（graph.py 仍读 rag_index）
+      - ./rag_index:/app/rag_index:ro
+    healthcheck:
+      # 只用 Python 标准库，不依赖容器内 curl；/api/health 200 即进程可用（依赖状态看响应体 checks）
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=10)"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
 
   mysql:
     image: mysql:8.4
+    restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-chatbi}
       MYSQL_DATABASE: ${DB_NAME:-finance_chatbi}
+    # 默认只监听宿主机回环，避免 3306 暴露到公网；不需要宿主机直连时可整段注释
     ports:
-      - "3306:3306"
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
@@ -33,6 +82,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+      start_period: 20s
 
 volumes:
   chatbi_data:

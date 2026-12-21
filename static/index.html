@@ -470,7 +470,9 @@
     // 来源表后面挂「查看样本」：点开看该表原始记录，可自己验算答案
     const srcVal = card.querySelector('.prov-src');
     if (srcVal && p.source_table) {
-      const tables = String(p.source_table).split(/\s*[\/,、]\s*/).filter(Boolean);
+      // 只给数据库表挂「查看样本」；approval_rules 等规则引擎来源不是 DB 表，不能调用 /api/table_sample
+      const tables = String(p.source_table).split(/\s*[\/,、]\s*/).filter(Boolean)
+        .filter(t => /^[a-z_][a-z0-9_]*_tb$/i.test(t));
       tables.forEach(t => {
         const a = document.createElement('a');
         a.className = 'prov-link';

@@ -14,10 +14,8 @@ from langchain_core.output_parsers import StrOutputParser
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
 
-from langchain_ollama import OllamaEmbeddings
-
 from langchain_community.vectorstores import FAISS
-from settings import DB, OLLAMA_URL as OLLAMA, LLM_MODEL as MODEL, EMBED_MODEL, STATE_DB, RAG_TOP_K  # ← 配置统一从 settings 读取（.env 可覆盖）
+from settings import DB, OLLAMA_URL as OLLAMA, LLM_MODEL as MODEL, STATE_DB, RAG_TOP_K  # ← 配置统一从 settings 读取（.env 可覆盖）
 import settings  # ← LLM 适配层：按 settings.LLM_PROVIDER 切换 Ollama / OpenAI 兼容接口
 import schema_index   # ← schema 检索层：生成 SQL 前把候选表缩到 top-k（治"选错表/选表抖动"的根因）
 SQL_BLOCK_KEYWORDS = ('insert','update','delete','drop','alter','truncate',
@@ -227,7 +225,7 @@ rag_prompt = ChatPromptTemplate.from_messages([
     ('human', '{history_block}问题：{question}\n'),
 ])
 rag_chain = rag_prompt | llm | StrOutputParser()
-embeddings = OllamaEmbeddings(model=EMBED_MODEL, base_url=OLLAMA, client_kwargs={'timeout': 30.0})
+embeddings = settings.make_embeddings()  # Embedding 适配层：Ollama / Xinference / OpenAI 兼容接口
 try:
     store = FAISS.load_local('rag_index', embeddings,
                              allow_dangerous_deserialization=True)

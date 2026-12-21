@@ -1,9 +1,9 @@
-# CHATBI — 可追溯的财务问答系统（含合同审查 Agent）
+﻿# CHATBI — 可追溯的财务问答系统（含合同审查 Agent）
 
 > 基于 **LangGraph 状态机工作流 + 混合检索 RAG + NL2SQL 安全护栏 + 有界工具 Agent + Spark SQL 离线分析** 的企业财务场景 AI 应用（个人项目）：用自然语言查合同台账、付款进度与财务报表指标，也能问制度口径、问审批规则，还能对合同做多步审查并输出带证据与工具轨迹的风险报告。
 > **核心定位：可追溯** —— 每个数字答案都附「口径 / 来源表 / 数据截止 / 执行 SQL」四件套（`metrics.py` 指标口径字典），业务方拿去汇报经得起追问；不让模型直接编数字，而是模型生成 SQL → 五层护栏校验 → 数据库执行 → 拿真数回来。
-> 前端为极光玻璃拟态动态界面（历史三套主题已备份）；合成业务数据 + 脱敏行业知识语料，公司与金额虚构，不包含任何真实企业敏感信息（见 [数据与知识域](#数据与知识域)）。
-> 业务背景与数据边界说明：[docs/业务背景与数据边界.md](docs/业务背景与数据边界.md)（真实集团财务调研背景 + 真实台账 schema + 合成行数据；为什么不使用真实脱敏数据）。
+> 前端为极光玻璃拟态动态界面（历史三套主题已备份）；数据层按「真实公开数据为主、调研/schema 补缺」组织：以 SEC 公开财报（FSDS / submissions / companyfacts）与 USAspending 联邦合同归档等公开真实数据做清洗、标注、画像与规模验证（采集与清洗标注进行中，状态见文档），用真实集团财务调研 + 公开模型调研补企业内部合同/付款 schema，演示行数据明确标注为合成、不冒充真实企业数据；仓库不包含任何真实企业敏感信息或客户数据（见 [数据与知识域](#数据与知识域)）。
+> 业务背景与数据边界说明：[docs/业务背景与数据边界.md](docs/业务背景与数据边界.md)（真实集团财务调研背景 + 真实台账 schema + 合成行数据；为什么不使用真实脱敏数据）；公开数据源、许可、清洗标注与边界见 [docs/数据源与数据边界说明.md](docs/数据源与数据边界说明.md)。
 
 ## 特性
 
@@ -16,13 +16,13 @@
 - **澄清节点**：`sql` 意图下「既无时间、又无对象」的泛问（如"付了多少钱？"）→ 反问补齐时间范围/对象，不硬猜
 - **多轮对话记忆（持久化）**：LangGraph Checkpointer = `SqliteSaver`（重启不丢）+ `history` Reducer（问题+意图+答案摘要）+ 轻量实体槽位（季度/合同类型/公司/报表月份），对"那施工类呢"式追问做显式指代消解；追问意图漂移用确定性规则兜底
 - **多用户并发（排队不雪崩）**：`POST /api/chat` 立即返回 `job_id`（提交/轮询分离，避开网关 ~100s 超时被动断连），后端**单 worker 串行队列**执行（本地 Ollama 单实例不被并发抢崩），前端轮询 `/api/job/{id}` 显示排队位次 + 预计等待（`eta_s` 基于最近 20 个任务平均耗时）；同 session 防重（429）、全局队列上限默认 30（覆盖 20 人并发，满 503 前端自动等 5s 重试）、审批类问题在 classify 直接短路进确定性规则引擎（不调 LLM，毫秒级）、可选访问口令、前端轮询容错
-- **工程化底座**：任务/审计/反馈落 SQLite（WAL，`state_store.py`）；结构化 JSON 日志（含 request_id）；`/api/health` 依赖探活 + `/api/metrics`；pytest 单测 **104 项** + GitHub Actions CI；Dockerfile + docker-compose 一键起
+- **工程化底座**：任务/审计/反馈落 SQLite（WAL，`state_store.py`）；结构化 JSON 日志（含 request_id）；`/api/health` 依赖探活 + `/api/metrics`；pytest 单测 **151 项** + GitHub Actions CI；Dockerfile + docker-compose 一键起
 - **可观测性（P0 增强）**：`/metrics` 输出 **Prometheus 文本格式**（手写实现，不引入 `prometheus_client` 依赖）——`chatbi_jobs_total` / `chatbi_jobs_failed_total` / `chatbi_queue_depth` / `chatbi_request_duration_seconds`（summary：`_count`/`_sum`）/ `chatbi_llm_calls_total` / `chatbi_sql_rejected_total`，另附运行时长与当前告警数；`alerting.py` 用**纯函数**实现 3 条阈值规则（队列深度 > 20 / 单请求耗时 > 60s / 失败率 > 20%，样本 < 5 不判失败率），命中结果同时出现在 `/api/metrics` 的 `alerts` 字段
 - **RBAC 部门级数据隔离（P0 增强，默认关闭）**：`security.py` 内置 `ROLE_DEFS`（admin / finance / auditor：表级 `allowed_tables` + 行级 `dept_scope`）、`can_access_table()`、`apply_row_scope()`；`/api/chat` 可传 `role`/`dept`，开启 `CHATBI_RBAC_ENABLED=1` 后在 SQL 出结果前按部门注入 `AND dept = '...'`（仅对确有 `dept` 字段的表生效，条件插在 ORDER BY/GROUP BY/LIMIT 之前）；越权表/未知角色直接拒绝成任务失败，**不改数据库表结构**
 - **并发信号量 + 定时调度（P1 增强）**：`asyncio.Semaphore`（`CHATBI_OLLAMA_POOL`，默认 1）限制同时打给 Ollama 的请求数，超出排队而不是并发抢；`scheduler.py` 零依赖定时器（`threading.Thread` + `Event.wait`，`ENABLE_SCHEDULER=1` 开启）按 `SCHEDULE_INTERVAL_SECONDS` 定时跑 `spark_analytics.py`，失败只记日志不崩
 
 - **前端（极光玻璃拟态）**：动态极光背景 + 毛玻璃主窗体；欢迎卡片、快捷问题 chips（标签即实际发送问题范围，悬停看完整问题）、思考/排队状态文案、SQL 卡片一键复制、可追溯信息卡（来源表可点「查看样本」：分页翻完 + 只看负值行；「查看本次查询命中的行」按 SQL WHERE 还原明细）、RAG 回答附「参考依据 · 命中语料原文」卡片、Agent 报告卡（风险徽章 + 发现卡 + 制度依据 + 可折叠工具轨迹）、👍/👎 反馈闭环、服务在线探活、访问口令 localStorage 记忆、响应式适配；历史主题备份：`index_aurora.html`（极光初版）/ `index_magazine.html`（杂志风）/ `index_classic.html`（经典蓝）
-- **数据/知识域**：合成 3 表（合同/付款/报表）+ **6 张合同台账主子表**（合同主表 + 变更/相对方/验收/付款阶段/收款阶段子表，schema 取自行业数据字典，数据脱敏虚构）；知识语料共 **118 段** = 制度口径 22 段 + 脱敏行业扩展 15 段（差旅标准/审批流/报销单据/合同台账/担保/项目云摘要）+ **项目云业务手册 PDF 抽取摘要 81 段**（立项/预算/进度/收尾/分析/前期/文档/风险/智能助理/计划/资源）
+- **数据/知识域**：公开真实数据为主数据源（SEC FSDS / submissions / companyfacts、USAspending 合同归档，仓库外采集与清洗标注进行中，见 [数据源与数据边界说明](docs/数据源与数据边界说明.md)）；在线演示库为合成 3 表（合同/付款/报表）+ **6 张合同台账主子表**（合同主表 + 变更/相对方/验收/付款阶段/收款阶段子表，schema 取自行业数据字典，数据脱敏虚构）；知识语料共 **118 段** = 制度口径 22 段 + 脱敏行业扩展 15 段（差旅标准/审批流/报销单据/合同台账/担保/项目云摘要）+ **项目云业务手册 PDF 抽取摘要 81 段**（立项/预算/进度/收尾/分析/前期/文档/风险/智能助理/计划/资源）
 - **合同审查 Agent（有界多步工具编排）**：`POST /api/agent/review`（复用任务队列/轮询/限流/脱敏）；`contract_agent.py` 工具链——定位合同（项目名/合同编号）→ 拉主表+相对方/变更/验收/付款阶段/收款阶段 → 审批流推导（复用 `approval_rules` 阈值口径：签约审批 / 变更后审批 / 单笔付款审批三阶段）→ 确定性规则体检（11 条：未验收先付款/超结算付款/变更频繁/变更占比≥10%/未结算已付/主表-子表付款不一致/主表-子表收款不一致/应收未收/未付尾款/变更跨审批阈值/单笔付款超审批阈值）→ 制度取证（复用混合检索+重排给每条发现配依据）→ 可选 LLM 综合评语（`CHATBI_AGENT_LLM=1`，默认 0=纯确定性秒级报告；开启后仅基于工具事实 2-3 句）→ 结构化审查报告（风险等级 + 证据 + 工具调用 trace）；**数字与风险判定全部来自工具/规则，可审计、可评测**；前端输入「审查…」或点「合同审查 Agent」芯片出报告卡
 - **Spark SQL 离线分析（非 ETL 管道）**：`spark_analytics.py`（PySpark 3.5.9 `local[2]`，独立离线任务不在在线请求链路）用 Spark SQL 做多表 LEFT JOIN + GROUP BY 聚合 + CASE WHEN 风险标记，产出 `spark_contract_metrics`（8 行 × 34 列：每合同指标/风险标记）与 `spark_project_summary`（5 行项目汇总）；在线合同审查 Agent 读取结果表并写入报告与 trace（`spark_offline_metrics`），表缺失/未生成时静默回退明细层；`eval_spark.py` 6 项校验
 - **量化评估**：20 条 Golden Set（全链路，对外公布基线，逐字不改）+ **分层评估集扩到 118 条单轮题**（单表 25 / 多表 JOIN 20 / 聚合 15 / RAG 制度 15 / 审批规则 10 / 安全 5 / 变更 8 + 基线 20）+ 多轮追问题库 10 组（`eval_set.MULTITURN_QAS`）+ 12 题 RAG 双版本对比 + 10 题向量探针 + 扩展语料抽查（8 题）+ **多表 JOIN 评估（5 题）** + 检索级指标（Hit@K/MRR/Recall@K）+ 审批规则引擎（14 题）+ 安全层（13 项）+ 多轮追问（4 组）+ **合同审查 Agent（8 例）** + 一键回归 `eval_harness.py`（pytest + 15 个评估/自检步骤，共 16 步）+ 200 题主评测集 `eval_bench.py`（开卷 155 / 闭卷 45，独立跑）+ 评测集自检 `verify_bench.py` + 文档数字自检 `check_docs.py`；共 16 个 `eval_*.py` 评估脚本
@@ -203,7 +203,7 @@ python server.py
 ### 6. 测试与评估
 
 ```bash
-python -m pytest -q        # 单测 104 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控告警/RBAC/变更/调度/口径/幻觉防线）
+python -m pytest -q        # 单测 151 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控告警/RBAC/变更/调度/口径/幻觉防线）
 python eval_harness.py     # 一键回归：pytest + 15 个评估/自检步骤（共 16 步）→ eval_summary.txt
 ```
 
@@ -277,20 +277,31 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 
 ## 数据与知识域
 
-- **合成业务数据**：`generate_synthetic_data.py` 生成，保留真实企业台账 schema 与业务形态（三表结构、会计科目、合同类型枚举、季度/月度口径），公司与金额全部虚构。
+- **公开真实数据（主数据源，用于清洗标注 / 数据画像 / 规模验证；采集在仓库外 `chatbi_public_data`，不进 Git）**：只采官方公开来源，来源 URL、许可说明、大小、sha256 与边界见 [docs/数据源与数据边界说明.md](docs/数据源与数据边界说明.md)。
+  - **SEC Financial Statement Data Sets**：季度 XBRL 财报结构化数据；`manifest.jsonl` 记录 71 个 completed ZIP（合计 5,709,555,814 字节，约 5.32 GiB，覆盖 2009q1–2026q3）
+  - **SEC submissions**：EDGAR 批量申报元数据；`manifest.jsonl` 记录 `submissions.zip` completed（1,586,836,656 字节，约 1.48 GiB）
+  - **SEC companyfacts**：XBRL company facts 批量归档；下载中（`companyfacts.zip.part` 与分块文件尚未完成，未计入 manifest 完成统计）
+  - **USAspending Award Data Archive Contracts Delta**：美国联邦合同授予增量归档；下载中（`usaspending_contracts_delta_20261216.zip.part` 尚未完成，暂无 manifest 记录）
+  - `manifest.json` 快照（`generated_at` 2026-12-21T13:31:49Z）：目标 10.00 GiB、已完成 72 个文件、6.80 GiB；10GB / 20GB 是阶段容量目标，不是乱堆数据，未测的全量数字不编造
+  - 清洗与规则预标注（`scripts/clean_label_finance_data.py`）：已跑通 2 ZIP / 8 ZIP 抽样试点（`human_reviewed=false`，规则预标注不是人工金标），画像、隔离与 Spark 抽样数字见数据源文档，不能外推为 10GB 全量
+- **合成演示数据（调研 / schema 补缺，不冒充真实数据）**：企业内部合同/付款/审批场景无合法公开数据，由 `generate_synthetic_data.py` 生成，保留真实企业台账 schema 与业务形态（三表结构、会计科目、合同类型枚举、季度/月度口径），公司与金额全部虚构。
   - `contract_tb` 100 条（34 条服务类）｜ `payment_tb` 7 条（19 列 = 1 主键 + 18 业务列）｜ `fin_report_tb` 78 条（万元）
   - 预设锚点：服务类税额合计 `2402.49`、滨海应急指挥平台未付款 `1200000`、营业总收入本年累计 `1564` 等
   - **合同台账主子表 6 张**（`generate_ledger_synthetic.py` 生成，schema 取自行业合同台账数据字典）：`contract_main_tb` 8 条 + `contract_change_tb` 变更 7 条 / `contract_party_tb` 相对方 16 条 / `contract_acceptance_tb` 验收 5 条 / `contract_pay_stage_tb` 付款阶段 10 条 / `contract_receive_stage_tb` 收款阶段 2 条；表间以 `contract_no` 关联，供多表 JOIN 查询
 - **制度语料（共 118 段）**：`rag_corpus.py` 22 段（财务口径/业务规则/背景）；`rag_corpus_ext.py` 15 段**脱敏行业扩展语料**（差旅住宿/伙食/补贴标准、报销审批流金额阈值、报销单据类型、合同台账数据字典、担保台账字段、项目云立项/健康度/风险流程）——来源为集团财务共享基础数据资料与项目云手册的脱敏提炼；`rag_corpus_pdf.py` **81 段项目云（YonBIP）业务手册 PDF 抽取摘要**（立项/预算/进度/收尾/分析/前期/文档/风险/智能助理/计划/资源，脱敏业务口径；原件不入库，仅本地学习）
 - **审批流规则引擎**：`approval_rules.py` 把审批口径做成确定性规则——经营性支出 ≤50 万走「分管领导→总经理」、>50 万加签「董事长」；投资/融资性支出到「董事长」（还本付息到总经理）；费用报销通用链 + 超额度加签董事长；按单位分档阈值（脱敏示例 单位A 40 万）
 - **Spark SQL 离线分析结果表**（运行 `spark_analytics.py` 生成；手工触发，可用 `ENABLE_SCHEDULER=1` 接定时调度）：`spark_contract_metrics` 8 行 × 34 列（合同基础信息 + 变更/验收/付款阶段/收款阶段聚合 + 变更占比/付款比例 + `flag_acceptance_missing` / `flag_over_settlement` / `flag_change_frequent` / `flag_change_ratio_high` / `flag_payment_over_limit` / `flag_approval_escalation` / `flag_pay_mismatch` + `etl_batch`）；`spark_project_summary` 5 行（项目级合同数/金额/已付/应付/已收/未收/风险标记数）；在线 Agent 优先读取，缺失时静默回退明细层
+- **公开数据 Spark 验证（独立规模验证线）**：`scripts/spark_sec_analysis.py` 对 SEC FSDS 抽样（8 个 ZIP 合计 933.0 MiB、每文件最多 10 万行，PySpark 3.5.9 / `local[2]`）实跑清洗、规则标注、Parquet 分区与 Spark SQL 聚合；不替代在线业务表，是抽样验证，不冒充 10GB 全量
 - **规模数据（可选）**：`python generate_ledger_synthetic.py --scale 100` 在基准 8 份合同之上按固定种子扩样（约 2.5 万份合同 / 16 万行明细），用于演示「数据量放大后 Spark 离线分析才有意义」；`--scale 1`（默认）与历史输出逐字一致
 
 ## 数据来源与合规边界
 
-- 表结构（字段 / 主外键 / 业务约束）与业务形态取自真实集团财务台账；**行数据全部虚构**——公司、项目、人名、金额均为造数。
-- 仓库内**不含任何真实企业数据与客户名称**；`data/` 已在 `.gitignore` 排除，数据由 `generate_synthetic_data.py` 固定 seed 生成、可复现。
-- 真实环境下应只在企业内网运行；公开仓库只放合成数据与脱敏知识语料。
+- **数据分层**：公开真实数据（SEC / USAspending，见 [docs/数据源与数据边界说明.md](docs/数据源与数据边界说明.md)）为数据画像与规模验证的主数据源；表结构（字段 / 主外键 / 业务约束）与业务形态取自真实集团财务台账，并由调研 + 公开财务模型调研补齐企业内部合同/付款 schema，再由**明确标注的合成演示数据**补行数据（公司、项目、人名、金额均为造数），不在公开美国数据上硬套企业口径。
+- **禁止编造与冒充**：不编造真实企业、真实合同、真实金额；合成数据只标为演示/合成，不冒充真实数据；SEC 公开财报 / USAspending 联邦合同授予数据不冒充中国企业内部合同/付款台账。
+- **客户敏感数据**：仓库内**不含任何真实企业数据与客户名称**；不使用客户/集团内部敏感数据，不把真实脱敏账套入库；`data/` 已在 `.gitignore` 排除，采集的公开数据目录在仓库外、不进 Git，由采集脚本记录 URL/许可/sha256 且可复核；演示数据由 `generate_synthetic_data.py` 固定 seed 生成、可复现。
+- **清洗标注与人工确认**：公开数据必须走 `scripts/clean_label_finance_data.py` 做数值/日期/单位校验、去重、异常隔离与规则预标注；规则预标注不是人工金标，异常/未映射/高风险项进人工复核队列，关键结论需人工确认。
+- **独立评审不自我验证**：数字以数据库执行结果、证据段、规则引擎为准，独立复核模型与主生成分离，分歧/失败/高风险转人工确认（`multi_agent.py` 默认关闭）；**评测集围绕主数据构建**，现有的 118 / 200 题成绩基于合成演示库，不冒充公开真实数据成绩。
+- 真实企业环境应只在企业内网运行；公开仓库只放脚本、文档、合成演示小数据与脱敏知识语料。
 
 ## 量化评估
 
@@ -318,7 +329,7 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 | **可追溯评估层（10 条）** | **10/10 = 100%**（`python eval_trace.py`：口径 / 来源表 / 数据截止 / SQL 四件套齐全；数据类 8 条 + 制度类 2 条） |
 | **幻觉 / 拒答压力集（20 条）** | **20/20 = 100%**（`python eval_hallucination.py`：实体不存在 5 / 指标不存在 5 / 超范围时间 4 / 库外语料 6；判分要求澄清、0 行或拒答，答案数字必须能在依据里找到；幻觉/越界作答率 0/20，报告见 `eval_hallucination_report.txt`） |
 | 前端冒烟（17 项） | **17/17**（`python smoke_ui.py`：无头 Edge 真点 5 个示例 + 命中行 + 样本弹层翻页/只看负值行 + 参考依据原文 + Agent 报告卡 + 无 JS 异常/console error/4xx/5xx） |
-| pytest 单测 | 104 项全过（17 个测试文件；护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退 + 监控告警 8 / RBAC 11 / 变更场景 7 / 定时调度 5 / 评估暴露问题修复 9 / 语义路由与口径 5 / 指标口径与可追溯 4 / 幻觉防线 6） |
+| pytest 单测 | 151 项全过（20 个测试文件；护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退 + 监控告警 8 / RBAC 11 / 变更场景 7 / 定时调度 5 / 评估暴露问题修复 9 / 语义路由与口径 5 / 指标口径与可追溯 4 / 幻觉防线 6） |
 | 并发压测 | 5 用户 × 2 轮仿真：10/10 成功、锚点 8/8、总墙钟 ~349s；**20 用户同时提问（SQL/审批/Agent/RAG/闲聊 各 4 人，共 1327 次请求）：修复前 13 受理 + 7 个 503、中位 111.3s、最慢 162.2s；首轮修复后 20/20 受理并完成、中位 113.8s、最慢 214.5s；最终加固（队列 30 + 审批快路径 + Agent 默认确定性 + LLM 超时 + 安全头 + 503 自动重试 + ETA）后 20/20 受理并完成、0 错/0 超时、中位 100.8s、最慢 159.3s，健康检查全程 ok**；同会话 429 / 队列满 503 均验证 |
 
 ## 项目结构
@@ -367,7 +378,7 @@ chatbi/
 ├── check_docs.py             # 文档数字自检（AST/import 实测代码数字比对 README / 评审材料）
 ├── demo.py                   # 三场景演示 → demo_out.txt
 ├── static/index.html         # 极光玻璃拟态前端（备份：index_aurora / index_magazine / index_classic.html）
-├── tests/                    # pytest 单测 104 项（17 个文件：护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度/口径/幻觉防线）
+├── tests/                    # pytest 单测 151 项（20 个文件：护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度/口径/幻觉防线/多 Agent 复核）
 ├── synthetic/                # 合成数据 CSV
 ├── rag_index/                # FAISS 索引
 ├── data/                     # 运行时 SQLite 状态库（不入库）
@@ -379,3 +390,4 @@ chatbi/
 ## License
 
 MIT © 2026 李世舟
+

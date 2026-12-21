@@ -1,11 +1,20 @@
+# 密钥与本地环境
 .env
+.env.*
+!.env.example
+
+# Git 与缓存
 .git
 .gitignore
-__pycache__
+__pycache__/
 *.pyc
+.pytest_cache/
+
+# 运行期数据与日志（容器内用命名卷持久化）
 data/
-tests/
-_dev_tools/
-*.md
-eval_report*.txt
+*.log
 demo_out.txt
+
+# 测试与文档不进入运行镜像
+tests/
+docs/

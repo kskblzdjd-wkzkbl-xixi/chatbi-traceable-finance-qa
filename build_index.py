@@ -1,38 +1,75 @@
-import hashlib
-import json
-import os
-import time
-from collections import Counter
+# -*- coding: utf-8 -*-
+"""构建 / 增量更新 CHATBI 知识库 FAISS 索引。
+
+用法：
+    python build_index.py                  # 全量重建（并写入 manifest）
+    python build_index.py --incremental    # 仅对新增/修改 chunk 调 embedding，复用未变 chunk 向量
+"""
+import argparse
+
+from langchain_community.vectorstores import FAISS
 
 from rag_corpus import CORPUS, domain_of
-from langchain_ollama import OllamaEmbeddings
-from langchain_community.vectorstores import FAISS
-emb = OllamaEmbeddings(model='bge-m3',base_url='http://127.0.0.1:11434')
-texts = [c['text'] for c in CORPUS]
-metas = [{'source': c['source'],'topic': c['topic'],'domain': domain_of(c)} for c in CORPUS]
-print(f'正在向量化 {len(texts)} 段语料（首次较慢，勿中断）...')
-store = FAISS.from_texts(texts,emb,metadatas=metas)
-store.save_local('rag_index')
-# 索引清单（数据版本管理）：语料数量/内容指纹/构建时间/领域分布，可追溯索引与语料是否一致
-index_meta = {'count': len(texts),
-              'corpus_hash': hashlib.sha256(''.join(texts).encode('utf-8')).hexdigest()[:16],
-              'embed_model': 'bge-m3',
-              'built_at': time.strftime('%Y-%m-%d %H:%M:%S'),
-              'domains': dict(Counter(m['domain'] for m in metas))}
-with open(os.path.join('rag_index', 'index_meta.json'), 'w', encoding='utf-8') as f:
-    json.dump(index_meta, f, ensure_ascii=False, indent=2)
-print('已保存 rag_index/ 索引；清单:', index_meta)
-probes = [
+import settings
+from incremental_index import update_index
+
+PROBES = [
     ("合同变更了钱怎么算？", "签证/变更"),
     ("甲方拖着不确认工程量怎么办？", "三方确认"),
     ("哪些付款必须领导签字才能走？", "签证/审批"),
     ("怎么防止对方虚开发票？", "发票管理"),
     ("为什么总价对不上不含税的数？", "税金计算"),
 ]
-for q, expect in probes:
-    hits = store.similarity_search_with_score(q,k=3)
-    print(f'\n[刁钻题] {q} (应命中：{expect})')
-    for i,(doc,score) in enumerate(hits,1):
-        print(f"  top{i}: {doc.metadata['topic']} | 得分{score:.3f} | {doc.page_content[:40]}...")
 
 
+def _run_probes(embeddings, index_dir):
+    """全量构建后的检索冒烟探针（会调用 embed_query；增量模式默认跳过）。"""
+    store = FAISS.load_local(index_dir, embeddings, allow_dangerous_deserialization=True)
+    for q, expect in PROBES:
+        hits = store.similarity_search_with_score(q, k=3)
+        print(f'\n[刁钻题] {q} (应命中：{expect})')
+        for i, (doc, score) in enumerate(hits, 1):
+            print(f"  top{i}: {doc.metadata['topic']} | 得分{score:.3f} | {doc.page_content[:40]}...")
+
+
+def main(argv=None, embeddings=None, corpus=None, index_dir=None, run_probes=None):
+    parser = argparse.ArgumentParser(description='构建/增量更新 CHATBI 知识库 FAISS 索引')
+    parser.add_argument('--incremental', action='store_true',
+                        help='增量更新：仅对新增/修改 chunk 调 embedding，复用未变 chunk 向量')
+    parser.add_argument('--index-dir', default=None, help='索引目录（默认 rag_index）')
+    args = parser.parse_args(argv)
+
+    corpus = CORPUS if corpus is None else corpus
+    index_dir = index_dir or args.index_dir or 'rag_index'
+    if embeddings is None:
+        embeddings = settings.make_embeddings()
+    print(f'Embedding 后端: provider={settings.EMBED_PROVIDER} model={settings.EMBED_MODEL}')
+
+    stats = update_index(
+        index_dir=index_dir,
+        corpus=corpus,
+        embeddings=embeddings,
+        embed_model=settings.EMBED_MODEL,
+        embed_provider=settings.EMBED_PROVIDER,
+        domain_fn=domain_of,
+        full=not args.incremental,
+    )
+    msg = (f"索引更新完成: mode={stats['mode']} total={stats['total']} "
+           f"unchanged={stats['unchanged']} added={stats['added']} "
+           f"modified={stats['modified']} deleted={stats['deleted']} "
+           f"embedded={stats['embedded']} embedding_calls={stats['embedding_calls']}")
+    if stats.get('fallback_reason'):
+        msg += f" fallback={stats['fallback_reason']}"
+    print(msg)
+    if stats.get('index_meta'):
+        print('已保存 rag_index/ 索引；清单:', stats['index_meta'])
+
+    if run_probes is None:
+        run_probes = not args.incremental
+    if run_probes:
+        _run_probes(embeddings, index_dir)
+    return stats
+
+
+if __name__ == '__main__':
+    main()

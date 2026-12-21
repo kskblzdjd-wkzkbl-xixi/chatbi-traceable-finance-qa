@@ -9,7 +9,9 @@ import urllib.request
 
 import pymysql
 
-from settings import DB, OLLAMA_URL, LLM_MODEL, EMBED_MODEL, HOST, PORT
+from settings import (DB, OLLAMA_URL, LLM_MODEL, EMBED_MODEL, HOST, PORT,
+                      LLM_PROVIDER, OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL,
+                      EMBED_PROVIDER, EMBED_BASE_URL, EMBED_API_KEY)
 from rag_corpus import CORPUS
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -59,21 +61,85 @@ def check_mysql():
         fail('MySQL 连接', str(e)[:160])
 
 
-def check_ollama():
-    try:
+_OLLAMA_NAMES = None
+
+
+def _ollama_names():
+    global _OLLAMA_NAMES
+    if _OLLAMA_NAMES is None:
         with urllib.request.urlopen(OLLAMA_URL.rstrip('/') + '/api/tags', timeout=5) as r:
             j = json.loads(r.read().decode('utf-8'))
-        names = {m.get('name', '') for m in j.get('models', [])}
-        missing = []
-        for need in (LLM_MODEL, EMBED_MODEL):
-            if not any(n == need or n.startswith(need + ':') for n in names):
-                missing.append(need)
+        _OLLAMA_NAMES = {m.get('name', '') for m in j.get('models', [])}
+    return _OLLAMA_NAMES
+
+
+def _openai_models(base_url, api_key=''):
+    base = (base_url or '').rstrip('/')
+    if not base:
+        raise ValueError('base_url 为空')
+    headers = {'Authorization': f'Bearer {api_key}'} if api_key else {}
+    urls = [base + '/models']
+    if not base.endswith('/v1'):
+        urls.append(base + '/v1/models')
+    last = None
+    for url in urls:
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return json.loads(r.read().decode('utf-8'))
+        except Exception as e:
+            last = e
+    raise last
+
+
+def _has_ollama_model(names, need):
+    return any(n == need or n.startswith(need + ':') for n in names)
+
+
+def check_llm():
+    if LLM_PROVIDER == 'openai':
+        missing = [k for k, v in (('OPENAI_BASE_URL', OPENAI_BASE_URL),
+                                  ('OPENAI_API_KEY', OPENAI_API_KEY),
+                                  ('OPENAI_MODEL', OPENAI_MODEL)) if not v]
         if missing:
-            fail('Ollama 模型', f'缺少模型 {missing}（ollama pull {missing[0]}）')
+            fail('LLM 配置', f'缺少 {missing}（DeepSeek / vLLM 等 OpenAI 兼容接口需要）')
         else:
-            ok('Ollama 模型', f'{LLM_MODEL} + {EMBED_MODEL} 就绪（共 {len(names)} 个模型）')
+            ok('LLM 配置', f'OpenAI 兼容 {OPENAI_BASE_URL} model={OPENAI_MODEL}')
+        return
+    try:
+        names = _ollama_names()
+        if not _has_ollama_model(names, LLM_MODEL):
+            fail('Ollama LLM', f'缺少模型 {LLM_MODEL}（ollama pull {LLM_MODEL}）')
+        else:
+            ok('Ollama LLM', f'{LLM_MODEL} 就绪（共 {len(names)} 个模型）')
     except Exception as e:
         fail('Ollama 服务', f'{OLLAMA_URL} 不可用: {str(e)[:120]}')
+
+
+def check_embedding():
+    if EMBED_PROVIDER == 'ollama':
+        try:
+            names = _ollama_names()
+            if not _has_ollama_model(names, EMBED_MODEL):
+                fail('Ollama Embedding', f'缺少模型 {EMBED_MODEL}（ollama pull {EMBED_MODEL}）')
+            else:
+                ok('Ollama Embedding', f'{EMBED_MODEL} 就绪')
+        except Exception as e:
+            fail('Ollama 服务', f'{OLLAMA_URL} 不可用: {str(e)[:120]}')
+        return
+    if EMBED_PROVIDER in ('xinference', 'openai'):
+        base = EMBED_BASE_URL or ('http://127.0.0.1:9997/v1' if EMBED_PROVIDER == 'xinference' else '')
+        if not base:
+            fail('Embedding 配置', 'EMBED_PROVIDER=openai 需要配置 EMBED_BASE_URL')
+            return
+        try:
+            key = EMBED_API_KEY or (OPENAI_API_KEY if EMBED_PROVIDER == 'openai' else 'local')
+            _openai_models(base, key)
+            ok('Embedding 服务', f'{EMBED_PROVIDER} 可达 {base} model={EMBED_MODEL}')
+        except Exception as e:
+            fail('Embedding 服务', f'{base} 不可用: {str(e)[:120]}')
+        return
+    fail('Embedding 配置', f'未知 EMBED_PROVIDER: {EMBED_PROVIDER}')
 
 
 def check_index():
@@ -107,9 +173,11 @@ def check_server():
 
 
 def main():
-    print(f'=== CHATBI 上线前自检（模型 {LLM_MODEL} / 嵌入 {EMBED_MODEL}）===')
+    llm_desc = f'{OPENAI_MODEL}（{LLM_PROVIDER}）' if LLM_PROVIDER == 'openai' else f'{LLM_MODEL}（ollama）'
+    print(f'=== CHATBI 上线前自检（LLM {llm_desc} / Embedding {EMBED_MODEL}（{EMBED_PROVIDER}））===')
     check_mysql()
-    check_ollama()
+    check_llm()
+    check_embedding()
     check_index()
     check_server()
     fails = [r for r in RESULTS if r[0] == 'FAIL']

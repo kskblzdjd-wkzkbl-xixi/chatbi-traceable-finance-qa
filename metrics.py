@@ -195,7 +195,7 @@ METRICS = [
         'keywords': ['审批阈值', '审批金额', '多少需要审批', '审批链', '超过多少', '谁审批', '需要谁审批', '审批'],
         'definition': '经营性支出 ≤50 万元：分管领导 → 总经理；>50 万元：加签董事长。部分单位按更低额度分档（单位A 40 万元）',
         'formula': 'approval_rules.OPERATING_LIMIT = 500000',
-        'source': 'approval_rules',
+        'source': 'approval_rules（规则引擎）',
         'owner': '财务部',
         'updated': '2026-12-19',
     },
