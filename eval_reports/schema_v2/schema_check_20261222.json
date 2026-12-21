@@ -1,0 +1,118 @@
+{
+  "ok": true,
+  "errors": [],
+  "tables": {
+    "approval_instance_tb": {
+      "columns": 29,
+      "unique_keys": 2,
+      "foreign_keys": 0,
+      "checks": 4
+    },
+    "approval_record_tb": {
+      "columns": 19,
+      "unique_keys": 2,
+      "foreign_keys": 1,
+      "checks": 2
+    },
+    "audit_log_tb": {
+      "columns": 20,
+      "unique_keys": 1,
+      "foreign_keys": 0,
+      "checks": 0
+    },
+    "contract_invoice_tb": {
+      "columns": 31,
+      "unique_keys": 2,
+      "foreign_keys": 2,
+      "checks": 5
+    },
+    "contract_line_tb": {
+      "columns": 33,
+      "unique_keys": 2,
+      "foreign_keys": 1,
+      "checks": 4
+    },
+    "contract_payment_plan_tb": {
+      "columns": 27,
+      "unique_keys": 3,
+      "foreign_keys": 1,
+      "checks": 5
+    },
+    "contract_payment_tb": {
+      "columns": 32,
+      "unique_keys": 2,
+      "foreign_keys": 4,
+      "checks": 4
+    },
+    "contract_receipt_tb": {
+      "columns": 32,
+      "unique_keys": 2,
+      "foreign_keys": 4,
+      "checks": 4
+    },
+    "contract_txn_tb": {
+      "columns": 31,
+      "unique_keys": 2,
+      "foreign_keys": 1,
+      "checks": 4
+    },
+    "invoice_line_tb": {
+      "columns": 30,
+      "unique_keys": 2,
+      "foreign_keys": 1,
+      "checks": 3
+    },
+    "party_tb": {
+      "columns": 26,
+      "unique_keys": 3,
+      "foreign_keys": 1,
+      "checks": 2
+    },
+    "payment_allocation_tb": {
+      "columns": 30,
+      "unique_keys": 2,
+      "foreign_keys": 5,
+      "checks": 5
+    },
+    "payment_ledger_tb": {
+      "columns": 35,
+      "unique_keys": 2,
+      "foreign_keys": 2,
+      "checks": 5
+    }
+  },
+  "table_count": 13,
+  "required_table_count": 13,
+  "views": {
+    "v_contract_balance": [
+      "contract_txn_tb",
+      "v_contract_payment_summary"
+    ],
+    "v_contract_payment_summary": [
+      "contract_payment_plan_tb",
+      "contract_payment_tb",
+      "contract_receipt_tb",
+      "payment_allocation_tb"
+    ],
+    "v_contract_txn_summary": [
+      "contract_txn_tb"
+    ]
+  },
+  "legacy_tables": [
+    "contract_tb",
+    "payment_tb",
+    "fin_report_tb",
+    "contract_main_tb",
+    "contract_change_tb",
+    "contract_party_tb",
+    "contract_acceptance_tb",
+    "contract_pay_stage_tb",
+    "contract_receive_stage_tb"
+  ],
+  "legacy_tables_untouched": true,
+  "constraints": {
+    "unique_keys": 27,
+    "foreign_keys": 23,
+    "checks": 47
+  }
+}

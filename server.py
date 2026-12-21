@@ -304,6 +304,7 @@ def _worker():
                         'metric': '', 'definition': '', 'formula': '',
                         'source_table': 'contract_main_tb / contract_change_tb / contract_acceptance_tb / contract_pay_stage_tb',
                         'data_as_of': metric_catalog.DATA_AS_OF,
+                        'data_batch': metric_catalog.DATA_BATCH,
                     },
                 }
             else:
@@ -486,6 +487,11 @@ class ReviewDecisionRequest(BaseModel):
     decision: str          # approved / rejected
     reviewer: str = ''
     note: str = ''
+    role: str = ''         # 可选：RBAC 开启时人工确认角色（admin/finance 可决定；auditor 只读）
+
+
+# RBAC 开启时允许执行人工确认决定的角色（auditor 只读，不能做审批决定）
+REVIEW_DECISION_ROLES = {'admin', 'finance'}
 
 
 @app.get('/api/review')
@@ -496,18 +502,24 @@ def list_reviews(request: Request, status: str = 'pending', limit: int = 50):
     if st not in ('pending', 'approved', 'rejected', 'all'):
         raise HTTPException(status_code=400, detail='status 只能为 pending/approved/rejected/all')
     items = state_store.list_review_items(None if st == 'all' else st, limit)
-    return {'status': st, 'items': items, **state_store.review_stats()}
+    return {'status': st, 'items': items,
+            'events': state_store.list_review_events(20), **state_store.review_stats()}
 
 
 @app.post('/api/review/{review_id}/decision')
 def decide_review(review_id: int, req: ReviewDecisionRequest, request: Request):
     # 关键位置人工确认：只有人通过该接口批准/驳回，记录 reviewer/note/时间
     _check_token(request)
+    if RBAC_ENABLED and (req.role or '').strip().lower() not in REVIEW_DECISION_ROLES:
+        raise HTTPException(
+            status_code=403,
+            detail='RBAC 开启时只有 admin/finance 可执行人工确认决定（auditor 只读）')
     decision = (req.decision or '').strip().lower()
     if decision not in ('approved', 'rejected'):
         raise HTTPException(status_code=400, detail='decision 只能为 approved 或 rejected')
     row = state_store.decide_review_item(
-        review_id, decision, (req.reviewer or '').strip() or 'human', (req.note or '').strip())
+        review_id, decision, (req.reviewer or '').strip() or 'human',
+        (req.note or '').strip(), (req.role or '').strip().lower())
     if row is None:
         raise HTTPException(status_code=404, detail='人工确认记录不存在')
     _log('INFO', 'review_decided', review_id=review_id, decision=decision,

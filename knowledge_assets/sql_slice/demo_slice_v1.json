@@ -1,0 +1,41 @@
+{
+  "schema_version": "sql-slice-v1",
+  "batch_id": "sqlslice-ff0b130084b1",
+  "rule_version": "sql-slice-v1",
+  "eval_ref_version": "public_finance_eval_v1",
+  "data_scope": "synthetic_demo_slice（合成演示数据，不是真实企业/客户数据）",
+  "online_mysql_policy": "在线 MySQL 只放演示切片；亿级数据走 Spark/Parquet",
+  "data_as_of": "2026-08-31",
+  "source_files": [
+    {
+      "path": "synthetic/contract_party.csv",
+      "sha256": "ce7c09384e8c7877b9d284952900be7220e042e0983d39cf55caa279bde6ff0c"
+    },
+    {
+      "path": "synthetic/contract_main.csv",
+      "sha256": "8ae6592b1d894c91edaadd6e620a0e4fed063477d53c7c630ee265c3195e3943"
+    },
+    {
+      "path": "synthetic/contract_change.csv",
+      "sha256": "b71146e733ee1995d63c8804cbf45e8b00f0ab1b4ae7eb28b69ed7d691d8b746"
+    },
+    {
+      "path": "synthetic/contract_pay_stage.csv",
+      "sha256": "147cfda9fa385d16f93ec687b0c40e2f81b02863c578b2b0b3aead72a042a836"
+    },
+    {
+      "path": "synthetic/contract_receive_stage.csv",
+      "sha256": "9b03872777dcfed90b18384275ae1fabc27576bf0cfff328b95a133afbcfb84f"
+    }
+  ],
+  "row_counts": {
+    "party_tb": 8,
+    "contract_txn_tb": 15,
+    "contract_payment_plan_tb": 10,
+    "contract_payment_tb": 10,
+    "contract_receipt_tb": 2,
+    "payment_allocation_tb": 12
+  },
+  "reconciliation_ok": true,
+  "generated_at": "2026-12-21T17:40:10.169300+00:00"
+}

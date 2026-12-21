@@ -14,7 +14,6 @@ from langchain_core.output_parsers import StrOutputParser
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
 
-from langchain_community.vectorstores import FAISS
 from settings import DB, OLLAMA_URL as OLLAMA, LLM_MODEL as MODEL, STATE_DB, RAG_TOP_K  # ← 配置统一从 settings 读取（.env 可覆盖）
 import settings  # ← LLM 适配层：按 settings.LLM_PROVIDER 切换 Ollama / OpenAI 兼容接口
 import schema_index   # ← schema 检索层：生成 SQL 前把候选表缩到 top-k（治"选错表/选表抖动"的根因）
@@ -226,12 +225,15 @@ rag_prompt = ChatPromptTemplate.from_messages([
 ])
 rag_chain = rag_prompt | llm | StrOutputParser()
 embeddings = settings.make_embeddings()  # Embedding 适配层：Ollama / Xinference / OpenAI 兼容接口
+# 向量库适配层：auto 优先 Qdrant（本地持久化），不可用时回退 FAISS 基线；两者都没有则 BM25 保底
+import vector_store
 try:
-    store = FAISS.load_local('rag_index', embeddings,
-                             allow_dangerous_deserialization=True)
+    VECTOR_BACKEND = vector_store.resolve_backend(settings.RAG_INDEX_DIR)
+    store = vector_store.load_store(settings.RAG_INDEX_DIR, embeddings, backend=VECTOR_BACKEND)
     VECTOR_OK = True
 except Exception:
     store = None
+    VECTOR_BACKEND = ''
     VECTOR_OK = False
 chat_chain = (
     ChatPromptTemplate.from_template('你是财务智能助手，简短友好回答。涉及具体金额/合同/项目数据时不要编造数字，可直接引导用户提出数据查询问题。\n{history_block}问题：{question}')

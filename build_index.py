@@ -7,8 +7,6 @@
 """
 import argparse
 
-from langchain_community.vectorstores import FAISS
-
 from rag_corpus import CORPUS, domain_of
 import settings
 from incremental_index import update_index
@@ -22,39 +20,60 @@ PROBES = [
 ]
 
 
-def _run_probes(embeddings, index_dir):
+def _run_probes(embeddings, index_dir, backend='faiss', qdrant_dir=None):
     """全量构建后的检索冒烟探针（会调用 embed_query；增量模式默认跳过）。"""
-    store = FAISS.load_local(index_dir, embeddings, allow_dangerous_deserialization=True)
+    import vector_store
+    store = vector_store.load_store(index_dir, embeddings, qdrant_dir=qdrant_dir, backend=backend)
     for q, expect in PROBES:
         hits = store.similarity_search_with_score(q, k=3)
         print(f'\n[刁钻题] {q} (应命中：{expect})')
         for i, (doc, score) in enumerate(hits, 1):
             print(f"  top{i}: {doc.metadata['topic']} | 得分{score:.3f} | {doc.page_content[:40]}...")
+    if hasattr(store, 'close'):
+        store.close()
 
 
 def main(argv=None, embeddings=None, corpus=None, index_dir=None, run_probes=None):
-    parser = argparse.ArgumentParser(description='构建/增量更新 CHATBI 知识库 FAISS 索引')
+    parser = argparse.ArgumentParser(description='构建/增量更新 CHATBI 知识库索引（FAISS 基线 / Qdrant 本地持久化）')
     parser.add_argument('--incremental', action='store_true',
                         help='增量更新：仅对新增/修改 chunk 调 embedding，复用未变 chunk 向量')
-    parser.add_argument('--index-dir', default=None, help='索引目录（默认 rag_index）')
+    parser.add_argument('--index-dir', default=None, help='FAISS 索引目录（默认 rag_index）')
+    parser.add_argument('--backend', default='faiss', choices=['faiss', 'qdrant'],
+                        help='向量库后端：faiss（默认基线）/ qdrant（本地持久化）')
+    parser.add_argument('--qdrant-dir', default=None, help='Qdrant 索引目录（默认 settings.QDRANT_DIR）')
     args = parser.parse_args(argv)
 
     corpus = CORPUS if corpus is None else corpus
-    index_dir = index_dir or args.index_dir or 'rag_index'
+    index_dir = index_dir or args.index_dir or settings.RAG_INDEX_DIR
+    qdrant_dir = args.qdrant_dir or settings.QDRANT_DIR
     if embeddings is None:
         embeddings = settings.make_embeddings()
-    print(f'Embedding 后端: provider={settings.EMBED_PROVIDER} model={settings.EMBED_MODEL}')
+    print(f'Embedding 后端: provider={settings.EMBED_PROVIDER} model={settings.EMBED_MODEL} backend={args.backend}')
 
-    stats = update_index(
-        index_dir=index_dir,
-        corpus=corpus,
-        embeddings=embeddings,
-        embed_model=settings.EMBED_MODEL,
-        embed_provider=settings.EMBED_PROVIDER,
-        domain_fn=domain_of,
-        full=not args.incremental,
-    )
-    msg = (f"索引更新完成: mode={stats['mode']} total={stats['total']} "
+    if args.backend == 'qdrant':
+        import qdrant_index
+        stats = qdrant_index.update_qdrant_index(
+            qdrant_dir,
+            corpus=corpus,
+            embeddings=embeddings,
+            embed_model=settings.EMBED_MODEL,
+            embed_provider=settings.EMBED_PROVIDER,
+            domain_fn=domain_of,
+            full=not args.incremental,
+        )
+        target_dir = qdrant_dir
+    else:
+        stats = update_index(
+            index_dir=index_dir,
+            corpus=corpus,
+            embeddings=embeddings,
+            embed_model=settings.EMBED_MODEL,
+            embed_provider=settings.EMBED_PROVIDER,
+            domain_fn=domain_of,
+            full=not args.incremental,
+        )
+        target_dir = index_dir
+    msg = (f"索引更新完成: backend={args.backend} mode={stats['mode']} total={stats['total']} "
            f"unchanged={stats['unchanged']} added={stats['added']} "
            f"modified={stats['modified']} deleted={stats['deleted']} "
            f"embedded={stats['embedded']} embedding_calls={stats['embedding_calls']}")
@@ -62,12 +81,12 @@ def main(argv=None, embeddings=None, corpus=None, index_dir=None, run_probes=Non
         msg += f" fallback={stats['fallback_reason']}"
     print(msg)
     if stats.get('index_meta'):
-        print('已保存 rag_index/ 索引；清单:', stats['index_meta'])
+        print(f'已保存 {target_dir} 索引；清单:', stats['index_meta'])
 
     if run_probes is None:
         run_probes = not args.incremental
     if run_probes:
-        _run_probes(embeddings, index_dir)
+        _run_probes(embeddings, index_dir, backend=args.backend, qdrant_dir=qdrant_dir)
     return stats
 
 

@@ -1,0 +1,501 @@
+{
+  "k": 5,
+  "faiss_dir": "C:\\Users\\26647\\Desktop\\CHATBI-github\\rag_index",
+  "qdrant_dir": "C:\\Users\\26647\\Desktop\\CHATBI-github\\rag_index_qdrant",
+  "qdrant_collection": "chatbi_kb_475fc34f",
+  "queries": 20,
+  "topk_order_same": 20,
+  "topk_set_same": 20,
+  "hit3_faiss": "20/20",
+  "hit3_qdrant": "20/20",
+  "latency_ms_faiss_avg": 0.268,
+  "latency_ms_faiss_max": 2.632,
+  "latency_ms_qdrant_avg": 1.072,
+  "latency_ms_qdrant_max": 6.159,
+  "note": "仅比较纯检索延迟（向量已预计算，不含 embedding 与 BM25/rerank）；本地单机小规模 118 块，不代表大规模性能",
+  "rows": [
+    {
+      "question": "对甲签证为什么要三方确认？",
+      "wants": [
+        "签证"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "签证",
+        "签证",
+        "收款",
+        "审批流",
+        "立项"
+      ],
+      "qdrant_topics": [
+        "签证",
+        "签证",
+        "收款",
+        "审批流",
+        "立项"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "过程结算和最终结算有什么区别？",
+      "wants": [
+        "结算"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "结算",
+        "结算",
+        "结算",
+        "付款",
+        "收款"
+      ],
+      "qdrant_topics": [
+        "结算",
+        "结算",
+        "结算",
+        "付款",
+        "收款"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "合同税金是怎么计算的？",
+      "wants": [
+        "税金"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "税金",
+        "结算",
+        "合同台账",
+        "立项",
+        "合同台账"
+      ],
+      "qdrant_topics": [
+        "税金",
+        "结算",
+        "合同台账",
+        "立项",
+        "合同台账"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "为什么付款要先票后付？",
+      "wants": [
+        "发票",
+        "付款"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "结算",
+        "发票",
+        "付款",
+        "付款",
+        "收款"
+      ],
+      "qdrant_topics": [
+        "结算",
+        "发票",
+        "付款",
+        "付款",
+        "收款"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "部级干部住宿标准是多少？",
+      "wants": [
+        "差旅标准"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "差旅标准",
+        "差旅标准",
+        "差旅标准",
+        "差旅标准",
+        "审批流"
+      ],
+      "qdrant_topics": [
+        "差旅标准",
+        "差旅标准",
+        "差旅标准",
+        "差旅标准",
+        "审批流"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "去西藏出差伙食补助是多少？",
+      "wants": [
+        "差旅标准"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "差旅标准",
+        "差旅标准",
+        "差旅标准",
+        "差旅标准",
+        "审批流"
+      ],
+      "qdrant_topics": [
+        "差旅标准",
+        "差旅标准",
+        "差旅标准",
+        "差旅标准",
+        "审批流"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "经营性支出超过50万元需要谁审批？",
+      "wants": [
+        "审批流"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "审批流",
+        "审批流",
+        "立项",
+        "签证",
+        "立项"
+      ],
+      "qdrant_topics": [
+        "审批流",
+        "审批流",
+        "立项",
+        "签证",
+        "立项"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "对公预付走什么单据？",
+      "wants": [
+        "报销单据"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "报销单据",
+        "付款",
+        "结算",
+        "发票",
+        "立项"
+      ],
+      "qdrant_topics": [
+        "报销单据",
+        "付款",
+        "结算",
+        "发票",
+        "立项"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "合同台账有哪些子表？",
+      "wants": [
+        "合同台账"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "合同台账",
+        "合同台账",
+        "项目分析",
+        "项目进度",
+        "项目分析"
+      ],
+      "qdrant_topics": [
+        "合同台账",
+        "合同台账",
+        "项目分析",
+        "项目进度",
+        "项目分析"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "担保管理有哪些关键字段？",
+      "wants": [
+        "担保"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "担保",
+        "项目风险",
+        "项目风险",
+        "项目风险",
+        "项目前期"
+      ],
+      "qdrant_topics": [
+        "担保",
+        "项目风险",
+        "项目风险",
+        "项目风险",
+        "项目前期"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "项目立项分哪几类？",
+      "wants": [
+        "项目立项"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "项目立项",
+        "项目立项",
+        "项目立项",
+        "项目立项",
+        "项目立项"
+      ],
+      "qdrant_topics": [
+        "项目立项",
+        "项目立项",
+        "项目立项",
+        "项目立项",
+        "项目立项"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "项目健康度报告看哪些指标？",
+      "wants": [
+        "项目健康度",
+        "项目智能助理",
+        "项目分析"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "项目健康度",
+        "项目智能助理",
+        "项目智能助理",
+        "项目分析",
+        "项目分析"
+      ],
+      "qdrant_topics": [
+        "项目健康度",
+        "项目智能助理",
+        "项目智能助理",
+        "项目分析",
+        "项目分析"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "项目风险管理包括哪些环节？",
+      "wants": [
+        "项目风险"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "项目风险",
+        "项目流程",
+        "项目风险",
+        "项目风险",
+        "项目立项"
+      ],
+      "qdrant_topics": [
+        "项目风险",
+        "项目流程",
+        "项目风险",
+        "项目风险",
+        "项目立项"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "智能项目周报能自动做什么？",
+      "wants": [
+        "项目智能助理"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "项目智能助理",
+        "项目健康度",
+        "项目智能助理",
+        "项目智能助理",
+        "项目智能助理"
+      ],
+      "qdrant_topics": [
+        "项目智能助理",
+        "项目健康度",
+        "项目智能助理",
+        "项目智能助理",
+        "项目智能助理"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "全面预算和项目预算有什么区别？",
+      "wants": [
+        "项目预算"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "项目预算",
+        "集采",
+        "项目预算",
+        "项目预算",
+        "项目流程"
+      ],
+      "qdrant_topics": [
+        "项目预算",
+        "集采",
+        "项目预算",
+        "项目预算",
+        "项目流程"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "项目收尾时服务类项目怎么验收？",
+      "wants": [
+        "项目收尾"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "项目收尾",
+        "收尾",
+        "项目收尾",
+        "项目收尾",
+        "结算"
+      ],
+      "qdrant_topics": [
+        "项目收尾",
+        "收尾",
+        "项目收尾",
+        "项目收尾",
+        "结算"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "项目资源管理提供哪些资源？",
+      "wants": [
+        "项目资源"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "项目资源",
+        "项目资源",
+        "项目文档",
+        "项目文档",
+        "项目进度"
+      ],
+      "qdrant_topics": [
+        "项目资源",
+        "项目资源",
+        "项目文档",
+        "项目文档",
+        "项目进度"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "项目工时填报有什么校验？",
+      "wants": [
+        "项目资源"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "项目资源",
+        "项目资源",
+        "项目资源",
+        "项目资源",
+        "项目进度"
+      ],
+      "qdrant_topics": [
+        "项目资源",
+        "项目资源",
+        "项目资源",
+        "项目资源",
+        "项目进度"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "项目计划适用于哪些行业？",
+      "wants": [
+        "项目计划"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "项目计划",
+        "项目预算",
+        "项目计划",
+        "项目预算",
+        "项目预算"
+      ],
+      "qdrant_topics": [
+        "项目计划",
+        "项目预算",
+        "项目计划",
+        "项目预算",
+        "项目预算"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    },
+    {
+      "question": "项目决算与结项有什么区别？",
+      "wants": [
+        "项目收尾"
+      ],
+      "order_same": true,
+      "set_same": true,
+      "faiss_topics": [
+        "收尾",
+        "项目收尾",
+        "项目收尾",
+        "项目收尾",
+        "项目收尾"
+      ],
+      "qdrant_topics": [
+        "收尾",
+        "项目收尾",
+        "项目收尾",
+        "项目收尾",
+        "项目收尾"
+      ],
+      "hit3_faiss": true,
+      "hit3_qdrant": true
+    }
+  ]
+}

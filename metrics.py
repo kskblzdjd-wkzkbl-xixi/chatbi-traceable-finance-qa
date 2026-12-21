@@ -12,10 +12,26 @@
 本文件就是「口径」的定义处：财务端在这里写口径，系统自动带出。
 DATA_AS_OF 为演示数据截止日期，可用环境变量 CHATBI_DATA_AS_OF 覆盖。
 """
+import json
 import os
 import re
 
 DATA_AS_OF = os.getenv('CHATBI_DATA_AS_OF', '2026-08-31')
+
+
+def _load_data_batch() -> str:
+    """演示切片数据批次：取 sql_slice 导入 manifest 的 batch_id；没有则为空。"""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        'knowledge_assets', 'sql_slice', 'demo_slice_v1.json')
+    try:
+        with open(path, encoding='utf-8') as f:
+            return str(json.load(f).get('batch_id') or '')
+    except Exception:
+        return ''
+
+
+# 数据批次可由环境变量覆盖，否则读 manifest；回答的「可追溯信息」会展示它
+DATA_BATCH = os.getenv('CHATBI_DATA_BATCH') or _load_data_batch()
 
 # 每个指标：name / keywords（问句关键词）/ definition（口径）/ formula（公式）/ source（来源表）
 METRICS = [
@@ -236,4 +252,5 @@ def trace_for(question: str, sql: str = '') -> dict:
         'owner': m['owner'] if m else '',
         'updated': m['updated'] if m else '',
         'data_as_of': DATA_AS_OF,
+        'data_batch': DATA_BATCH,
     }

@@ -35,36 +35,35 @@ from array import array
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
+REPO_ROOT = SCRIPT_DIR.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
-from clean_label_finance_data import parse_date, parse_iso_date  # noqa: E402
+# 统一规则源：版本、币种/单位白名单、日期、数值解析与质量标记均来自 finance_rules
+from finance_rules import (  # noqa: E402
+    ISO_CURRENCIES,
+    KNOWN_SPECIAL_UNITS,
+    RULES_VERSION,
+    UNIT_PER_SHARE_RE,
+    classify_unit,
+    parse_amount_flag,
+    parse_date,
+    parse_iso_date,
+)
 
 DEFAULT_DATA_DIR = Path(r"C:\Users\26647\Desktop\chatbi_public_data")
 DEFAULT_OUT_DIR = DEFAULT_DATA_DIR / "derived" / "full_audit"
-RULES_VERSION = "v2-full-20261221"
 
 STATEMENT_CN = {
     "BS": "资产负债表", "IS": "利润表", "CF": "现金流量表",
     "EQ": "所有者权益变动表", "CI": "综合收益表", "SI": "补充信息表", "UN": "未分类",
 }
-
-ISO_CURRENCIES = {
-    "USD", "EUR", "GBP", "CAD", "AUD", "JPY", "CNY", "CHF", "HKD", "INR", "BRL",
-    "KRW", "SGD", "NZD", "SEK", "NOK", "DKK", "ZAR", "MXN", "TWD", "PLN", "TRY",
-    "RUB", "ILS", "AED", "SAR", "THB", "IDR", "MYR", "PHP", "VND", "CZK", "HUF",
-    "CLP", "COP", "PEN", "ARS", "RON", "BGN", "ISK", "UAH", "EGP", "NGN", "KES",
-    "PKR", "BDT", "LKR",
-}
-KNOWN_SPECIAL_UNITS = {
-    "SHARES", "PURE", "%", "USD/SHARES", "USD/SHARE", "PERCENT", "PERCENTAGE",
-    "USD/SHARES/UNIT",
-}
-UNIT_PER_SHARE_RE = re.compile(r"^[A-Z]{3}/(SHARES?|SHARE)$")
 
 CONCEPT_ROLE_CN = {
     "Assets": "资产", "AssetsCurrent": "流动资产",
@@ -114,17 +113,6 @@ def classify_role(tag: str) -> str:
     return "other"
 
 
-def classify_unit(uom: str) -> str:
-    u = (uom or "").strip().upper()
-    if not u:
-        return "missing"
-    if u in ISO_CURRENCIES:
-        return "currency"
-    if u in KNOWN_SPECIAL_UNITS or UNIT_PER_SHARE_RE.match(u):
-        return "other_known"
-    return "unknown"
-
-
 AMOUNT_BUCKETS = ("missing", "negative", "zero", "<1e3", "1e3~1e6", "1e6~1e9", "1e9~1e12", ">=1e12")
 
 
@@ -144,26 +132,6 @@ def amount_bucket(v: Decimal | None) -> str:
     if v < Decimal("1000000000000"):
         return "1e9~1e12"
     return ">=1e12"
-
-
-def parse_amount_flag(raw: str) -> tuple[Decimal | None, str]:
-    """返回 (Decimal|None, status)；status = ok / missing / invalid。"""
-    s = (raw or "").strip()
-    if not s:
-        return None, "missing"
-    try:
-        v = Decimal(s)
-    except InvalidOperation:
-        cleaned = s.replace(",", "").replace("$", "").replace(" ", "")
-        if not cleaned:
-            return None, "missing"
-        try:
-            v = Decimal(cleaned)
-        except InvalidOperation:
-            return None, "invalid"
-    if not v.is_finite():
-        return None, "invalid"
-    return v, "ok"
 
 
 def _merge_counter(dst: dict, src: dict) -> None:

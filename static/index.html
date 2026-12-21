@@ -464,6 +464,7 @@
     if (p.definition) h += '<div class="prov-row"><span class="prov-key">口径</span><span class="prov-val">' + esc(p.definition) + '</span></div>';
     if (p.source_table) h += '<div class="prov-row"><span class="prov-key">来源表</span><span class="prov-val prov-src">' + esc(p.source_table) + '</span></div>';
     if (p.data_as_of) h += '<div class="prov-row"><span class="prov-key">数据截止</span><span class="prov-val">' + esc(p.data_as_of) + '</span></div>';
+    if (p.data_batch) h += '<div class="prov-row"><span class="prov-key">数据批次</span><span class="prov-val">' + esc(p.data_batch) + '</span></div>';
     if (sql) h += '<div class="prov-row"><span class="prov-key">命中行</span><span class="prov-val"><a href="javascript:void(0)" class="prov-link prov-hit">[查看本次查询命中的行]</a></span></div>';
     card.innerHTML = h;
 

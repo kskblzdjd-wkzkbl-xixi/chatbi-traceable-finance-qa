@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CHATBI 人工确认台</title>
+<style>
+  :root { --bg:#f5f7fb; --card:#fff; --line:#e3e8f0; --text:#1f2937; --muted:#6b7280;
+          --primary:#2563eb; --ok:#059669; --warn:#b45309; --danger:#dc2626; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  header { background:#0f172a; color:#fff; padding:14px 20px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:18px; font-weight:600; }
+  header .sub { color:#94a3b8; font-size:13px; }
+  .wrap { max-width:1080px; margin:0 auto; padding:18px 16px 60px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  label { font-size:13px; color:var(--muted); }
+  input[type=text], input[type=password], select, textarea {
+    border:1px solid #cbd5e1; border-radius:7px; padding:7px 9px; font-size:14px; color:var(--text); background:#fff;
+  }
+  input[type=password] { width:200px; }
+  button { border:1px solid #cbd5e1; background:#fff; color:var(--text); border-radius:7px;
+           padding:7px 13px; font-size:14px; cursor:pointer; }
+  button:hover { background:#f1f5f9; }
+  button.primary { background:var(--primary); border-color:var(--primary); color:#fff; }
+  button.primary:hover { background:#1d4ed8; }
+  button.approve { background:var(--ok); border-color:var(--ok); color:#fff; }
+  button.reject { background:var(--danger); border-color:var(--danger); color:#fff; }
+  button:disabled { opacity:.55; cursor:not-allowed; }
+  .stats { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--muted); }
+  .stats b { color:var(--text); font-size:15px; }
+  .notice { font-size:12px; color:var(--muted); margin-top:8px; line-height:1.6; }
+  #error { display:none; margin-bottom:12px; padding:9px 12px; border-radius:8px;
+           background:#fef2f2; color:#991b1b; border:1px solid #fecaca; font-size:13px; }
+  #error.show { display:block; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+  .card-head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+  .badge { font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid transparent; }
+  .badge.pending { background:#fef3c7; color:#92400e; border-color:#fde68a; }
+  .badge.approved { background:#d1fae5; color:#065f46; border-color:#a7f3d0; }
+  .badge.rejected { background:#fee2e2; color:#991b1b; border-color:#fecaca; }
+  .rid { font-weight:700; font-size:15px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .human-flag { margin:8px 0; padding:8px 10px; border-radius:8px; background:#fff7ed;
+                border:1px solid #fed7aa; color:var(--warn); font-size:13px; font-weight:600; }
+  .q { font-size:15px; font-weight:600; margin:6px 0; word-break:break-word; }
+  .answer { white-space:pre-wrap; word-break:break-word; background:#f8fafc; border:1px solid var(--line);
+            border-radius:8px; padding:9px 11px; font-size:13.5px; max-height:220px; overflow:auto; margin:6px 0; }
+  .sql { white-space:pre-wrap; word-break:break-word; background:#0f172a; color:#e2e8f0; border-radius:8px;
+         padding:9px 11px; font-size:12.5px; font-family:Consolas, Menlo, monospace; margin:6px 0; overflow:auto; }
+  .meta { margin:8px 0; font-size:13px; line-height:1.7; }
+  .meta .k { color:var(--muted); }
+  .reviewers { margin:6px 0 0; padding-left:18px; font-size:13px; line-height:1.6; }
+  .actions { margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); display:flex;
+             gap:8px; align-items:center; flex-wrap:wrap; }
+  .actions textarea { flex:1; min-width:220px; height:38px; resize:vertical; }
+  .decision-info { margin-top:8px; font-size:12.5px; color:var(--muted); }
+  .empty { text-align:center; color:var(--muted); padding:36px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CHATBI 人工确认台</h1>
+  <span class="sub">多 Agent 复核 / 高风险结果人工审批（requires_human 必须由人确认）</span>
+</header>
+<div class="wrap">
+  <div id="error"></div>
+
+  <div class="panel">
+    <div class="row">
+      <label for="token">访问口令</label>
+      <input id="token" type="password" autocomplete="off" placeholder="输入口令后保存（可选）">
+      <button id="save-token" type="button">保存口令</button>
+      <label for="status-filter">状态</label>
+      <select id="status-filter">
+        <option value="pending" selected>pending（待确认）</option>
+        <option value="all">all（全部）</option>
+        <option value="approved">approved（已通过）</option>
+        <option value="rejected">rejected（已驳回）</option>
+      </select>
+      <button id="refresh" class="primary" type="button">刷新列表</button>
+      <span id="token-state" class="muted"></span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label for="reviewer">审核人 reviewer</label>
+      <input id="reviewer" type="text" placeholder="例如 finance / auditor" style="width:220px">
+      <label for="role">角色 role</label>
+      <select id="role">
+        <option value="admin" selected>admin（管理员，可审批）</option>
+        <option value="finance">finance（财务经办，可审批）</option>
+        <option value="auditor">auditor（审计，只读）</option>
+      </select>
+      <span class="muted">留空时后端默认记为 human；RBAC 开启时只有 admin/finance 可审批</span>
+    </div>
+    <div class="stats" id="stats" style="margin-top:10px"></div>
+    <div class="notice">
+      仅展示人工确认队列中的记录，本页面不会自动批准任何结果；必须由审核人填写 reviewer / note 后
+      手动点击「批准」或「驳回」才会调用人工确认接口。口令只保存在本机浏览器 localStorage，
+      请求通过 X-Access-Token 请求头发送。
+    </div>
+  </div>
+
+  <div id="list"><div class="empty">加载中…</div></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var TOKEN_KEY = 'chatbi_token';
+  var tokenInput = document.getElementById('token');
+  var tokenState = document.getElementById('token-state');
+  var reviewerInput = document.getElementById('reviewer');
+  var roleSelect = document.getElementById('role');
+  var statusFilter = document.getElementById('status-filter');
+  var listEl = document.getElementById('list');
+  var statsEl = document.getElementById('stats');
+  var errorEl = document.getElementById('error');
+
+  // ?token= 兼容入口：取到口令后存入 localStorage 并从地址栏抹掉，避免停留在历史/Referer 中
+  try {
+    var query = new URLSearchParams(window.location.search);
+    var qToken = query.get('token');
+    if (qToken) {
+      localStorage.setItem(TOKEN_KEY, qToken);
+      if (window.history && window.history.replaceState) {
+        query.delete('token');
+        var rest = query.toString();
+        window.history.replaceState({}, document.title, window.location.pathname + (rest ? '?' + rest : '') + window.location.hash);
+      }
+    }
+  } catch (e) { /* 忽略本地存储/URL 不可用 */ }
+
+  function getToken() {
+    var typed = (tokenInput.value || '').trim();
+    if (typed) return typed;
+    try { return (localStorage.getItem(TOKEN_KEY) || '').trim(); } catch (e) { return ''; }
+  }
+
+  function refreshTokenState() {
+    var has = false;
+    try { has = !!(localStorage.getItem(TOKEN_KEY) || '').trim(); } catch (e) { has = false; }
+    tokenState.textContent = has ? '已保存访问口令（本机浏览器）' : '未设置访问口令（服务端未启用口令时可留空）';
+  }
+
+  function saveToken() {
+    var v = (tokenInput.value || '').trim();
+    if (!v) {
+      try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+      tokenInput.value = '';
+      refreshTokenState();
+      return;
+    }
+    try { localStorage.setItem(TOKEN_KEY, v); } catch (e) {}
+    tokenInput.value = '';
+    refreshTokenState();
+  }
+
+  function showError(msg) {
+    if (!msg) { errorEl.className = ''; errorEl.textContent = ''; return; }
+    errorEl.className = 'show';
+    errorEl.textContent = msg;
+  }
+
+  function esc(v) {
+    return String(v === null || v === undefined ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function api(path, options) {
+    var opts = options || {};
+    var headers = { 'Content-Type': 'application/json' };
+    var token = getToken();
+    if (token) headers['X-Access-Token'] = token;
+    return fetch(path, {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: opts.body
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) {
+          var detail = data && data.detail ? String(data.detail) : ('HTTP ' + res.status);
+          throw new Error(detail);
+        }
+        return data;
+      });
+    });
+  }
+
+  function fmtTime(ts) {
+    if (!ts) return '-';
+    try { return new Date(ts * 1000).toLocaleString(); } catch (e) { return String(ts); }
+  }
+
+  function renderStats(data) {
+    statsEl.innerHTML =
+      '<span>待确认 <b>' + esc(data.review_pending || 0) + '</b></span>' +
+      '<span>已通过 <b>' + esc(data.review_approved || 0) + '</b></span>' +
+      '<span>已驳回 <b>' + esc(data.review_rejected || 0) + '</b></span>' +
+      '<span>总计 <b>' + esc(data.review_total || 0) + '</b></span>';
+  }
+
+  function metaSummary(meta) {
+    meta = meta || {};
+    var rows = [];
+    function add(k, v) { if (v !== undefined && v !== null && v !== '') rows.push('<span class="k">' + esc(k) + '：</span>' + esc(v)); }
+    add('verdict', meta.verdict);
+    add('consensus', meta.consensus);
+    add('deterministic_pass', meta.deterministic_pass);
+    add('human_confirmation', meta.human_confirmation);
+    add('reason', meta.reason);
+    return rows.length ? rows.join('<br>') : '<span class="muted">无附加判定信息</span>';
+  }
+
+  function reviewersHtml(meta) {
+    var reviewers = (meta && meta.reviewers) || [];
+    if (!reviewers.length) return '';
+    var lis = reviewers.map(function (r) {
+      var reasons = (r.reasons || []).join('；');
+      var num = r.numeric_issue ? '（numeric_issue）' : '';
+      return '<li><b>' + esc(r.model || 'reviewer') + '</b>：' + esc(r.verdict || '') + esc(num) +
+             (reasons ? ' — ' + esc(reasons) : '') + '</li>';
+    }).join('');
+    return '<div class="muted" style="margin-top:6px">复核模型：</div><ul class="reviewers">' + lis + '</ul>';
+  }
+
+  function cardHtml(item) {
+    var meta = item.meta || {};
+    var status = item.status || 'pending';
+    var needsHuman = !!meta.requires_human || meta.human_confirmation === 'pending' || status === 'pending';
+    var humanFlag = '';
+    if (needsHuman) {
+      humanFlag = '<div class="human-flag">requires_human：该结果需要人工确认，系统不会自动批准；请审核后手动通过或驳回。</div>';
+    }
+    var sqlHtml = item.sql ? '<div class="muted">SQL：</div><div class="sql">' + esc(item.sql) + '</div>' : '';
+    var actions = '';
+    if (status === 'pending') {
+      actions =
+        '<div class="actions">' +
+          '<textarea class="note-input" placeholder="审核备注 note（可选，例如：已核对源表金额）"></textarea>' +
+          '<button type="button" class="approve" data-action="approved">批准 approve</button>' +
+          '<button type="button" class="reject" data-action="rejected">驳回 reject</button>' +
+        '</div>';
+    } else {
+      actions =
+        '<div class="decision-info">已由 <b>' + esc(item.reviewer || '-') + '</b> 于 ' +
+        esc(fmtTime(item.decided_ts)) + ' 处理' +
+        (item.decision_note ? '，备注：' + esc(item.decision_note) : '') + '</div>';
+    }
+    return '' +
+      '<div class="card" data-id="' + esc(item.id) + '">' +
+        '<div class="card-head">' +
+          '<span class="rid">#' + esc(item.id) + '</span>' +
+          '<span class="badge ' + esc(status) + '">' + esc(status) + '</span>' +
+          '<span class="muted">intent: ' + esc(item.intent || '-') + '</span>' +
+          '<span class="muted">job: ' + esc(item.job_id || '-') + '</span>' +
+          '<span class="muted">session: ' + esc(item.session_id || '-') + '</span>' +
+          '<span class="muted">' + esc(fmtTime(item.ts)) + '</span>' +
+        '</div>' +
+        humanFlag +
+        '<div class="q">问题：' + esc(item.question || '') + '</div>' +
+        '<div class="muted">回答摘要：</div>' +
+        '<div class="answer">' + esc(item.answer || '（空）') + '</div>' +
+        sqlHtml +
+        '<div class="meta">' + metaSummary(meta) + '</div>' +
+        reviewersHtml(meta) +
+        actions +
+      '</div>';
+  }
+
+  function decide(reviewId, decision, card) {
+    var noteEl = card.querySelector('.note-input');
+    var note = noteEl ? (noteEl.value || '').trim() : '';
+    var reviewer = (reviewerInput.value || '').trim() || 'human';
+    var buttons = card.querySelectorAll('button[data-action]');
+    for (var i = 0; i < buttons.length; i++) buttons[i].disabled = true;
+    showError('');
+    api('/api/review/' + encodeURIComponent(reviewId) + '/decision', {
+      method: 'POST',
+      body: JSON.stringify({ decision: decision, reviewer: reviewer, note: note,
+                             role: (roleSelect && roleSelect.value) || '' })
+    }).then(function () {
+      return loadReviews();
+    }).catch(function (err) {
+      for (var j = 0; j < buttons.length; j++) buttons[j].disabled = false;
+      showError('提交失败：' + err.message);
+    });
+  }
+
+  function loadReviews() {
+    var status = statusFilter.value || 'pending';
+    showError('');
+    return api('/api/review?status=' + encodeURIComponent(status) + '&limit=100')
+      .then(function (data) {
+        renderStats(data);
+        var items = data.items || [];
+        if (!items.length) {
+          listEl.innerHTML = '<div class="empty">当前状态下没有记录</div>';
+          return;
+        }
+        listEl.innerHTML = items.map(cardHtml).join('');
+        var cards = listEl.querySelectorAll('.card');
+        for (var i = 0; i < cards.length; i++) {
+          (function (card) {
+            var btns = card.querySelectorAll('button[data-action]');
+            for (var k = 0; k < btns.length; k++) {
+              btns[k].addEventListener('click', function (ev) {
+                var decision = ev.currentTarget.getAttribute('data-action');
+                decide(card.getAttribute('data-id'), decision, card);
+              });
+            }
+          })(cards[i]);
+        }
+      })
+      .catch(function (err) {
+        listEl.innerHTML = '<div class="empty">加载失败</div>';
+        showError('加载人工确认列表失败：' + err.message);
+      });
+  }
+
+  document.getElementById('save-token').addEventListener('click', saveToken);
+  document.getElementById('refresh').addEventListener('click', loadReviews);
+  statusFilter.addEventListener('change', loadReviews);
+  refreshTokenState();
+  loadReviews();
+})();
+</script>
+</body>
+</html>

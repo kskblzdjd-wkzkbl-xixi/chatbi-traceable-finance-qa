@@ -15,3 +15,8 @@ demo_out.txt
 data/
 .pytest_cache/
 *.log
+
+# Qdrant 本地持久化索引与更新产物（可由 scripts/migrate_faiss_to_qdrant.py 从 rag_index 生成）
+rag_index_qdrant/
+rag_index/_backups/
+rag_index/update_history.jsonl

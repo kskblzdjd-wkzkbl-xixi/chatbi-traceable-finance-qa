@@ -1,0 +1,51 @@
+{
+  "schema_version": "asset-manifest-v1",
+  "assets": {
+    "metric_alias": {
+      "path": "knowledge_assets/dim_metric_alias.json",
+      "sha256": "82a9a77a3bacf2477c5cfcfe1ff75b0862d69290bd75f6d38fc1010c6e7201d6",
+      "bytes": 32855,
+      "stats": {
+        "total_candidates": 100,
+        "mapped_seed": 41,
+        "candidate_manual_review": 59,
+        "manual_confirmed": 0
+      }
+    },
+    "public_eval_v1": {
+      "path": "knowledge_assets/public_eval/public_finance_eval_v1.jsonl",
+      "sha256": "4d05538e73b810e4e1a29cdb551b474d0abd115700cd54c0efb36ecfd3758511",
+      "bytes": 177564,
+      "lines": 51,
+      "dataset_version": "public_finance_eval_v1",
+      "meta_sha256": "e60210a0cad3322592b76443fe65dbbad92344554ddedfbd685f8a8e972bf3d3"
+    },
+    "sql_slice_demo_v1": {
+      "path": "knowledge_assets/sql_slice/demo_slice_v1.json",
+      "sha256": "3b52d6d60f8a091263d6d22e42b454890fc2d53da000826505f3a353cecc00b7",
+      "bytes": 1446,
+      "batch_id": "sqlslice-ff0b130084b1",
+      "rule_version": "sql-slice-v1",
+      "eval_ref_version": "public_finance_eval_v1",
+      "row_counts": {
+        "party_tb": 8,
+        "contract_txn_tb": 15,
+        "contract_payment_plan_tb": 10,
+        "contract_payment_tb": 10,
+        "contract_receipt_tb": 2,
+        "payment_allocation_tb": 12
+      },
+      "reconciliation_ok": true
+    },
+    "rag_corpus": {
+      "count": 118,
+      "content_hash": "5e5c7948d5595485b1f38d74202ea03c78bd8544eba9769ae2a31cb21008d675",
+      "policy_version": "v1",
+      "policy_ok": true,
+      "per_domain": {
+        "财务制度": 33,
+        "项目云手册": 85
+      }
+    }
+  }
+}

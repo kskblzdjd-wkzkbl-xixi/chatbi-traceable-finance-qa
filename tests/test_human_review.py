@@ -32,6 +32,48 @@ def test_state_store_review_queue_roundtrip():
     assert state_store.decide_review_item(99999999, 'approved') is None
 
 
+def test_review_events_audit_log_roundtrip():
+    job_id = 'test-review-events-' + uuid.uuid4().hex[:10]
+    rid = state_store.add_review_item(
+        job_id, 's-e', '合同金额多少', {'intent': 'sql', 'answer': '123'},
+        {'verdict': 'flag', 'requires_human': True})
+    done = state_store.decide_review_item(rid, 'rejected', 'auditor_a', '备注-y', role='auditor')
+    assert done['status'] == 'rejected'
+    evs = [e for e in state_store.list_review_events(200) if e['review_id'] == rid]
+    assert [e['action'] for e in evs] == ['rejected', 'enqueued']
+    assert evs[0]['reviewer'] == 'auditor_a' and evs[0]['role'] == 'auditor'
+    assert evs[0]['note'] == '备注-y' and evs[0]['job_id'] == job_id
+    assert evs[1]['action'] == 'enqueued' and evs[1]['reviewer'] == 'system'
+
+
+def test_review_decision_role_gate_when_rbac_enabled(monkeypatch):
+    monkeypatch.setattr(server, 'RBAC_ENABLED', True)
+    rid = state_store.add_review_item(
+        'test-rbac-rev-' + uuid.uuid4().hex[:10], 's-r', 'q',
+        {'intent': 'sql', 'answer': '1'}, {'verdict': 'flag', 'requires_human': True})
+    with TestClient(server.app) as client:
+        # 未带 role / auditor 只读角色都不能审批
+        assert client.post(f'/api/review/{rid}/decision',
+                           json={'decision': 'approved', 'reviewer': 'x'}).status_code == 403
+        assert client.post(f'/api/review/{rid}/decision',
+                           json={'decision': 'approved', 'reviewer': 'x', 'role': 'auditor'}).status_code == 403
+        ok = client.post(f'/api/review/{rid}/decision',
+                         json={'decision': 'approved', 'reviewer': 'x', 'role': 'finance'})
+        assert ok.status_code == 200 and ok.json()['item']['status'] == 'approved'
+        listing = client.get('/api/review?status=all&limit=200').json()
+        assert any(e['review_id'] == rid and e['action'] == 'approved' and e['role'] == 'finance'
+                   for e in listing['events'])
+    # RBAC 关闭时保持旧行为：不传 role 也可审批
+    monkeypatch.setattr(server, 'RBAC_ENABLED', False)
+    rid2 = state_store.add_review_item(
+        'test-rbac-rev-' + uuid.uuid4().hex[:10], 's-r', 'q',
+        {'intent': 'sql', 'answer': '1'}, {'verdict': 'flag', 'requires_human': True})
+    with TestClient(server.app) as client:
+        ok2 = client.post(f'/api/review/{rid2}/decision',
+                          json={'decision': 'rejected', 'reviewer': 'human'})
+        assert ok2.status_code == 200 and ok2.json()['item']['status'] == 'rejected'
+
+
 def test_multi_agent_flagged_result_enters_review_api(monkeypatch):
     monkeypatch.setattr(server.settings, 'MULTI_AGENT_ENABLED', True)
     monkeypatch.setattr(server, '_multi_agent_review', lambda q, r: {

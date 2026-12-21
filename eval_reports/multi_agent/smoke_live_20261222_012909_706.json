@@ -1,0 +1,123 @@
+{
+  "mode": "live",
+  "status": "ok",
+  "started_at": "2026-12-22T01:28:15",
+  "duration_s": 54.314,
+  "question": "合同 HT-2026-001 的付款合计是多少？",
+  "provider": "ollama",
+  "model": "qwen3:8b",
+  "reviewers": "ollama/qwen3:8b,ollama/qwen3:4b",
+  "timeout_s": 300.0,
+  "result": {
+    "answer": "800000.00",
+    "source": "SQL查询 1 行",
+    "intent": "sql",
+    "sql": "SELECT SUM(contract_pay_stage_tb.pay_amount) FROM contract_pay_stage_tb WHERE contract_pay_stage_tb.contract_no='HT-2026-001'",
+    "sources": []
+  },
+  "multi_agent": {
+    "enabled": true,
+    "framework": "financial_qa_multi_agent_v1",
+    "plan": {
+      "question": "合同 HT-2026-001 的付款合计是多少？",
+      "intent": "sql",
+      "framework": "financial_qa_multi_agent_v1",
+      "steps": [
+        {
+          "agent": "sql_generator",
+          "purpose": "生成查询合同HT-2026-001付款合计的SQL语句"
+        },
+        {
+          "agent": "human_review",
+          "purpose": "关键结果人工确认"
+        }
+      ],
+      "required_checks": [
+        "sql_readonly_whitelist",
+        "number_grounding",
+        "evidence_coverage",
+        "human_confirmation"
+      ],
+      "risk_notes": [
+        "需确认合同编号HT-2026-001在数据库中存在且权限允许访问",
+        "付款合计可能涉及多笔交易需确保计算完整性",
+        "建议补充人工确认关键合同金额"
+      ],
+      "planner_source": "llm"
+    },
+    "deterministic_checks": [
+      {
+        "name": "answer_present",
+        "passed": true,
+        "detail": "回答非空"
+      },
+      {
+        "name": "source_present",
+        "passed": true,
+        "detail": "SQL查询 1 行"
+      },
+      {
+        "name": "sql_present",
+        "passed": true,
+        "detail": "SQL 已生成"
+      },
+      {
+        "name": "db_execution_truth",
+        "passed": true,
+        "detail": "数字来自数据库执行结果"
+      },
+      {
+        "name": "human_confirmation",
+        "passed": false,
+        "detail": "高风险/关键数字，需要用户确认"
+      }
+    ],
+    "deterministic_pass": true,
+    "reviewers": [
+      {
+        "model": "ollama/qwen3:8b",
+        "verdict": "flag",
+        "numeric_issue": true,
+        "reasons": [
+          "SQL查询结果未提供证据支持数字800000.00",
+          "证据数量显示为0表明缺乏数据支撑"
+        ],
+        "suggested_fix": "执行SQL查询验证合同HT-2026-001的付款合计金额，并确认数据来源"
+      },
+      {
+        "model": "ollama/qwen3:4b",
+        "verdict": "flag",
+        "numeric_issue": true,
+        "reasons": [
+          "无依据数字：证据数量为0，没有数据库执行结果支持800000.00"
+        ],
+        "suggested_fix": "运行SQL查询：SELECT SUM(contract_pay_stage_tb.pay_amount) FROM contract_pay_stage_tb WHERE contract_pay_stage_tb.contract_no='HT-2026-001'"
+      }
+    ],
+    "consensus": "flag",
+    "verdict": "flag",
+    "requires_human": true,
+    "human_confirmation": "pending",
+    "reason": "存在模型分歧/复核标记/复核失败",
+    "note": "LLM 复核不是数字真值；SQL 以数据库执行结果、RAG 以证据段、高风险以人工确认为准"
+  },
+  "error": null,
+  "output_file": "eval_reports\\multi_agent\\smoke_live_20261222_012909_706.json",
+  "reviewer_specs": [
+    "ollama/qwen3:8b",
+    "ollama/qwen3:4b"
+  ],
+  "ollama": {
+    "ok": true,
+    "detail": "qwen3:8b,bge-m3:latest,qwen3:4b"
+  },
+  "mysql": {
+    "ok": true,
+    "detail": "ok"
+  },
+  "config_snapshot": {
+    "ollama_url": "http://127.0.0.1:11434",
+    "llm_provider": "ollama",
+    "multi_agent_enabled": false
+  }
+}

@@ -11,3 +11,4 @@ uvicorn==0.53.0
 pydantic==2.13.5
 PyMySQL==1.2.3
 faiss-cpu==1.15.1
+qdrant-client==1.21.0

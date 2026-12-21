@@ -30,6 +30,13 @@ def test_trace_for_unknown_question_still_has_data_as_of():
     assert t['data_as_of']
 
 
+def test_trace_includes_data_batch():
+    t = metrics.trace_for('已付金额合计是多少？', 'SELECT SUM(paid_amount) FROM payment_tb')
+    assert 'data_batch' in t
+    assert t['data_batch'] == metrics.DATA_BATCH
+    assert isinstance(t['data_batch'], str)
+
+
 def test_api_returns_provenance(monkeypatch):
     """接口层：SQL 路的结果必须带回「可信四件套」里的口径/来源表/数据截止"""
     import time
@@ -53,3 +60,4 @@ def test_api_returns_provenance(monkeypatch):
         assert p['definition']
         assert p['source_table'] == 'contract_main_tb'
         assert p['data_as_of']
+        assert 'data_batch' in p

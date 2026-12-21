@@ -80,6 +80,12 @@ STATE_DB = os.getenv('CHATBI_STATE_DB',
 
 # ---- 检索 ----
 RAG_TOP_K = int(os.getenv('CHATBI_RAG_TOP_K', '4'))             # 混合检索最终 top-k 喂给 LLM
+RAG_INDEX_DIR = os.getenv('CHATBI_RAG_INDEX_DIR',
+                          os.path.join(BASE_DIR, 'rag_index'))      # FAISS 基线/回退索引目录
+QDRANT_DIR = os.getenv('CHATBI_QDRANT_DIR',
+                       os.path.join(BASE_DIR, 'rag_index_qdrant')) # Qdrant 本地持久化索引目录
+# 向量后端：auto（有可用 Qdrant 优先，否则 FAISS）/ faiss / qdrant
+VECTOR_BACKEND = os.getenv('CHATBI_VECTOR_BACKEND', 'auto').strip().lower()
 
 # ---- 权限（RBAC 部门级数据隔离）----
 # 默认关闭：不传 role/dept 时行为与旧版本完全一致（向后兼容）；开启后按角色白名单 + 部门行级过滤

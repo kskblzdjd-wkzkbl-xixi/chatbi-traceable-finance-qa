@@ -1,0 +1,77 @@
+{
+  "batch_id": "sqlslice-ff0b130084b1",
+  "rule_version": "sql-slice-v1",
+  "mode": "reconcile_only",
+  "planned_rows": {
+    "party_tb": 8,
+    "contract_txn_tb": 15,
+    "contract_payment_plan_tb": 10,
+    "contract_payment_tb": 10,
+    "contract_receipt_tb": 2,
+    "payment_allocation_tb": 12
+  },
+  "reconciliation": {
+    "contracts_checked": 8,
+    "exact_mismatches": [],
+    "balance_checks": [
+      {
+        "contract_no": "HT-2026-001",
+        "v2_balance": "1400000.00",
+        "legacy_expected_balance": "1400000.00",
+        "matched": true,
+        "note": "付款合同：payable_unpaid + (合同额 + 变更 - 结算额)；settlement=0 视为未结算"
+      },
+      {
+        "contract_no": "HT-2026-002",
+        "v2_balance": "170000.00",
+        "legacy_expected_balance": "170000.00",
+        "matched": true,
+        "note": "付款合同：payable_unpaid + (合同额 + 变更 - 结算额)；settlement=0 视为未结算"
+      },
+      {
+        "contract_no": "HT-2026-003",
+        "v2_balance": "0.00",
+        "legacy_expected_balance": "0.00",
+        "matched": true,
+        "note": "付款合同：payable_unpaid + (合同额 + 变更 - 结算额)；settlement=0 视为未结算"
+      },
+      {
+        "contract_no": "HT-2026-004",
+        "v2_balance": "310000.00",
+        "legacy_expected_balance": "310000.00",
+        "matched": true,
+        "note": "付款合同：payable_unpaid + (合同额 + 变更 - 结算额)；settlement=0 视为未结算"
+      },
+      {
+        "contract_no": "HT-2026-005",
+        "v2_balance": "250000.00",
+        "legacy_expected_balance": "250000.00",
+        "matched": true,
+        "note": "付款合同：payable_unpaid + (合同额 + 变更 - 结算额)；settlement=0 视为未结算"
+      },
+      {
+        "contract_no": "HT-2026-006",
+        "v2_balance": "70000.00",
+        "legacy_expected_balance": "70000.00",
+        "matched": true,
+        "note": "付款合同：payable_unpaid + (合同额 + 变更 - 结算额)；settlement=0 视为未结算"
+      },
+      {
+        "contract_no": "HT-2026-007",
+        "v2_balance": "270000.00",
+        "legacy_expected_balance": "270000.00",
+        "matched": true,
+        "note": "付款合同：payable_unpaid + (合同额 + 变更 - 结算额)；settlement=0 视为未结算"
+      },
+      {
+        "contract_no": "HT-2026-008",
+        "v2_balance": "140000.00",
+        "legacy_expected_balance": "140000.00",
+        "matched": true,
+        "note": "收款合同：以 receivable_unpaid 为基数 + 后续变更合计"
+      }
+    ],
+    "balance_unexplained": [],
+    "ok": true
+  }
+}

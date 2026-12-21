@@ -29,16 +29,26 @@ import csv
 import gzip
 import io
 import json
+import sys
 import zipfile
 from collections import Counter
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent
+for _p in (str(SCRIPT_DIR), str(REPO_ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+# 统一规则源（数值/日期/币种/单位校验）；pilot v1 仍沿用旧的 USD-only 单位白名单口径
+import finance_rules  # noqa: E402
 
 DEFAULT_DATA_DIR = Path(r"C:\Users\26647\Desktop\chatbi_public_data")
 DEFAULT_OUT_DIR = DEFAULT_DATA_DIR / "derived" / "cleaning_pilot"
 STATEMENT_CN = {"BS": "资产负债表", "IS": "利润表", "CF": "现金流量表", "EQ": "所有者权益变动表", "CI": "综合收益表", "SI": "补充信息表", "UN": "未分类"}
-KNOW_UNITS = {"USD", "USD/shares", "shares", "pure", "%", "USD/share"}
+KNOW_UNITS = set(finance_rules.PILOT_V1_UNITS)
 CONCEPT_ROLE = {
     "Assets": "资产", "Liabilities": "负债", "StockholdersEquity": "所有者权益",
     "CashAndCashEquivalentsAtCarryingValue": "现金及现金等价物",
@@ -64,46 +74,18 @@ def iter_csv(zf: zipfile.ZipFile, name: str, max_rows: int):
 
 
 def parse_date(s: str, max_yyyymmdd: str) -> bool:
-    s = (s or "").strip()
-    if len(s) != 8 or not s.isdigit():
-        return False
-    if s < "19900101" or s > max_yyyymmdd:
-        return False
-    try:
-        datetime.strptime(s, "%Y%m%d")
-        return True
-    except ValueError:
-        return False
+    """兼容接口：委托 finance_rules（SEC 8 位 YYYYMMDD 严格校验）。"""
+    return finance_rules.parse_date(s, max_yyyymmdd)
 
 
 def parse_amount(s: str):
-    s = (s or "").strip().replace(",", "").replace("$", "")
-    if not s:
-        return None
-    try:
-        value = Decimal(s)
-    except InvalidOperation:
-        return None
-    return value if value.is_finite() else None
+    """兼容接口：委托 finance_rules（合法返回有限 Decimal，缺失/非法返回 None）。"""
+    return finance_rules.parse_amount(s)
 
 
 def parse_iso_date(s: str, max_yyyymmdd: str):
     """解析 YYYY-MM-DD 或 YYYYMMDD；非法/早于 1990/晚于采集日返回 None，否则返回 YYYYMMDD。"""
-    s = (s or "").strip()
-    if not s:
-        return None
-    text = s[:10] if len(s) >= 10 and s[4] == "-" and s[7] == "-" else s
-    fmt = "%Y-%m-%d" if "-" in text else "%Y%m%d"
-    if fmt == "%Y%m%d" and (len(text) != 8 or not text.isdigit()):
-        return None
-    try:
-        dt = datetime.strptime(text, fmt)
-    except ValueError:
-        return None
-    ymd = dt.strftime("%Y%m%d")
-    if ymd < "19900101" or ymd > max_yyyymmdd:
-        return None
-    return ymd
+    return finance_rules.parse_iso_date(s, max_yyyymmdd)
 
 
 def clean_and_label(
@@ -604,10 +586,10 @@ def clean_usaspending(data_dir: Path, out_dir: Path, max_zips: int, max_rows: in
                                 if cf in fields and _cell(row, cf):
                                     currency = _cell(row, cf).upper()
                                     break
-                            if currency != "USD":
+                            if not finance_rules.is_usd_currency(currency):
                                 fl.append("unknown_currency")
                             unit_raw = (_cell(row, "unit") or _cell(row, "uom") or _cell(row, "amount_unit")).upper()
-                            if unit_raw and unit_raw not in ("USD", "US DOLLARS", "DOLLAR", "DOLLARS"):
+                            if unit_raw and not finance_rules.is_usd_unit(unit_raw):
                                 fl.append("unknown_unit")
                             amount_unit = unit_raw or "USD"
 

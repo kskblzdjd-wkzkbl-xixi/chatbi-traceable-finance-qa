@@ -84,6 +84,17 @@ def _get_conn():
             decision_note TEXT,
             decided_ts REAL
         )''')
+        # 审核操作审计日志：入队 / 批准 / 驳回均留痕（谁、什么角色、何时、备注）
+        _conn.execute('''CREATE TABLE IF NOT EXISTS review_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts REAL,
+            review_id INTEGER,
+            job_id TEXT,
+            action TEXT,        -- enqueued / approved / rejected
+            reviewer TEXT,
+            role TEXT,
+            note TEXT
+        )''')
         _conn.commit()
     return _conn
 
@@ -223,13 +234,22 @@ def _review_row(row) -> dict:
     }
 
 
+def _log_review_event(conn, review_id: int, job_id: str, action: str,
+                      reviewer: str = '', role: str = '', note: str = ''):
+    conn.execute(
+        '''INSERT INTO review_events(ts, review_id, job_id, action, reviewer, role, note)
+           VALUES(?,?,?,?,?,?,?)''',
+        (time.time(), review_id, job_id or '', action, (reviewer or '')[:100],
+         (role or '')[:50], (note or '')[:1000]))
+
+
 def add_review_item(job_id: str, session_id: str, question: str, result: dict,
                     meta: dict = None) -> int:
     """多 Agent/高风险结果进入人工确认队列；同一 job 幂等返回已有 id。"""
     meta = meta or {}
     keep = {k: meta.get(k) for k in (
         'verdict', 'consensus', 'deterministic_pass', 'reason',
-        'human_confirmation', 'reviewers') if k in meta}
+        'requires_human', 'human_confirmation', 'reviewers') if k in meta}
     with _lock:
         conn = _get_conn()
         cur = conn.execute('SELECT id FROM review_queue WHERE job_id=?', (job_id,))
@@ -244,6 +264,8 @@ def add_review_item(job_id: str, session_id: str, question: str, result: dict,
              result.get('intent', ''), (result.get('answer') or '')[:4000],
              (result.get('sql') or '')[:2000],
              json.dumps(keep, ensure_ascii=False), 'pending'))
+        _log_review_event(conn, cur.lastrowid, job_id, 'enqueued', 'system', '',
+                          'multi_agent_or_high_risk')
         conn.commit()
         return cur.lastrowid
 
@@ -268,7 +290,7 @@ def list_review_items(status: str = None, limit: int = 50) -> list[dict]:
 
 
 def decide_review_item(review_id: int, decision: str, reviewer: str = 'human',
-                       note: str = ''):
+                       note: str = '', role: str = ''):
     """人工确认：approved / rejected；返回更新后的记录，不存在返回 None。"""
     if decision not in ('approved', 'rejected'):
         raise ValueError('decision 只能为 approved 或 rejected')
@@ -279,14 +301,29 @@ def decide_review_item(review_id: int, decision: str, reviewer: str = 'human',
                WHERE id=?''',
             (decision, (reviewer or 'human')[:100], (note or '')[:1000],
              time.time(), review_id))
-        conn.commit()
         if cur.rowcount == 0:
+            conn.commit()
             return None
         row = conn.execute(
             '''SELECT id,ts,job_id,session_id,question,intent,answer,sql_text,meta_json,
                       status,reviewer,decision_note,decided_ts
                FROM review_queue WHERE id=?''', (review_id,)).fetchone()
+        _log_review_event(conn, review_id, row[2] if row else '', decision,
+                          reviewer or 'human', role, note)
+        conn.commit()
     return _review_row(row) if row else None
+
+
+def list_review_events(limit: int = 20) -> list[dict]:
+    """最近的人工确认操作审计日志（新→旧）。"""
+    limit = max(1, min(int(limit or 20), 200))
+    with _lock:
+        conn = _get_conn()
+        rows = conn.execute(
+            '''SELECT id,ts,review_id,job_id,action,reviewer,role,note
+               FROM review_events ORDER BY id DESC LIMIT ?''', (limit,)).fetchall()
+    return [{'id': r[0], 'ts': r[1], 'review_id': r[2], 'job_id': r[3],
+             'action': r[4], 'reviewer': r[5], 'role': r[6], 'note': r[7]} for r in rows]
 
 
 def review_stats() -> dict:

@@ -1,0 +1,99 @@
+{
+  "mode": "mock",
+  "status": "ok",
+  "started_at": "2026-12-22T01:28:12",
+  "duration_s": 0.001,
+  "question": "合同 HT-2026-001 的付款合计是多少？",
+  "provider": "mock",
+  "model": "qwen3:8b",
+  "reviewers": "ollama/qwen3:8b,ollama/qwen3:4b",
+  "timeout_s": 300.0,
+  "result": {
+    "intent": "sql",
+    "answer": "123456.78",
+    "source": "SQL查询 1 行",
+    "sql": "SELECT SUM(pay_amount) AS total FROM contract_pay_stage_tb WHERE contract_no = 'HT-2026-001'",
+    "sources": []
+  },
+  "multi_agent": {
+    "enabled": true,
+    "framework": "financial_qa_multi_agent_v1",
+    "plan": {
+      "question": "合同 HT-2026-001 的付款合计是多少？",
+      "intent": "sql",
+      "framework": "financial_qa_multi_agent_v1",
+      "steps": [
+        {
+          "agent": "sql_generator",
+          "purpose": "只读 SQL 生成与执行"
+        },
+        {
+          "agent": "human_review",
+          "purpose": "关键结果人工确认"
+        }
+      ],
+      "required_checks": [
+        "db_execution_truth",
+        "human_confirmation"
+      ],
+      "risk_notes": [
+        "mock 桩模型输出"
+      ],
+      "planner_source": "llm"
+    },
+    "deterministic_checks": [
+      {
+        "name": "answer_present",
+        "passed": true,
+        "detail": "回答非空"
+      },
+      {
+        "name": "source_present",
+        "passed": true,
+        "detail": "SQL查询 1 行"
+      },
+      {
+        "name": "sql_present",
+        "passed": true,
+        "detail": "SQL 已生成"
+      },
+      {
+        "name": "db_execution_truth",
+        "passed": true,
+        "detail": "数字来自数据库执行结果"
+      },
+      {
+        "name": "human_confirmation",
+        "passed": false,
+        "detail": "高风险/关键数字，需要用户确认"
+      }
+    ],
+    "deterministic_pass": true,
+    "reviewers": [
+      {
+        "model": "ollama/qwen3:8b",
+        "verdict": "pass",
+        "numeric_issue": false,
+        "reasons": [],
+        "suggested_fix": ""
+      },
+      {
+        "model": "ollama/qwen3:4b",
+        "verdict": "pass",
+        "numeric_issue": false,
+        "reasons": [],
+        "suggested_fix": ""
+      }
+    ],
+    "consensus": "pass",
+    "verdict": "pass",
+    "requires_human": true,
+    "human_confirmation": "pending",
+    "reason": "多模型一致通过",
+    "note": "LLM 复核不是数字真值；SQL 以数据库执行结果、RAG 以证据段、高风险以人工确认为准"
+  },
+  "error": null,
+  "output_file": "eval_reports\\multi_agent\\smoke_mock_20261222_012812_750.json",
+  "mock": true,
+  "note": "mock 模式：结果由内置假数据与桩模型产生，非真实数据库/模型执行结果"
+}
