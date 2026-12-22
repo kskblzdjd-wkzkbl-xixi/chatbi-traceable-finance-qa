@@ -480,9 +480,14 @@ def test_cli_sqlite_roundtrip_and_guards(tmp_path, capsys):
 # ---------------------------------------------------------------------------
 # Qdrant 离线部分（不发起真实请求）
 # ---------------------------------------------------------------------------
-def test_qdrant_offline_guards_and_manifest(tmp_path):
-    # 仓库内 manifest 可读取到真实 collection 名
+def test_qdrant_offline_guards_and_manifest(tmp_path, monkeypatch):
+    # 生产 rag_index_qdrant/ 不入库（CI 不存在），用临时 manifest 验证读取逻辑
+    manifest = tmp_path / 'index_manifest.json'
+    manifest.write_text(json.dumps({'collection': 'chatbi_kb_475fc34f'}), encoding='utf-8')
+    monkeypatch.setattr(br, 'REPO_QDRANT_MANIFEST', str(manifest))
     assert br._manifest_collection() == 'chatbi_kb_475fc34f'
+    monkeypatch.setattr(br, 'REPO_QDRANT_MANIFEST', str(tmp_path / 'missing.json'))
+    assert br._manifest_collection() is None
 
     info = {'config': {'params': {'vectors': {'size': 1024, 'distance': 'Euclid'}}}}
     assert br._vector_params(info) == (1024, 'Euclid')
