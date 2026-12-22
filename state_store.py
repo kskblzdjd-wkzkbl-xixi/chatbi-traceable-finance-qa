@@ -1,16 +1,158 @@
 # -*- coding: utf-8 -*-
-# state_store.py — SQLite 持久层：任务(job) / 审计(audit)
-# 设计取舍：零外部依赖（stdlib sqlite3, WAL），单机足够；接口隔离，未来换 Postgres/Redis 只改这一层
+# state_store.py — 状态持久层：任务(job) / 审计(audit) / 反馈 / 提问日志 / 人工确认
+# 设计：默认 SQLite（stdlib sqlite3, WAL，单机零依赖）；CHATBI_STATE_BACKEND=mysql 时切 MySQL
+# （多 worker 共享状态 + 租约任务队列）。接口隔离在此层，业务代码无需感知后端差异。
 import json
 import os
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 
-from settings import STATE_DB
+import pymysql
+
+import settings
+
+STATE_DB = settings.STATE_DB
+STATE_BACKEND = str(getattr(settings, 'STATE_BACKEND', 'sqlite') or 'sqlite').strip().lower()
 
 _lock = threading.Lock()
 _conn = None
+
+_JOB_COLS = 'job_id,session_id,question,status,created,started,finished,result_json,error'
+_JOB_META_COLS = ('role', 'dept', 'kind', 'request_id', 'log_id')
+_JOB_META_DDL_MYSQL = (
+    ('role', 'VARCHAR(32) NULL'),
+    ('dept', 'VARCHAR(100) NULL'),
+    ('kind', 'VARCHAR(32) NULL'),
+    ('request_id', 'VARCHAR(64) NULL'),
+    ('log_id', 'BIGINT NULL'),
+)
+_JOB_META_DDL_SQLITE = (
+    ('role', 'TEXT'),
+    ('dept', 'TEXT'),
+    ('kind', 'TEXT'),
+    ('request_id', 'TEXT'),
+    ('log_id', 'INTEGER'),
+)
+_REVIEW_COLS = ('id,ts,job_id,session_id,question,intent,answer,sql_text,meta_json,'
+                'status,reviewer,decision_note,decided_ts')
+
+# MySQL 建表语句（与 sql/state_tables_mysql.sql 保持一致；幂等，utf8mb4）
+_MYSQL_DDL = (
+    '''CREATE TABLE IF NOT EXISTS jobs (
+        job_id VARCHAR(64) PRIMARY KEY,
+        session_id VARCHAR(255) NULL,
+        question TEXT NULL,
+        status VARCHAR(16) NULL,
+        created DOUBLE NULL,
+        started DOUBLE NULL,
+        finished DOUBLE NULL,
+        result_json LONGTEXT NULL,
+        error TEXT NULL,
+        worker_id VARCHAR(128) NULL,
+        lease_until DOUBLE NULL,
+        role VARCHAR(32) NULL,
+        dept VARCHAR(100) NULL,
+        kind VARCHAR(32) NULL,
+        request_id VARCHAR(64) NULL,
+        log_id BIGINT NULL,
+        KEY idx_jobs_status_created (status, created),
+        KEY idx_jobs_session_status (session_id, status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci''',
+    '''CREATE TABLE IF NOT EXISTS audit (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        ts DOUBLE NULL,
+        request_id VARCHAR(64) NULL,
+        job_id VARCHAR(64) NULL,
+        session_id VARCHAR(255) NULL,
+        question TEXT NULL,
+        intent VARCHAR(64) NULL,
+        source TEXT NULL,
+        sql_text TEXT NULL,
+        answer_len INT NULL,
+        latency_ms DOUBLE NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci''',
+    '''CREATE TABLE IF NOT EXISTS feedback (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        ts DOUBLE NULL,
+        job_id VARCHAR(64) NULL,
+        session_id VARCHAR(255) NULL,
+        rating INT NULL,
+        comment TEXT NULL,
+        question TEXT NULL,
+        intent VARCHAR(64) NULL,
+        source TEXT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci''',
+    '''CREATE TABLE IF NOT EXISTS query_log (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        ts DOUBLE NULL,
+        job_id VARCHAR(64) NULL,
+        session_id VARCHAR(255) NULL,
+        question TEXT NULL,
+        intent VARCHAR(64) NULL,
+        source TEXT NULL,
+        status VARCHAR(16) NULL,
+        elapsed_ms INT NULL,
+        ua VARCHAR(300) NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci''',
+    '''CREATE TABLE IF NOT EXISTS review_queue (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        ts DOUBLE NULL,
+        job_id VARCHAR(64) NULL,
+        session_id VARCHAR(255) NULL,
+        question TEXT NULL,
+        intent VARCHAR(64) NULL,
+        answer TEXT NULL,
+        sql_text TEXT NULL,
+        meta_json LONGTEXT NULL,
+        status VARCHAR(16) DEFAULT 'pending',
+        reviewer VARCHAR(100) NULL,
+        decision_note TEXT NULL,
+        decided_ts DOUBLE NULL,
+        UNIQUE KEY uq_review_queue_job (job_id),
+        KEY idx_review_queue_status_ts (status, ts)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci''',
+    '''CREATE TABLE IF NOT EXISTS review_events (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        ts DOUBLE NULL,
+        review_id BIGINT NULL,
+        job_id VARCHAR(64) NULL,
+        action VARCHAR(32) NULL,
+        reviewer VARCHAR(100) NULL,
+        role VARCHAR(50) NULL,
+        note TEXT NULL,
+        KEY idx_review_events_ts (ts)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci''',
+)
+
+
+def _use_mysql() -> bool:
+    return str(STATE_BACKEND or 'sqlite').strip().lower() == 'mysql'
+
+
+def _mysql_connect():
+    # 不在 import 时连接；仅 MySQL 后端函数调用时按需建连（每次操作独立连接，不跨线程复用）
+    return pymysql.connect(**dict(settings.DB))
+
+
+@contextmanager
+def _mysql_tx():
+    conn = _mysql_connect()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 
 def _get_conn():
@@ -28,7 +170,14 @@ def _get_conn():
             started REAL,
             finished REAL,
             result_json TEXT,
-            error TEXT
+            error TEXT,
+            worker_id TEXT,
+            lease_until REAL,
+            role TEXT,
+            dept TEXT,
+            kind TEXT,
+            request_id TEXT,
+            log_id INTEGER
         )''')
         _conn.execute('''CREATE TABLE IF NOT EXISTS audit (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -95,12 +244,320 @@ def _get_conn():
             role TEXT,
             note TEXT
         )''')
+        # 兼容旧 SQLite 库：补齐租约列与任务元数据列（幂等）
+        cols = {r[1] for r in _conn.execute('PRAGMA table_info(jobs)').fetchall()}
+        for col, col_def in (('worker_id', 'TEXT'), ('lease_until', 'REAL')) + _JOB_META_DDL_SQLITE:
+            if col not in cols:
+                _conn.execute(f'ALTER TABLE jobs ADD COLUMN {col} {col_def}')
         _conn.commit()
     return _conn
 
 
+# ---------------- MySQL 后端实现 ----------------
+
+def _mysql_init_db():
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        for stmt in _MYSQL_DDL:
+            cur.execute(stmt)
+
+
+def _mysql_ensure_job_columns():
+    """兼容旧 MySQL jobs 表：按 information_schema 幂等补列（独立于 init_db 的固定 DDL 次数）"""
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_schema=DATABASE() AND table_name='jobs'")
+        existing = {str(r[0]).lower() for r in (cur.fetchall() or [])}
+        for col, col_def in _JOB_META_DDL_MYSQL:
+            if col not in existing:
+                cur.execute(f'ALTER TABLE jobs ADD COLUMN {col} {col_def}')
+        return len(existing) > 0
+
+
+def ensure_job_columns():
+    """幂等补齐 jobs 元数据列；server 启动时在 MySQL 后端调用（SQLite 在建连时自动补列）"""
+    if _use_mysql():
+        return _mysql_ensure_job_columns()
+    with _lock:
+        _get_conn()
+    return True
+
+
+def _mysql_log_query(job_id, session_id, question, ua=''):
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            'INSERT INTO query_log(ts, job_id, session_id, question, ua) VALUES(%s,%s,%s,%s,%s)',
+            (time.time(), job_id, session_id, question, (ua or '')[:300]))
+        return cur.lastrowid
+
+
+def _mysql_finish_query(log_id, intent='', source='', status='', elapsed_ms=None):
+    if not log_id:
+        return
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            'UPDATE query_log SET intent=%s, source=%s, status=%s, elapsed_ms=%s WHERE id=%s',
+            (intent, source, status, elapsed_ms, log_id))
+
+
+def _mysql_save_job(job_id, session_id, question, status, created=None, started=None,
+                    finished=None, result=None, error=None, role=None, dept=None,
+                    kind=None, request_id=None, log_id=None):
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            '''INSERT INTO jobs(job_id, session_id, question, status, created, started, finished,
+                                result_json, error, role, dept, kind, request_id, log_id)
+               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+               ON DUPLICATE KEY UPDATE
+                 status=VALUES(status), started=VALUES(started), finished=VALUES(finished),
+                 result_json=VALUES(result_json), error=VALUES(error),
+                 role=COALESCE(VALUES(role), role),
+                 dept=COALESCE(VALUES(dept), dept),
+                 kind=COALESCE(VALUES(kind), kind),
+                 request_id=COALESCE(VALUES(request_id), request_id),
+                 log_id=COALESCE(VALUES(log_id), log_id),
+                 worker_id=IF(VALUES(status) IN ('done','error'), NULL, worker_id),
+                 lease_until=IF(VALUES(status) IN ('done','error'), NULL, lease_until)''',
+            (job_id, session_id, question, status, created, started, finished,
+             json.dumps(result, ensure_ascii=False) if result is not None else None, error,
+             role, dept, kind, request_id, log_id))
+
+
+def _job_dict(row, with_lease: bool = False):
+    if not row:
+        return None
+    data = {'job_id': row[0], 'session_id': row[1], 'question': row[2], 'status': row[3],
+            'created': row[4], 'started': row[5], 'finished': row[6],
+            'result': json.loads(row[7]) if row[7] else None, 'error': row[8]}
+    idx = 9
+    if with_lease:
+        data['worker_id'] = row[9] if len(row) > 9 else None
+        data['lease_until'] = row[10] if len(row) > 10 else None
+        idx = 11
+    # 元数据列只在实际存在且非空时附加：兼容旧调用方的精确 dict 断言
+    for i, key in enumerate(_JOB_META_COLS):
+        if len(row) > idx + i and row[idx + i] is not None:
+            data[key] = row[idx + i]
+    return data
+
+
+def _mysql_get_job(job_id):
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute('SELECT ' + _JOB_COLS + ',role,dept,kind,request_id,log_id '
+                    'FROM jobs WHERE job_id=%s', (job_id,))
+        row = cur.fetchone()
+    return _job_dict(row)
+
+
+def _mysql_mark_interrupted():
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE jobs SET status='error', error=%s, finished=%s WHERE status IN ('queued','running')",
+            ('服务重启中断，请重新提问', time.time()))
+        return cur.rowcount
+
+
+def _mysql_save_audit(record: dict):
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            '''INSERT INTO audit(ts, request_id, job_id, session_id, question, intent, source, sql_text,
+                                 answer_len, latency_ms)
+               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
+            (record.get('ts', time.time()), record.get('request_id'), record.get('job_id'),
+             record.get('session_id'), record.get('question', '')[:1000], record.get('intent', ''),
+             record.get('source', ''), (record.get('sql') or '')[:2000],
+             int(record.get('answer_len', 0)), float(record.get('latency_ms', 0))))
+
+
+def _mysql_add_feedback(job_id, session_id, rating, comment='', question='', intent='', source=''):
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM feedback WHERE job_id=%s AND job_id<>''", (job_id,))
+        row = cur.fetchone()
+        if row:
+            cur.execute('UPDATE feedback SET ts=%s, rating=%s, comment=%s WHERE id=%s',
+                        (time.time(), rating, comment[:500], row[0]))
+        else:
+            cur.execute(
+                '''INSERT INTO feedback(ts, job_id, session_id, rating, comment, question, intent, source)
+                   VALUES(%s,%s,%s,%s,%s,%s,%s,%s)''',
+                (time.time(), job_id, session_id, rating, comment[:500],
+                 question[:1000], intent, source))
+
+
+def _mysql_log_review_event(conn, review_id, job_id, action, reviewer='', role='', note=''):
+    cur = conn.cursor()
+    cur.execute(
+        '''INSERT INTO review_events(ts, review_id, job_id, action, reviewer, role, note)
+           VALUES(%s,%s,%s,%s,%s,%s,%s)''',
+        (time.time(), review_id, job_id or '', action, (reviewer or '')[:100],
+         (role or '')[:50], (note or '')[:1000]))
+
+
+def _review_meta_keep(meta: dict) -> dict:
+    meta = meta or {}
+    return {k: meta.get(k) for k in (
+        'verdict', 'consensus', 'deterministic_pass', 'reason',
+        'requires_human', 'human_confirmation', 'reviewers',
+        'supervisor', 'rounds', 'models', 'framework', 'plan') if k in meta}
+
+
+def _mysql_add_review_item(job_id, session_id, question, result, meta=None):
+    keep = _review_meta_keep(meta)
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute('SELECT id FROM review_queue WHERE job_id=%s', (job_id,))
+        row = cur.fetchone()
+        if row:
+            return row[0]
+        cur.execute(
+            '''INSERT INTO review_queue(ts, job_id, session_id, question, intent, answer,
+                                        sql_text, meta_json, status)
+               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
+            (time.time(), job_id, session_id, (question or '')[:2000],
+             result.get('intent', ''), (result.get('answer') or '')[:4000],
+             (result.get('sql') or '')[:2000],
+             json.dumps(keep, ensure_ascii=False), 'pending'))
+        review_id = cur.lastrowid
+        _mysql_log_review_event(conn, review_id, job_id, 'enqueued', 'system', '',
+                                'multi_agent_or_high_risk')
+        return review_id
+
+
+def _mysql_list_review_items(status, limit):
+    sql = 'SELECT ' + _REVIEW_COLS + ' FROM review_queue '
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        if status:
+            cur.execute(sql + 'WHERE status=%s ORDER BY id DESC LIMIT %s', (status, limit))
+        else:
+            cur.execute(sql + 'ORDER BY id DESC LIMIT %s', (limit,))
+        rows = cur.fetchall()
+    return [_review_row(r) for r in rows]
+
+
+def _mysql_decide_review_item(review_id, decision, reviewer='human', note='', role=''):
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            '''UPDATE review_queue SET status=%s, reviewer=%s, decision_note=%s, decided_ts=%s
+               WHERE id=%s''',
+            (decision, (reviewer or 'human')[:100], (note or '')[:1000],
+             time.time(), review_id))
+        if cur.rowcount == 0:
+            return None
+        cur.execute('SELECT ' + _REVIEW_COLS + ' FROM review_queue WHERE id=%s', (review_id,))
+        row = cur.fetchone()
+        _mysql_log_review_event(conn, review_id, row[2] if row else '', decision,
+                                reviewer or 'human', role, note)
+    return _review_row(row) if row else None
+
+
+def _mysql_list_review_events(limit):
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            '''SELECT id,ts,review_id,job_id,action,reviewer,role,note
+               FROM review_events ORDER BY id DESC LIMIT %s''', (limit,))
+        rows = cur.fetchall()
+    return [{'id': r[0], 'ts': r[1], 'review_id': r[2], 'job_id': r[3],
+             'action': r[4], 'reviewer': r[5], 'role': r[6], 'note': r[7]} for r in rows]
+
+
+def _mysql_claim_next_job(worker_id, lease_seconds=120):
+    now = time.time()
+    lease_until = now + max(1, int(lease_seconds or 120))
+    wid = (worker_id or '')[:128]
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            '''SELECT job_id FROM jobs
+               WHERE status='queued'
+                  OR (status='running' AND lease_until IS NOT NULL AND lease_until < %s)
+               ORDER BY created ASC, job_id ASC
+               LIMIT 1 FOR UPDATE SKIP LOCKED''', (now,))
+        row = cur.fetchone()
+        if not row:
+            return None
+        job_id = row[0]
+        cur.execute(
+            '''UPDATE jobs SET status='running', worker_id=%s, started=%s, lease_until=%s
+               WHERE job_id=%s''', (wid, now, lease_until, job_id))
+        cur.execute(
+            'SELECT ' + _JOB_COLS + ',worker_id,lease_until,role,dept,kind,request_id,log_id '
+            'FROM jobs WHERE job_id=%s', (job_id,))
+        job_row = cur.fetchone()
+    return _job_dict(job_row, with_lease=True)
+
+
+def _mysql_queue_size():
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT COUNT(*) FROM jobs WHERE status='queued'")
+        row = cur.fetchone()
+    return int(row[0]) if row else 0
+
+
+def _mysql_queue_position(job_id):
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute('SELECT status, created FROM jobs WHERE job_id=%s', (job_id,))
+        row = cur.fetchone()
+        if not row or row[0] != 'queued':
+            return None
+        cur.execute(
+            "SELECT COUNT(*) FROM jobs WHERE status='queued' AND "
+            '(created < %s OR (created = %s AND job_id < %s))',
+            (row[1], row[1], job_id))
+        ahead = cur.fetchone()
+    return int(ahead[0]) if ahead else 0
+
+
+def _mysql_session_active_job(session_id):
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT job_id FROM jobs WHERE session_id=%s AND status IN ('queued','running') "
+            'ORDER BY created ASC, job_id ASC LIMIT 1', (session_id,))
+        row = cur.fetchone()
+    return row[0] if row else None
+
+
+def _mysql_heartbeat_job(job_id, worker_id, lease_seconds=120):
+    lease_until = time.time() + max(1, int(lease_seconds or 120))
+    wid = (worker_id or '')[:128]
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE jobs SET lease_until=%s WHERE job_id=%s AND worker_id=%s AND status='running'",
+            (lease_until, job_id, wid))
+        return cur.rowcount > 0
+
+
+def _mysql_reclaim_expired_jobs(now=None):
+    now = time.time() if now is None else float(now)
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE jobs SET status='queued', worker_id=NULL, lease_until=NULL "
+            "WHERE status='running' AND lease_until IS NOT NULL AND lease_until < %s", (now,))
+        return cur.rowcount
+
+
+# ---------------- 公共 API ----------------
+
 def log_query(job_id: str, session_id: str, question: str, ua: str = '') -> int:
     """记一条真实提问（question 应已脱敏）；返回自增 id，供任务完成后补充结果"""
+    if _use_mysql():
+        return _mysql_log_query(job_id, session_id, question, ua)
     with _lock:
         conn = _get_conn()
         cur = conn.execute(
@@ -115,6 +572,8 @@ def finish_query(log_id, intent: str = '', source: str = '',
     """任务完成/失败时补充结果字段；log_id 为空时静默返回"""
     if not log_id:
         return
+    if _use_mysql():
+        return _mysql_finish_query(log_id, intent, source, status, elapsed_ms)
     with _lock:
         conn = _get_conn()
         conn.execute(
@@ -125,42 +584,57 @@ def finish_query(log_id, intent: str = '', source: str = '',
 
 def init_db():
     """建表（幂等）；服务启动时调用"""
+    if _use_mysql():
+        return _mysql_init_db()
     with _lock:
         _get_conn()
 
 
 def save_job(job_id: str, session_id: str, question: str, status: str,
              created: float = None, started: float = None, finished: float = None,
-             result: dict = None, error: str = None):
+             result: dict = None, error: str = None, role: str = None, dept: str = None,
+             kind: str = None, request_id: str = None, log_id: int = None):
+    if _use_mysql():
+        return _mysql_save_job(job_id, session_id, question, status, created, started,
+                               finished, result, error, role, dept, kind, request_id, log_id)
     with _lock:
         conn = _get_conn()
         conn.execute(
-            '''INSERT INTO jobs(job_id, session_id, question, status, created, started, finished, result_json, error)
-               VALUES(?,?,?,?,?,?,?,?,?)
+            '''INSERT INTO jobs(job_id, session_id, question, status, created, started, finished,
+                                result_json, error, role, dept, kind, request_id, log_id)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(job_id) DO UPDATE SET
                  status=excluded.status, started=excluded.started, finished=excluded.finished,
-                 result_json=excluded.result_json, error=excluded.error''',
+                 result_json=excluded.result_json, error=excluded.error,
+                 role=COALESCE(excluded.role, jobs.role),
+                 dept=COALESCE(excluded.dept, jobs.dept),
+                 kind=COALESCE(excluded.kind, jobs.kind),
+                 request_id=COALESCE(excluded.request_id, jobs.request_id),
+                 log_id=COALESCE(excluded.log_id, jobs.log_id),
+                 worker_id=CASE WHEN excluded.status IN ('done','error') THEN NULL ELSE jobs.worker_id END,
+                 lease_until=CASE WHEN excluded.status IN ('done','error') THEN NULL ELSE jobs.lease_until END''',
             (job_id, session_id, question, status, created, started, finished,
-             json.dumps(result, ensure_ascii=False) if result is not None else None, error))
+             json.dumps(result, ensure_ascii=False) if result is not None else None, error,
+             role, dept, kind, request_id, log_id))
         conn.commit()
 
 
 def get_job(job_id: str):
+    if _use_mysql():
+        return _mysql_get_job(job_id)
     with _lock:
         conn = _get_conn()
         cur = conn.execute(
-            'SELECT job_id,session_id,question,status,created,started,finished,result_json,error '
-            'FROM jobs WHERE job_id=?', (job_id,))
+            'SELECT job_id,session_id,question,status,created,started,finished,result_json,error,'
+            'role,dept,kind,request_id,log_id FROM jobs WHERE job_id=?', (job_id,))
         row = cur.fetchone()
-    if not row:
-        return None
-    return {'job_id': row[0], 'session_id': row[1], 'question': row[2], 'status': row[3],
-            'created': row[4], 'started': row[5], 'finished': row[6],
-            'result': json.loads(row[7]) if row[7] else None, 'error': row[8]}
+    return _job_dict(row)
 
 
 def mark_interrupted():
     """服务重启：上次进程遗留的排队/执行中任务标记为中断（不做自动重放，避免重复扣费/重复执行）"""
+    if _use_mysql():
+        return _mysql_mark_interrupted()
     with _lock:
         conn = _get_conn()
         cur = conn.execute(
@@ -171,6 +645,8 @@ def mark_interrupted():
 
 
 def save_audit(record: dict):
+    if _use_mysql():
+        return _mysql_save_audit(record)
     with _lock:
         conn = _get_conn()
         conn.execute(
@@ -185,6 +661,12 @@ def save_audit(record: dict):
 
 
 def count_audit() -> int:
+    if _use_mysql():
+        with _mysql_tx() as conn:
+            cur = conn.cursor()
+            cur.execute('SELECT COUNT(*) FROM audit')
+            row = cur.fetchone()
+        return int(row[0]) if row else 0
     with _lock:
         conn = _get_conn()
         return conn.execute('SELECT COUNT(*) FROM audit').fetchone()[0]
@@ -193,6 +675,8 @@ def count_audit() -> int:
 def add_feedback(job_id: str, session_id: str, rating: int, comment: str = '',
                  question: str = '', intent: str = '', source: str = ''):
     """记录一条用户反馈（rating: 1 赞 / -1 踩）；同一 job 重复提交则更新"""
+    if _use_mysql():
+        return _mysql_add_feedback(job_id, session_id, rating, comment, question, intent, source)
     with _lock:
         conn = _get_conn()
         cur = conn.execute("SELECT id FROM feedback WHERE job_id=? AND job_id<>''",
@@ -211,9 +695,15 @@ def add_feedback(job_id: str, session_id: str, rating: int, comment: str = '',
 
 
 def feedback_stats() -> dict:
-    with _lock:
-        conn = _get_conn()
-        rows = conn.execute('SELECT rating, COUNT(*) FROM feedback GROUP BY rating').fetchall()
+    if _use_mysql():
+        with _mysql_tx() as conn:
+            cur = conn.cursor()
+            cur.execute('SELECT rating, COUNT(*) FROM feedback GROUP BY rating')
+            rows = cur.fetchall()
+    else:
+        with _lock:
+            conn = _get_conn()
+            rows = conn.execute('SELECT rating, COUNT(*) FROM feedback GROUP BY rating').fetchall()
     up = sum(c for r, c in rows if r == 1)
     down = sum(c for r, c in rows if r == -1)
     return {'feedback_total': up + down, 'feedback_up': up, 'feedback_down': down}
@@ -246,11 +736,9 @@ def _log_review_event(conn, review_id: int, job_id: str, action: str,
 def add_review_item(job_id: str, session_id: str, question: str, result: dict,
                     meta: dict = None) -> int:
     """多 Agent/高风险结果进入人工确认队列；同一 job 幂等返回已有 id。"""
-    meta = meta or {}
-    keep = {k: meta.get(k) for k in (
-        'verdict', 'consensus', 'deterministic_pass', 'reason',
-        'requires_human', 'human_confirmation', 'reviewers',
-        'supervisor', 'rounds', 'models', 'framework', 'plan') if k in meta}
+    if _use_mysql():
+        return _mysql_add_review_item(job_id, session_id, question, result, meta)
+    keep = _review_meta_keep(meta)
     with _lock:
         conn = _get_conn()
         cur = conn.execute('SELECT id FROM review_queue WHERE job_id=?', (job_id,))
@@ -273,6 +761,8 @@ def add_review_item(job_id: str, session_id: str, question: str, result: dict,
 
 def list_review_items(status: str = None, limit: int = 50) -> list[dict]:
     limit = max(1, min(int(limit or 50), 200))
+    if _use_mysql():
+        return _mysql_list_review_items(status, limit)
     with _lock:
         conn = _get_conn()
         if status:
@@ -295,6 +785,8 @@ def decide_review_item(review_id: int, decision: str, reviewer: str = 'human',
     """人工确认：approved / rejected；返回更新后的记录，不存在返回 None。"""
     if decision not in ('approved', 'rejected'):
         raise ValueError('decision 只能为 approved 或 rejected')
+    if _use_mysql():
+        return _mysql_decide_review_item(review_id, decision, reviewer, note, role)
     with _lock:
         conn = _get_conn()
         cur = conn.execute(
@@ -318,6 +810,8 @@ def decide_review_item(review_id: int, decision: str, reviewer: str = 'human',
 def list_review_events(limit: int = 20) -> list[dict]:
     """最近的人工确认操作审计日志（新→旧）。"""
     limit = max(1, min(int(limit or 20), 200))
+    if _use_mysql():
+        return _mysql_list_review_events(limit)
     with _lock:
         conn = _get_conn()
         rows = conn.execute(
@@ -328,9 +822,15 @@ def list_review_events(limit: int = 20) -> list[dict]:
 
 
 def review_stats() -> dict:
-    with _lock:
-        conn = _get_conn()
-        rows = conn.execute('SELECT status, COUNT(*) FROM review_queue GROUP BY status').fetchall()
+    if _use_mysql():
+        with _mysql_tx() as conn:
+            cur = conn.cursor()
+            cur.execute('SELECT status, COUNT(*) FROM review_queue GROUP BY status')
+            rows = cur.fetchall()
+    else:
+        with _lock:
+            conn = _get_conn()
+            rows = conn.execute('SELECT status, COUNT(*) FROM review_queue GROUP BY status').fetchall()
     counts = {s: c for s, c in rows}
     return {
         'review_pending': counts.get('pending', 0),
@@ -338,3 +838,105 @@ def review_stats() -> dict:
         'review_rejected': counts.get('rejected', 0),
         'review_total': sum(counts.values()),
     }
+
+
+# ---------------- 任务队列租约（worker 池，SQLite / MySQL 均支持） ----------------
+
+def claim_next_job(worker_id: str, lease_seconds: int = 120):
+    """原子领取最老的 queued 任务，或租约已过期的 running 任务；返回 job dict 或 None。
+    MySQL 使用事务 + SELECT ... FOR UPDATE SKIP LOCKED；SQLite 使用进程锁 + 单连接更新。"""
+    if _use_mysql():
+        return _mysql_claim_next_job(worker_id, lease_seconds)
+    now = time.time()
+    lease_until = now + max(1, int(lease_seconds or 120))
+    wid = (worker_id or '')[:128]
+    with _lock:
+        conn = _get_conn()
+        row = conn.execute(
+            '''SELECT job_id FROM jobs
+               WHERE status='queued'
+                  OR (status='running' AND lease_until IS NOT NULL AND lease_until < ?)
+               ORDER BY created ASC, job_id ASC
+               LIMIT 1''', (now,)).fetchone()
+        if not row:
+            return None
+        job_id = row[0]
+        conn.execute(
+            "UPDATE jobs SET status='running', worker_id=?, started=?, lease_until=? WHERE job_id=?",
+            (wid, now, lease_until, job_id))
+        conn.commit()
+        job_row = conn.execute(
+            'SELECT ' + _JOB_COLS + ',worker_id,lease_until,role,dept,kind,request_id,log_id '
+            'FROM jobs WHERE job_id=?', (job_id,)).fetchone()
+    return _job_dict(job_row, with_lease=True)
+
+
+def heartbeat_job(job_id, worker_id, lease_seconds: int = 120) -> bool:
+    """worker 续租：仅当该 worker 仍持有 running 任务时延长 lease_until。"""
+    lease_until = time.time() + max(1, int(lease_seconds or 120))
+    wid = (worker_id or '')[:128]
+    if _use_mysql():
+        return _mysql_heartbeat_job(job_id, wid, lease_seconds)
+    with _lock:
+        conn = _get_conn()
+        cur = conn.execute(
+            "UPDATE jobs SET lease_until=? WHERE job_id=? AND worker_id=? AND status='running'",
+            (lease_until, job_id, wid))
+        conn.commit()
+        return cur.rowcount > 0
+
+
+def reclaim_expired_jobs(now=None) -> int:
+    """回收租约过期的 running 任务为 queued；返回受影响行数。"""
+    now = time.time() if now is None else float(now)
+    if _use_mysql():
+        return _mysql_reclaim_expired_jobs(now)
+    with _lock:
+        conn = _get_conn()
+        cur = conn.execute(
+            "UPDATE jobs SET status='queued', worker_id=NULL, lease_until=NULL "
+            "WHERE status='running' AND lease_until IS NOT NULL AND lease_until < ?", (now,))
+        conn.commit()
+        return cur.rowcount
+
+
+def queue_size() -> int:
+    """当前排队中（status=queued）任务数；SQLite/MySQL 语义一致"""
+    if _use_mysql():
+        return _mysql_queue_size()
+    with _lock:
+        conn = _get_conn()
+        row = conn.execute("SELECT COUNT(*) FROM jobs WHERE status='queued'").fetchone()
+    return int(row[0]) if row else 0
+
+
+def queue_position(job_id: str):
+    """该 job 在排队队列中的位次（前面还有几个）；非 queued 返回 None"""
+    if _use_mysql():
+        return _mysql_queue_position(job_id)
+    with _lock:
+        conn = _get_conn()
+        row = conn.execute('SELECT status, created FROM jobs WHERE job_id=?', (job_id,)).fetchone()
+        if not row or row[0] != 'queued':
+            return None
+        ahead = conn.execute(
+            "SELECT COUNT(*) FROM jobs WHERE status='queued' AND "
+            '(created < ? OR (created = ? AND job_id < ?))',
+            (row[1], row[1], job_id)).fetchone()
+    return int(ahead[0]) if ahead else 0
+
+
+def session_active_job(session_id: str):
+    """同会话当前排队/执行中的 job_id；没有返回 None"""
+    if _use_mysql():
+        return _mysql_session_active_job(session_id)
+    with _lock:
+        conn = _get_conn()
+        row = conn.execute(
+            "SELECT job_id FROM jobs WHERE session_id=? AND status IN ('queued','running') "
+            'ORDER BY created ASC, job_id ASC LIMIT 1', (session_id,)).fetchone()
+    return row[0] if row else None
+
+
+def session_has_active_job(session_id: str) -> bool:
+    return session_active_job(session_id) is not None

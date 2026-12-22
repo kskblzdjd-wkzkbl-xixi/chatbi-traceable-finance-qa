@@ -32,6 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import alerting
+import auth
 import metrics as metric_catalog
 import state_store
 import security
@@ -65,6 +66,32 @@ _latencies = []           # 最近 20 个完成任务的端到端耗时（秒）
 _durations = {'sum': 0.0, 'count': 0}   # 累计耗时（秒）/ 次数：Prometheus summary 的 _sum 与 _count
 _max_request_s = 0.0                    # 历史最慢单请求耗时（秒）：慢请求告警的依据
 _scheduler = None                        # 定时调度器（ENABLE_SCHEDULER=1 时启动）
+_mysql_workers = []                      # MySQL 后端后台消费线程
+_mysql_workers_lock = threading.Lock()
+_mysql_workers_stop = threading.Event()
+
+
+def _state_backend_name() -> str:
+    """当前状态/队列后端：mysql 或 sqlite（state_store / settings 任一为 mysql 即启用）"""
+    for mod in (state_store, settings):
+        if str(getattr(mod, 'STATE_BACKEND', '') or '').strip().lower() == 'mysql':
+            return 'mysql'
+    return 'sqlite'
+
+
+def _use_mysql_backend() -> bool:
+    return _state_backend_name() == 'mysql'
+
+
+def _queue_depth() -> int:
+    """排队深度：MySQL 从 DB 统计 queued；SQLite 沿用内存队列 qsize"""
+    if _use_mysql_backend():
+        try:
+            return int(state_store.queue_size())
+        except Exception as e:
+            _log('ERROR', 'queue_size_failed', err=str(e)[:200])
+            return 0
+    return _job_q.qsize()
 
 
 def _avg_latency() -> float:
@@ -123,7 +150,7 @@ def _record_duration(seconds: float):
 
 def _alert_state() -> dict:
     """告警规则入参快照（alerting.check_alerts 的输入）"""
-    return {'queue_depth': _job_q.qsize(), 'max_request_seconds': _max_request_s,
+    return {'queue_depth': _queue_depth(), 'max_request_seconds': _max_request_s,
             'jobs_total': _counters['jobs_submitted'], 'jobs_failed': _counters['jobs_error']}
 
 
@@ -177,11 +204,53 @@ async def request_context(request: Request, call_next):
 @app.on_event('startup')
 def _on_startup():
     state_store.init_db()
-    interrupted = state_store.mark_interrupted()
+    mysql = _use_mysql_backend()
+    workers = 0
+    reclaimed = 0
+    interrupted = 0
+    if mysql:
+        # MySQL 多 worker 共享队列：补列 + 只回收过期租约，绝不清掉其他实例正在跑的任务
+        try:
+            state_store.ensure_job_columns()
+        except Exception as e:
+            _log('ERROR', 'job_columns_migrate_failed', err=str(e)[:200])
+        reclaimed = state_store.reclaim_expired_jobs()
+        workers = _start_mysql_workers()
+    else:
+        interrupted = state_store.mark_interrupted()
     started = _start_scheduler()
-    _log('INFO', 'startup', version=VERSION, state_db=state_store.STATE_DB,
-         interrupted_jobs=interrupted, max_queue=MAX_QUEUE,
+    _log('INFO', 'startup', version=VERSION, state_backend=_state_backend_name(),
+         state_db=state_store.STATE_DB, interrupted_jobs=interrupted,
+         reclaimed_jobs=reclaimed, workers=workers, max_queue=MAX_QUEUE,
          rbac=RBAC_ENABLED, ollama_pool=OLLAMA_POOL_SIZE, scheduler=bool(started))
+
+
+def _start_mysql_workers() -> int:
+    """启动 settings.WORKER_CONCURRENCY 个 MySQL 队列消费线程（幂等；daemon）"""
+    global _mysql_workers_stop
+    with _mysql_workers_lock:
+        if _mysql_workers:
+            return len(_mysql_workers)
+        _mysql_workers_stop = threading.Event()
+        stop_event = _mysql_workers_stop
+        n = max(1, int(getattr(settings, 'WORKER_CONCURRENCY', 1) or 1))
+        for i in range(n):
+            worker_id = f'{os.getpid()}-{uuid.uuid4().hex[:8]}-w{i}'
+            t = threading.Thread(target=_mysql_worker_loop, args=(worker_id, stop_event),
+                                 name=f'chatbi-mysql-worker-{i}', daemon=True)
+            _mysql_workers.append(t)
+            t.start()
+        return len(_mysql_workers)
+
+
+def _stop_mysql_workers(timeout: float = 2.0):
+    """请求 MySQL 消费线程退出并等待（测试/优雅停机用）"""
+    with _mysql_workers_lock:
+        _mysql_workers_stop.set()
+        workers = list(_mysql_workers)
+        _mysql_workers.clear()
+    for t in workers:
+        t.join(timeout=timeout)
 
 
 def _start_scheduler():
@@ -200,10 +269,34 @@ def _start_scheduler():
 
 
 def _check_token(request: Request):
-    # 访问口令：未配置 CHATBI_ACCESS_TOKEN 时什么都不做（默认开放，便于演示）
-    if ACCESS_TOKEN and request.headers.get('X-Access-Token') != ACCESS_TOKEN \
-            and request.query_params.get('token') != ACCESS_TOKEN:
-        raise HTTPException(status_code=401, detail='需要访问口令（X-Access-Token 或 ?token=）')
+    """身份/口令校验，并把解析结果挂到 request.state.identity
+
+    - CHATBI_AUTH_ENABLED=1：只信任 auth.resolve_identity（角色令牌/反代头/签名令牌），失败 401；
+    - 认证关闭：保留旧 CHATBI_ACCESS_TOKEN 口令行为（X-Access-Token 或 ?token=）。
+    """
+    auth_on = auth.auth_enabled()
+    if auth_on:
+        ident = auth.resolve_identity(request.headers)
+        if not ident.get('ok'):
+            raise HTTPException(status_code=401, detail=ident.get('error') or '身份认证失败')
+    else:
+        # 访问口令：未配置 CHATBI_ACCESS_TOKEN 时什么都不做（默认开放，便于演示）
+        if ACCESS_TOKEN and request.headers.get('X-Access-Token') != ACCESS_TOKEN \
+                and request.query_params.get('token') != ACCESS_TOKEN:
+            raise HTTPException(status_code=401, detail='需要访问口令（X-Access-Token 或 ?token=）')
+        ident = {'ok': True, 'user': 'anonymous', 'role': '', 'dept': '',
+                 'method': 'dev', 'error': ''}
+    request.state.identity = ident
+    request.state.auth_enabled = auth_on
+    return ident
+
+
+def _identity_role_dept(request: Request, body_role: str, body_dept: str):
+    """认证开启时角色/部门只取自身份（忽略请求体）；关闭时沿用请求体（向后兼容）"""
+    if getattr(request.state, 'auth_enabled', False):
+        ident = getattr(request.state, 'identity', None) or {}
+        return ident.get('role', ''), ident.get('dept', '')
+    return body_role, body_dept
 
 
 def _cleanup_jobs():
@@ -289,12 +382,140 @@ def _multi_agent_review(question: str, result: dict) -> dict:
         }
 
 
+def _persist_job(job: dict, status: str, started=None, finished=None, result=None, error=None):
+    """任务落 state_store（含 role/dept/kind/request_id/log_id 元数据）"""
+    state_store.save_job(
+        job['job_id'], job.get('session_id') or '', job.get('question') or '', status,
+        created=job.get('created'),
+        started=started if started is not None else job.get('started'),
+        finished=finished, result=result, error=error,
+        role=job.get('role') or None, dept=job.get('dept') or None,
+        kind=job.get('kind') or None, request_id=job.get('request_id') or None,
+        log_id=job.get('log_id'))
+
+
+def _execute_job(job: dict):
+    """执行单个任务（SQLite 内存队列 worker 与 MySQL DB 队列 worker 共用同一路径）"""
+    job_id = job['job_id']
+    sid = job.get('session_id') or ''
+    if not job.get('started'):
+        job['started'] = time.time()
+    job['status'] = 'running'
+    with _jobs_lock:
+        mem = _jobs.get(job_id)
+        if mem is not None and mem is not job:
+            mem['status'] = 'running'
+            mem['started'] = job['started']
+    t0 = time.time()
+    try:
+        _persist_job(job, 'running', started=job.get('started'))
+        if job.get('kind') == 'agent':
+            # 合同审查 Agent：有界多步工具编排（定位合同 → 拉数据 → 规则体检 → 制度取证 → 报告）
+            out = _run_pooled(contract_agent.run_review,
+                              job['question'], use_llm=(os.getenv('CHATBI_AGENT_LLM', '0') == '1'))
+            result = {
+                'answer': security.sanitize_output(out.get('answer', '')),
+                'source': out.get('source', '合同审查Agent'),
+                'intent': out.get('intent', 'agent'),
+                'sql': '',
+                'report': out.get('report', {}),
+                'trace': out.get('trace', []),
+                'provenance': {
+                    'metric': '', 'definition': '', 'formula': '',
+                    'source_table': 'contract_main_tb / contract_change_tb / contract_acceptance_tb / contract_pay_stage_tb',
+                    'data_as_of': metric_catalog.DATA_AS_OF,
+                    'data_batch': metric_catalog.DATA_BATCH,
+                },
+            }
+        else:
+            out = _run_pooled(app_graph.invoke,
+                              {'question': job['question']},
+                              {'configurable': {'thread_id': sid}})
+            out = _with_row_scope(out, job)      # ← RBAC 部门级隔离（关闭时原样返回）
+            intent = out.get('intent', '')
+            # 指标近似统计（不侵入 graph.py）：走 LLM 的三条路各计 1 次调用；SQL 校验未通过计一次拒绝
+            if intent in ('sql', 'rag', 'chat'):
+                _counters['llm_calls'] += 1
+            if intent == 'sql' and out.get('validation') not in ('ok', None):
+                _counters['sql_rejected'] += 1
+            result = {
+                'answer': security.sanitize_output(out.get('answer', '')),   # 输出安全过滤 + PII 脱敏
+                'source': out.get('source', ''),
+                'intent': intent,
+                'sql': (out.get('sql') or '') if intent == 'sql' else '',   # 只有 sql 路才回 SQL
+                'provenance': metric_catalog.trace_for(job['question'],
+                                                (out.get('sql') or '') if intent == 'sql' else ''),
+                'sources': (out.get('sources') or []) if intent == 'rag' else [],
+                # SQL 执行结果行预览（JSON-safe，最多 20 行）→ 作为多 Agent 复核的数字真值证据
+                'db_rows': (out.get('sql_rows') or []) if intent == 'sql' else [],
+                'db_columns': (out.get('sql_columns') or []) if intent == 'sql' else [],
+                'db_row_count': int(out.get('sql_row_count') or 0) if intent == 'sql' else 0,
+            }
+        if settings.MULTI_AGENT_ENABLED:
+            ma = _multi_agent_review(job['question'], result)
+            if ma.get('requires_human'):
+                try:
+                    ma['review_id'] = state_store.add_review_item(
+                        job_id, sid, job['question'], result, ma)
+                except Exception as e:
+                    _log('ERROR', 'review_enqueue_failed', job=job_id, err=str(e)[:200])
+            result['multi_agent'] = ma
+        finished = time.time()
+        _record_duration(finished - t0)
+        job['result'] = result
+        job['status'] = 'done'
+        job['finished'] = finished
+        with _jobs_lock:
+            mem = _jobs.get(job_id)
+            if mem is not None:
+                mem['result'] = result
+                mem['status'] = 'done'
+                mem['finished'] = finished
+            _latencies.append(finished - t0)
+            del _latencies[:-20]
+        _counters['jobs_done'] += 1
+        _persist_job(job, 'done', started=job.get('started'), finished=finished, result=result)
+        state_store.finish_query(job.get('log_id'), result['intent'], result['source'],
+                                 'done', int((finished - t0) * 1000))
+        state_store.save_audit({
+            'job_id': job_id, 'session_id': sid, 'question': security.redact_pii(job['question']),
+            'intent': result['intent'], 'source': result['source'], 'sql': result['sql'],
+            'answer_len': len(result['answer']), 'latency_ms': (finished - t0) * 1000,
+            'request_id': job.get('request_id'),
+        })
+        _log('INFO', 'job_done', job=job_id, session=sid, intent=result['intent'],
+             source=result['source'], answer_len=len(result['answer']),
+             ms=round((finished - t0) * 1000, 1))
+    except Exception as e:
+        finished = time.time()
+        _counters['jobs_error'] += 1
+        job['error'] = f'服务异常：{e}'
+        job['status'] = 'error'
+        job['finished'] = finished
+        with _jobs_lock:
+            mem = _jobs.get(job_id)
+            if mem is not None:
+                mem['error'] = job['error']
+                mem['status'] = 'error'
+                mem['finished'] = finished
+        try:
+            _persist_job(job, 'error', started=job.get('started'), finished=finished,
+                         error=job['error'])
+            state_store.finish_query(job.get('log_id'), '', '', 'error', None)
+        except Exception as pe:
+            _log('ERROR', 'job_error_persist_failed', job=job_id, err=str(pe)[:200])
+        _log('ERROR', 'job_error', job=job_id, session=sid, err=str(e)[:200])
+    finally:
+        if sid:
+            _last_seen[sid] = time.time()
+        _evict_sessions()
+
+
 def _worker():
-    # 唯一执行线程：串行调 LangGraph，保证本地 Ollama 不被并发请求打爆（多用户 = 排队不是崩）
+    # SQLite 后端唯一执行线程：串行调 LangGraph，保证本地 Ollama 不被并发请求打爆
     while True:
         job_id = _job_q.get()
         job = None
-        sid = ''
         try:
             with _jobs_lock:
                 job = _jobs.get(job_id)
@@ -302,105 +523,65 @@ def _worker():
                     continue
                 job['status'] = 'running'
                 job['started'] = time.time()
-                sid = job['session_id']
-            state_store.save_job(job_id, sid, job['question'], 'running',
-                                 created=job.get('created'), started=job['started'])
-            t0 = time.time()
-            if job.get('kind') == 'agent':
-                # 合同审查 Agent：有界多步工具编排（定位合同 → 拉数据 → 规则体检 → 制度取证 → 报告）
-                out = _run_pooled(contract_agent.run_review,
-                                  job['question'], use_llm=(os.getenv('CHATBI_AGENT_LLM', '0') == '1'))
-                result = {
-                    'answer': security.sanitize_output(out.get('answer', '')),
-                    'source': out.get('source', '合同审查Agent'),
-                    'intent': out.get('intent', 'agent'),
-                    'sql': '',
-                    'report': out.get('report', {}),
-                    'trace': out.get('trace', []),
-                    'provenance': {
-                        'metric': '', 'definition': '', 'formula': '',
-                        'source_table': 'contract_main_tb / contract_change_tb / contract_acceptance_tb / contract_pay_stage_tb',
-                        'data_as_of': metric_catalog.DATA_AS_OF,
-                        'data_batch': metric_catalog.DATA_BATCH,
-                    },
-                }
-            else:
-                out = _run_pooled(app_graph.invoke,
-                                  {'question': job['question']},
-                                  {'configurable': {'thread_id': sid}})
-                out = _with_row_scope(out, job)      # ← RBAC 部门级隔离（关闭时原样返回）
-                intent = out.get('intent', '')
-                # 指标近似统计（不侵入 graph.py）：走 LLM 的三条路各计 1 次调用；SQL 校验未通过计一次拒绝
-                if intent in ('sql', 'rag', 'chat'):
-                    _counters['llm_calls'] += 1
-                if intent == 'sql' and out.get('validation') not in ('ok', None):
-                    _counters['sql_rejected'] += 1
-                result = {
-                    'answer': security.sanitize_output(out.get('answer', '')),   # 输出安全过滤 + PII 脱敏
-                    'source': out.get('source', ''),
-                    'intent': intent,
-                    'sql': (out.get('sql') or '') if intent == 'sql' else '',   # 只有 sql 路才回 SQL
-                    'provenance': metric_catalog.trace_for(job['question'],
-                                                    (out.get('sql') or '') if intent == 'sql' else ''),
-                    'sources': (out.get('sources') or []) if intent == 'rag' else [],
-                    # SQL 执行结果行预览（JSON-safe，最多 20 行）→ 作为多 Agent 复核的数字真值证据
-                    'db_rows': (out.get('sql_rows') or []) if intent == 'sql' else [],
-                    'db_columns': (out.get('sql_columns') or []) if intent == 'sql' else [],
-                    'db_row_count': int(out.get('sql_row_count') or 0) if intent == 'sql' else 0,
-                }
-            if settings.MULTI_AGENT_ENABLED:
-                ma = _multi_agent_review(job['question'], result)
-                if ma.get('requires_human'):
-                    try:
-                        ma['review_id'] = state_store.add_review_item(
-                            job_id, sid, job['question'], result, ma)
-                    except Exception as e:
-                        _log('ERROR', 'review_enqueue_failed', job=job_id, err=str(e)[:200])
-                result['multi_agent'] = ma
-            finished = time.time()
-            _record_duration(finished - t0)
-            with _jobs_lock:
-                job['result'] = result
-                job['status'] = 'done'
-                job['finished'] = finished
-                _latencies.append(finished - t0)
-                del _latencies[:-20]
-            _counters['jobs_done'] += 1
-            state_store.save_job(job_id, sid, job['question'], 'done',
-                                 created=job.get('created'), started=job['started'],
-                                 finished=finished, result=result)
-            state_store.finish_query(job.get('log_id'), result['intent'], result['source'],
-                                     'done', int((finished - t0) * 1000))
-            state_store.save_audit({
-                'job_id': job_id, 'session_id': sid, 'question': security.redact_pii(job['question']),
-                'intent': result['intent'], 'source': result['source'], 'sql': result['sql'],
-                'answer_len': len(result['answer']), 'latency_ms': (finished - t0) * 1000,
-                'request_id': job.get('request_id'),
-            })
-            _log('INFO', 'job_done', job=job_id, session=sid, intent=result['intent'],
-                 source=result['source'], answer_len=len(result['answer']),
-                 ms=round((finished - t0) * 1000, 1))
+            _execute_job(job)
         except Exception as e:
-            finished = time.time()
-            _counters['jobs_error'] += 1
-            if job is not None:
-                with _jobs_lock:
-                    job['error'] = f'服务异常：{e}'
-                    job['status'] = 'error'
-                    job['finished'] = finished
-                state_store.save_job(job_id, sid, job['question'], 'error',
-                                     created=job.get('created'), started=job.get('started'),
-                                     finished=finished, error=job['error'])
-                state_store.finish_query(job.get('log_id'), '', '', 'error', None)
-            _log('ERROR', 'job_error', job=job_id, session=sid, err=str(e)[:200])
+            _log('ERROR', 'worker_error', job=job_id, err=str(e)[:200])
         finally:
-            if sid:
-                _last_seen[sid] = time.time()
             _job_q.task_done()
             _evict_sessions()
 
 
-threading.Thread(target=_worker, daemon=True).start()
+def _mysql_worker_loop(worker_id: str, stop_event: threading.Event):
+    """MySQL 后端消费线程：claim_next_job 原子领取 → 执行 → 落库；执行期间心跳续租"""
+    lease = max(1, int(getattr(settings, 'JOB_LEASE_SECONDS', 120) or 120))
+    poll_interval = 0.5
+    while not stop_event.is_set():
+        try:
+            job = state_store.claim_next_job(worker_id, lease_seconds=lease)
+        except Exception as e:
+            _log('ERROR', 'job_claim_failed', worker=worker_id, err=str(e)[:200])
+            stop_event.wait(poll_interval)
+            continue
+        if not job:
+            stop_event.wait(poll_interval)
+            continue
+        job = dict(job)
+        job_id = job.get('job_id')
+        job.setdefault('question', '')
+        job.setdefault('session_id', '')
+        job.setdefault('created', None)
+        job.setdefault('started', time.time())
+        job.setdefault('kind', 'chat')
+        job.setdefault('role', '')
+        job.setdefault('dept', '')
+        job.setdefault('request_id', None)
+        job.setdefault('log_id', None)
+        _log('INFO', 'job_claimed', job=job_id, worker=worker_id, kind=job.get('kind'))
+        stop_hb = threading.Event()
+        hb_interval = max(0.2, min(30.0, lease / 3.0))
+
+        def _heartbeat_loop(_job_id=job_id, _wid=worker_id, _lease=lease,
+                            _interval=hb_interval, _stop=stop_hb):
+            while not _stop.wait(_interval):
+                try:
+                    state_store.heartbeat_job(_job_id, _wid, _lease)
+                except Exception as he:
+                    _log('ERROR', 'job_heartbeat_failed', job=_job_id,
+                         worker=_wid, err=str(he)[:200])
+
+        hb_thread = threading.Thread(target=_heartbeat_loop, daemon=True,
+                                     name=f'chatbi-heartbeat-{job_id}')
+        hb_thread.start()
+        try:
+            _execute_job(job)
+        except Exception as e:
+            _log('ERROR', 'job_execute_crashed', job=job_id, worker=worker_id, err=str(e)[:200])
+        finally:
+            stop_hb.set()
+
+
+if not _use_mysql_backend():
+    threading.Thread(target=_worker, daemon=True).start()
 
 
 class ChatRequest(BaseModel):
@@ -418,6 +599,49 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
     if len(q) > 2000:
         raise HTTPException(status_code=400, detail='问题过长（最多 2000 字），请精简后重试')
     _cleanup_jobs()
+    request_id = getattr(request.state, 'request_id', None)
+    role_meta = role or None
+    dept_meta = dept or None
+    if _use_mysql_backend():
+        # MySQL 后端：DB 是队列唯一事实源，不依赖进程内 _job_q/_jobs
+        try:
+            active = state_store.session_has_active_job(session_id)
+            waiting = int(state_store.queue_size())
+        except Exception as e:
+            _log('ERROR', 'queue_check_failed', err=str(e)[:200])
+            raise HTTPException(status_code=503, headers={'Retry-After': '5'},
+                                detail='任务队列暂不可用，请稍后重试')
+        if active:
+            raise HTTPException(status_code=429, headers={'Retry-After': '5'},
+                                detail='这个会话还有问题在排队，等它答完再问')
+        if waiting >= MAX_QUEUE:
+            raise HTTPException(status_code=503, headers={'Retry-After': '5'},
+                                detail=f'当前排队人数较多（{waiting} 个问题在等），请稍后再试')
+        job_id = uuid.uuid4().hex[:12]
+        created = time.time()
+        # 真实提问日志（脱敏后入库），任务完成时再补 intent/source/status
+        try:
+            log_id = state_store.log_query(job_id, session_id, security.redact_pii(q),
+                                           ua=request.headers.get('user-agent', ''))
+        except Exception:
+            log_id = None
+        try:
+            state_store.save_job(job_id, session_id, q, 'queued', created=created,
+                                 role=role_meta, dept=dept_meta, kind=kind,
+                                 request_id=request_id, log_id=log_id)
+        except Exception as e:
+            _log('ERROR', 'job_persist_failed', job=job_id, err=str(e)[:200])
+            raise HTTPException(status_code=503, headers={'Retry-After': '5'},
+                                detail='任务队列暂不可用，请稍后重试')
+        _counters['jobs_submitted'] += 1
+        try:
+            pos = state_store.queue_position(job_id)
+        except Exception:
+            pos = None
+        pos = pos if pos is not None else 0
+        _log('INFO', 'job_enqueued', job=job_id, session=session_id, kind=kind,
+             queue_pos=pos, backend='mysql')
+        return {'job_id': job_id, 'status': 'queued', 'queue_position': pos}
     with _jobs_lock:
         # 同会话只允许一个问题在排队/执行中（防连点刷屏）
         for j in _jobs.values():
@@ -433,19 +657,26 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
         _jobs[job_id] = {'status': 'queued', 'session_id': session_id,
                          'question': q, 'created': created, 'kind': kind,
                          'job_id': job_id, 'role': role, 'dept': dept,
-                         'request_id': getattr(request.state, 'request_id', None)}
-        _job_q.put(job_id)
+                         'request_id': request_id, 'log_id': None}
     _counters['jobs_submitted'] += 1
-    state_store.save_job(job_id, session_id, q, 'queued', created=created)
     # 真实提问日志（脱敏后入库），任务完成时再补 intent/source/status
     try:
         log_id = state_store.log_query(job_id, session_id, security.redact_pii(q),
                                        ua=request.headers.get('user-agent', ''))
-        with _jobs_lock:
-            if job_id in _jobs:
-                _jobs[job_id]['log_id'] = log_id
     except Exception:
         log_id = None
+    with _jobs_lock:
+        if job_id in _jobs:
+            _jobs[job_id]['log_id'] = log_id
+    try:
+        state_store.save_job(job_id, session_id, q, 'queued', created=created,
+                             role=role_meta, dept=dept_meta, kind=kind,
+                             request_id=request_id, log_id=log_id)
+    except Exception:
+        with _jobs_lock:
+            _jobs.pop(job_id, None)
+        raise
+    _job_q.put(job_id)
     pos = _queue_pos(job_id)
     _log('INFO', 'job_enqueued', job=job_id, session=session_id, kind=kind,
          queue_pos=pos if pos is not None else 0)
@@ -455,21 +686,46 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
 @app.post('/api/chat')
 def submit_chat(req: ChatRequest, request: Request):
     _check_token(request)
-    return _enqueue(req.question, req.session_id, request, kind='chat',
-                    role=req.role, dept=req.dept)
+    role, dept = _identity_role_dept(request, req.role, req.dept)
+    return _enqueue(req.question, req.session_id, request, kind='chat', role=role, dept=dept)
 
 
 @app.post('/api/agent/review')
 def submit_agent_review(req: ChatRequest, request: Request):
     # 合同审查 Agent 入口：复用同一任务队列/限流/轮询，worker 里按 kind 分发
     _check_token(request)
-    return _enqueue(req.question, req.session_id, request, kind='agent',
-                    role=req.role, dept=req.dept)
+    role, dept = _identity_role_dept(request, req.role, req.dept)
+    return _enqueue(req.question, req.session_id, request, kind='agent', role=role, dept=dept)
 
 
 @app.get('/api/job/{job_id}')
 def job_status(job_id: str, request: Request):
     _check_token(request)
+    if _use_mysql_backend():
+        # MySQL 后端：任务状态/结果/排队位次一律以 DB 为准（不依赖本进程内存）
+        try:
+            row = state_store.get_job(job_id)
+        except Exception as e:
+            _log('ERROR', 'job_status_failed', job=job_id, err=str(e)[:200])
+            raise HTTPException(status_code=503, detail='任务状态暂不可用，请稍后重试')
+        if row is None:
+            raise HTTPException(status_code=404, detail='job 不存在或已过期')
+        st = row.get('status')
+        if st == 'done':
+            return {'status': 'done', 'result': row.get('result') or {}}
+        if st == 'error':
+            return {'status': 'error', 'error': row.get('error') or '未知错误'}
+        if st == 'queued':
+            try:
+                pos = state_store.queue_position(job_id)
+            except Exception:
+                pos = None
+            pos = pos if pos is not None else 0
+            return {'status': 'queued', 'queue_position': pos,
+                    'eta_s': round((pos + 1) * _avg_latency())}
+        if st == 'running':
+            return {'status': 'running'}
+        return {'status': st or 'error', 'error': row.get('error') or '未知任务状态'}
     with _jobs_lock:
         job = _jobs.get(job_id)
         snap = dict(job) if job else None
@@ -530,17 +786,25 @@ def list_reviews(request: Request, status: str = 'pending', limit: int = 50):
 @app.post('/api/review/{review_id}/decision')
 def decide_review(review_id: int, req: ReviewDecisionRequest, request: Request):
     # 关键位置人工确认：只有人通过该接口批准/驳回，记录 reviewer/note/时间
-    _check_token(request)
-    if RBAC_ENABLED and (req.role or '').strip().lower() not in REVIEW_DECISION_ROLES:
-        raise HTTPException(
-            status_code=403,
-            detail='RBAC 开启时只有 admin/finance 可执行人工确认决定（auditor 只读）')
+    ident = _check_token(request)
+    auth_on = bool(getattr(request.state, 'auth_enabled', False))
+    if auth_on:
+        # 认证开启：角色/审批人只取自身份，忽略请求体 role/reviewer，防提权
+        role = (ident.get('role') or '').strip().lower()
+        reviewer = (ident.get('user') or '').strip() or 'human'
+    else:
+        role = (req.role or '').strip().lower()
+        reviewer = (req.reviewer or '').strip() or 'human'
+    if (auth_on or RBAC_ENABLED) and not auth.require_role(role, REVIEW_DECISION_ROLES):
+        detail = ('认证开启时只有 admin/finance 可执行人工确认决定（auditor/user 只读）'
+                  if auth_on else
+                  'RBAC 开启时只有 admin/finance 可执行人工确认决定（auditor 只读）')
+        raise HTTPException(status_code=403, detail=detail)
     decision = (req.decision or '').strip().lower()
     if decision not in ('approved', 'rejected'):
         raise HTTPException(status_code=400, detail='decision 只能为 approved 或 rejected')
     row = state_store.decide_review_item(
-        review_id, decision, (req.reviewer or '').strip() or 'human',
-        (req.note or '').strip(), (req.role or '').strip().lower())
+        review_id, decision, reviewer, (req.note or '').strip(), role)
     if row is None:
         raise HTTPException(status_code=404, detail='人工确认记录不存在')
     _log('INFO', 'review_decided', review_id=review_id, decision=decision,
@@ -581,8 +845,9 @@ def stats(request: Request):
     with _jobs_lock:
         active = sum(1 for j in _jobs.values() if j['status'] in ('queued', 'running'))
         sessions = len({j['session_id'] for j in _jobs.values()})
-    return {'queue_len': _job_q.qsize(), 'active_jobs': active,
-            'jobs_total': len(_jobs), 'sessions': sessions, 'max_queue': MAX_QUEUE}
+    return {'queue_len': _queue_depth(), 'active_jobs': active,
+            'jobs_total': len(_jobs), 'sessions': sessions, 'max_queue': MAX_QUEUE,
+            'state_backend': _state_backend_name()}
 
 
 def _ping_mysql() -> bool:
@@ -653,7 +918,8 @@ def health():
     return {'status': 'ok' if (mysql_ok and llm_ok and embed_ok) else 'degraded',
             'version': VERSION, 'uptime_s': round(time.time() - START_TIME, 1),
             'checks': checks,
-            'queue_len': _job_q.qsize()}
+            'queue_len': _queue_depth(),
+            'state_backend': _state_backend_name()}
 
 
 @app.get('/api/metrics')
@@ -662,7 +928,8 @@ def metrics(request: Request):
     with _jobs_lock:
         active = sum(1 for j in _jobs.values() if j['status'] in ('queued', 'running'))
     return {**_counters, **state_store.feedback_stats(), **state_store.review_stats(),
-            'queue_len': _job_q.qsize(), 'active_jobs': active, 'max_queue': MAX_QUEUE,
+            'queue_len': _queue_depth(), 'active_jobs': active, 'max_queue': MAX_QUEUE,
+            'state_backend': _state_backend_name(),
             'avg_latency_s': _avg_latency(),
             'max_latency_s': round(_max_request_s, 3),
             'uptime_s': round(time.time() - START_TIME, 1),
@@ -812,7 +1079,7 @@ def _render_prometheus() -> str:
         f'chatbi_jobs_failed_total {_counters["jobs_error"]}',
         '# HELP chatbi_queue_depth 当前等待队列深度',
         '# TYPE chatbi_queue_depth gauge',
-        f'chatbi_queue_depth {_job_q.qsize()}',
+        f'chatbi_queue_depth {_queue_depth()}',
         '# HELP chatbi_request_duration_seconds 单任务端到端耗时（秒）',
         '# TYPE chatbi_request_duration_seconds summary',
         f'chatbi_request_duration_seconds_count {_durations["count"]}',

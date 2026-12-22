@@ -77,6 +77,12 @@ LOG_LEVEL = os.getenv('CHATBI_LOG_LEVEL', 'INFO').upper()
 # ---- 状态持久化（SQLite：任务 / 审计 / 会话检查点，重启不丢）----
 STATE_DB = os.getenv('CHATBI_STATE_DB',
                      os.path.join(BASE_DIR, 'data', 'chatbi.sqlite'))
+# 状态后端：sqlite（本地开发/默认）/ mysql（生产多 worker 共享状态、审核队列、任务队列）
+STATE_BACKEND = os.getenv('CHATBI_STATE_BACKEND', 'sqlite').strip().lower()
+# 后台任务消费 worker 数（SQLite 后端应保持 1；MySQL 后端可 >1）
+WORKER_CONCURRENCY = max(1, int(os.getenv('CHATBI_WORKERS', '1')))
+# MySQL 任务租约秒数：worker 崩溃后超过租约可被其他 worker 重新认领
+JOB_LEASE_SECONDS = max(10, int(os.getenv('CHATBI_JOB_LEASE', '120')))
 
 # ---- 检索 ----
 RAG_TOP_K = int(os.getenv('CHATBI_RAG_TOP_K', '4'))             # 混合检索最终 top-k 喂给 LLM
