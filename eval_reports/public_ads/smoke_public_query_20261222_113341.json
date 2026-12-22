@@ -1,0 +1,164 @@
+{
+  "schema_version": "public_query_smoke_v1",
+  "generated_at": "2026-12-22T03:33:41.423951+00:00",
+  "llm_provider": "ollama",
+  "llm_model": "qwen3:8b",
+  "data_batch": "sqlslice-ff0b130084b1",
+  "public_ads_meta": {
+    "batch_id": "pubads-v1-08577c4cab32",
+    "dataset_version": "public_ads_v1",
+    "rule_version": "public-ads-v1"
+  },
+  "elapsed_s": 32.06,
+  "records": [
+    {
+      "question": "2024 财年合同金额最高的授予机构是谁？",
+      "selected_tables": [
+        "pub_contract_agency_year_tb"
+      ],
+      "intent": "sql",
+      "source": "SQL查询 1 行",
+      "sql": "SELECT awarding_agency_name, obligation_sum FROM pub_contract_agency_year_tb WHERE fiscal_year=2024 ORDER BY obligation_sum DESC LIMIT 1",
+      "answer": "awarding_agency_name|obligation_sum\nDepartment of Defense|193428602003.20",
+      "validation": "ok",
+      "sql_rows": [
+        [
+          "Department of Defense",
+          "193428602003.20"
+        ]
+      ],
+      "sql_columns": [
+        "awarding_agency_name",
+        "obligation_sum"
+      ],
+      "sql_row_count": 1,
+      "provenance": {
+        "metric": "公开合同联邦义务金额（USD）",
+        "definition": "公开合同 ADS：obligation_sum = federal_action_obligation 合计（单位 USD，含负值冲销/降义务），按美国联邦财年 fiscal_year 汇总；授标机构/NAICS/受援州三表口径一致，以实际查询表为准（NAICS 表为 10,000 行截断小表）",
+        "formula": "SUM(obligation_sum)",
+        "source_table": "pub_contract_agency_year_tb",
+        "owner": "公开数据（USAspending）",
+        "updated": "2026-12-22",
+        "data_as_of": "2026-08-31",
+        "data_batch": "pubads-v1-08577c4cab32",
+        "synthetic_data_batch": "sqlslice-ff0b130084b1",
+        "batch_id": "pubads-v1-08577c4cab32",
+        "dataset_version": "public_ads_v1",
+        "rule_version": "public-ads-v1",
+        "scope": "full",
+        "dataset_source": "USAspending Award Data Archive Contracts Delta 20261216（全量合同交易，剔除 correction_delete_ind='D' 的作废行后聚合）",
+        "source_dataset": "usaspending_contracts",
+        "amount_unit": "USD（federal_action_obligation）",
+        "truncated": false,
+        "public_data": true
+      },
+      "truth_rows": [
+        [
+          "Department of Defense",
+          "193428602003.20"
+        ]
+      ],
+      "elapsed_s": 15.52
+    },
+    {
+      "question": "2024 财年国防部合同交易数和合同额是多少？",
+      "selected_tables": [
+        "pub_contract_agency_year_tb"
+      ],
+      "intent": "sql",
+      "source": "SQL查询 1 行",
+      "sql": "SELECT awarding_agency_name, transaction_count, obligation_sum FROM pub_contract_agency_year_tb WHERE fiscal_year=2024 AND awarding_agency_name='Department of Defense'",
+      "answer": "awarding_agency_name|transaction_count|obligation_sum\nDepartment of Defense|117890|193428602003.20",
+      "validation": "ok",
+      "sql_rows": [
+        [
+          "Department of Defense",
+          117890,
+          "193428602003.20"
+        ]
+      ],
+      "sql_columns": [
+        "awarding_agency_name",
+        "transaction_count",
+        "obligation_sum"
+      ],
+      "sql_row_count": 1,
+      "provenance": {
+        "metric": "公开合同联邦义务金额（USD）",
+        "definition": "公开合同 ADS：obligation_sum = federal_action_obligation 合计（单位 USD，含负值冲销/降义务），按美国联邦财年 fiscal_year 汇总；授标机构/NAICS/受援州三表口径一致，以实际查询表为准（NAICS 表为 10,000 行截断小表）",
+        "formula": "SUM(obligation_sum)",
+        "source_table": "pub_contract_agency_year_tb",
+        "owner": "公开数据（USAspending）",
+        "updated": "2026-12-22",
+        "data_as_of": "2026-08-31",
+        "data_batch": "pubads-v1-08577c4cab32",
+        "synthetic_data_batch": "sqlslice-ff0b130084b1",
+        "batch_id": "pubads-v1-08577c4cab32",
+        "dataset_version": "public_ads_v1",
+        "rule_version": "public-ads-v1",
+        "scope": "full",
+        "dataset_source": "USAspending Award Data Archive Contracts Delta 20261216（全量合同交易，剔除 correction_delete_ind='D' 的作废行后聚合）",
+        "source_dataset": "usaspending_contracts",
+        "amount_unit": "USD（federal_action_obligation）",
+        "truncated": false,
+        "public_data": true
+      },
+      "truth_rows": [
+        [
+          "Department of Defense",
+          117890,
+          "193428602003.20"
+        ]
+      ],
+      "elapsed_s": 8.55
+    },
+    {
+      "question": "2024 财年 NAICS 336411 的合同额是多少？",
+      "selected_tables": [
+        "pub_contract_naics_year_tb"
+      ],
+      "intent": "sql",
+      "source": "SQL查询 1 行",
+      "sql": "SELECT obligation_sum FROM pub_contract_naics_year_tb WHERE fiscal_year=2024 AND naics_code='336411'",
+      "answer": "31389150274.96",
+      "validation": "ok",
+      "sql_rows": [
+        [
+          "31389150274.96"
+        ]
+      ],
+      "sql_columns": [
+        "obligation_sum"
+      ],
+      "sql_row_count": 1,
+      "provenance": {
+        "metric": "公开合同联邦义务金额（USD）",
+        "definition": "公开合同 ADS：obligation_sum = federal_action_obligation 合计（单位 USD，含负值冲销/降义务），按美国联邦财年 fiscal_year 汇总；授标机构/NAICS/受援州三表口径一致，以实际查询表为准（NAICS 表为 10,000 行截断小表）",
+        "formula": "SUM(obligation_sum)",
+        "source_table": "pub_contract_naics_year_tb",
+        "owner": "公开数据（USAspending）",
+        "updated": "2026-12-22",
+        "data_as_of": "2026-08-31",
+        "data_batch": "pubads-v1-08577c4cab32",
+        "synthetic_data_batch": "sqlslice-ff0b130084b1",
+        "batch_id": "pubads-v1-08577c4cab32",
+        "dataset_version": "public_ads_v1",
+        "rule_version": "public-ads-v1",
+        "scope": "full",
+        "dataset_source": "USAspending Award Data Archive Contracts Delta 20261216（全量合同交易，剔除作废行后聚合）",
+        "source_dataset": "usaspending_contracts",
+        "amount_unit": "USD（federal_action_obligation）",
+        "truncated": true,
+        "public_data": true
+      },
+      "truth_rows": [
+        [
+          "336411",
+          "AIRCRAFT MANUFACTURING",
+          "31389150274.96"
+        ]
+      ],
+      "elapsed_s": 7.67
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "ok": true,
+  "mode": "check",
+  "eval_path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\knowledge_assets\\public_ads\\public_ads_eval_v1.jsonl",
+  "meta_path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\knowledge_assets\\public_ads\\public_ads_eval_v1.meta.json",
+  "checked_at": "2026-12-22T03:33:09+00:00",
+  "sha256": "ba140819fa0b9377018f7f46c599ae19e25596ebbb571ac56b64b28aaf21aff8",
+  "meta_sha256": "961d82b8eaf2226098f6f135a7f16b6c360d947ddd23e9b92948b0fb9ef9b831",
+  "count": 8,
+  "truth_verified": 8,
+  "counts_by_ads_table": {
+    "pub_contract_agency_year_tb": 2,
+    "pub_contract_naics_year_tb": 2,
+    "pub_contract_state_year_tb": 2,
+    "pub_fsds_tag_year_tb": 1,
+    "pub_assistance_agency_year_tb": 1
+  },
+  "counts_by_query_type": {
+    "topn": 4,
+    "lookup": 4
+  },
+  "counts_by_truth_type": {
+    "text": 3,
+    "decimal_str": 4,
+    "list": 1
+  },
+  "tables_covered": [
+    "pub_assistance_agency_year_tb",
+    "pub_contract_agency_year_tb",
+    "pub_contract_naics_year_tb",
+    "pub_contract_state_year_tb",
+    "pub_fsds_tag_year_tb"
+  ],
+  "items": [
+    {
+      "id": "pub-ads-agency-001",
+      "ads_table": "pub_contract_agency_year_tb",
+      "truth_type": "text",
+      "truth_saved": "Department of Defense",
+      "truth_db": "Department of Defense",
+      "truth_ok": true,
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "pub-ads-agency-002",
+      "ads_table": "pub_contract_agency_year_tb",
+      "truth_type": "decimal_str",
+      "truth_saved": "263874238241.74",
+      "truth_db": "263874238241.74",
+      "truth_ok": true,
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "pub-ads-naics-001",
+      "ads_table": "pub_contract_naics_year_tb",
+      "truth_type": "text",
+      "truth_saved": "336411",
+      "truth_db": "336411",
+      "truth_ok": true,
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "pub-ads-naics-002",
+      "ads_table": "pub_contract_naics_year_tb",
+      "truth_type": "decimal_str",
+      "truth_saved": "35840133223.73",
+      "truth_db": "35840133223.73",
+      "truth_ok": true,
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "pub-ads-state-001",
+      "ads_table": "pub_contract_state_year_tb",
+      "truth_type": "list",
+      "truth_saved": [
+        "VA",
+        "TX",
+        "CA"
+      ],
+      "truth_db": [
+        "VA",
+        "TX",
+        "CA"
+      ],
+      "truth_ok": true,
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "pub-ads-state-002",
+      "ads_table": "pub_contract_state_year_tb",
+      "truth_type": "decimal_str",
+      "truth_saved": "32363585086.47",
+      "truth_db": "32363585086.47",
+      "truth_ok": true,
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "pub-ads-fsds-001",
+      "ads_table": "pub_fsds_tag_year_tb",
+      "truth_type": "decimal_str",
+      "truth_saved": "15389042830508.00",
+      "truth_db": "15389042830508.00",
+      "truth_ok": true,
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "pub-ads-assist-001",
+      "ads_table": "pub_assistance_agency_year_tb",
+      "truth_type": "text",
+      "truth_saved": "Department of Transportation",
+      "truth_db": "Department of Transportation",
+      "truth_ok": true,
+      "ok": true,
+      "errors": []
+    }
+  ],
+  "errors": []
+}

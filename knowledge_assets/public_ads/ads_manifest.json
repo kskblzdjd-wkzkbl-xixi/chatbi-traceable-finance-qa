@@ -1,0 +1,591 @@
+{
+  "schema_version": "public-ads-manifest-v1",
+  "dataset_version": "public_ads_v1",
+  "batch_id": "pubads-v1-08577c4cab32",
+  "rule_version": "public-ads-v1",
+  "build_scope": "v1",
+  "ads_max_rows": 10000,
+  "decimals": 2,
+  "generated_at": "2026-12-22T03:24:29.129149+00:00",
+  "warehouse_catalog": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\catalog.json",
+  "warehouse_dir": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse",
+  "mysql_database": "finance_chatbi",
+  "row_counts": {
+    "pub_contract_agency_year_tb": 951,
+    "pub_contract_naics_year_tb": 10000,
+    "pub_contract_state_year_tb": 1689,
+    "pub_fsds_tag_year_tb": 10000,
+    "pub_assistance_agency_year_tb": 122
+  },
+  "table_sha256": {
+    "pub_contract_agency_year_tb": "6455229a0bf39961b0c7b74c8468d346e9c9a26427431f7cfe139cefb7f8870a",
+    "pub_contract_naics_year_tb": "7f9578192fdbc45e9d48c9efce9686461123b4b266f6c980566a292b72abe79d",
+    "pub_contract_state_year_tb": "647ee27cb440d764a08034b0fdc51b7c3f8139a83b851ab4db860a68c16daa5e",
+    "pub_fsds_tag_year_tb": "a17c36bff6dd7eff2f68765143c8890137c51c236d0487125ba1784b70698b35",
+    "pub_assistance_agency_year_tb": "ae5a5af241cb2de1d5e813821894136326df5ccfb41594db196603f3ee341b8f"
+  },
+  "tables": [
+    {
+      "table": "pub_contract_agency_year_tb",
+      "cn_name": "公开合同-授标机构-财年汇总",
+      "dws_table": "dws_contract_agency_year",
+      "decimals": 2,
+      "row_count": 951,
+      "dws_row_count": 951,
+      "scope": "full",
+      "batch_id": "pubads-v1-08577c4cab32",
+      "rule_version": "public-ads-v1",
+      "dataset_version": "public_ads_v1",
+      "generated_at": "2026-12-22T03:24:29.129149+00:00",
+      "sha256": "6455229a0bf39961b0c7b74c8468d346e9c9a26427431f7cfe139cefb7f8870a",
+      "csv_path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\pub_contract_agency_year_tb.csv",
+      "parquet_path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\parquet\\pub_contract_agency_year_tb",
+      "columns": [
+        "awarding_agency_code",
+        "awarding_agency_name",
+        "fiscal_year",
+        "transaction_count",
+        "award_count",
+        "recipient_count",
+        "obligation_sum",
+        "obligation_avg",
+        "obligation_max"
+      ],
+      "dtypes": {
+        "awarding_agency_code": "string",
+        "awarding_agency_name": "string",
+        "fiscal_year": "int",
+        "transaction_count": "bigint",
+        "award_count": "bigint",
+        "recipient_count": "bigint",
+        "obligation_sum": "decimal(18,2)",
+        "obligation_avg": "decimal(18,2)",
+        "obligation_max": "decimal(18,2)"
+      },
+      "money_columns": [
+        "obligation_sum",
+        "obligation_avg",
+        "obligation_max"
+      ],
+      "count_columns": [
+        "transaction_count",
+        "award_count",
+        "recipient_count"
+      ],
+      "truncated": false,
+      "selection": "全部 DWS 行（无截断）",
+      "source": "USAspending Award Data Archive Contracts Delta 20261216（全量合同交易，剔除 correction_delete_ind='D' 的作废行后聚合）",
+      "reconciliation": {
+        "table": "pub_contract_agency_year_tb",
+        "truncated": false,
+        "dws_row_count": 951,
+        "ads_row_count": 951,
+        "row_count_diff": 0,
+        "amount_column": "obligation_sum",
+        "dws_amount_sum": "3157863434470.67",
+        "ads_amount_sum": "3157863434470.67",
+        "amount_sum_diff": "0.00",
+        "count_column": "transaction_count",
+        "dws_count_sum": 3644204,
+        "ads_count_sum": 3644204,
+        "count_sum_diff": 0,
+        "all_metric_diffs": {
+          "row_count": 0,
+          "obligation_sum": "0.00",
+          "obligation_avg": "0.00",
+          "obligation_max": "0.00",
+          "transaction_count": 0,
+          "award_count": 0,
+          "recipient_count": 0
+        },
+        "csv_matches_catalog": true,
+        "selection": "全部 DWS 行（无截断）",
+        "ok": true,
+        "note": "ADS 与 DWS 行数、全部金额/计数汇总差异均为 0。"
+      }
+    },
+    {
+      "table": "pub_contract_naics_year_tb",
+      "cn_name": "公开合同-NAICS 行业-财年汇总",
+      "dws_table": "dws_contract_naics_year",
+      "decimals": 2,
+      "row_count": 10000,
+      "dws_row_count": 12451,
+      "scope": "full",
+      "batch_id": "pubads-v1-08577c4cab32",
+      "rule_version": "public-ads-v1",
+      "dataset_version": "public_ads_v1",
+      "generated_at": "2026-12-22T03:24:29.129149+00:00",
+      "sha256": "7f9578192fdbc45e9d48c9efce9686461123b4b266f6c980566a292b72abe79d",
+      "csv_path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\pub_contract_naics_year_tb.csv",
+      "parquet_path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\parquet\\pub_contract_naics_year_tb",
+      "columns": [
+        "naics_code",
+        "naics_description",
+        "fiscal_year",
+        "transaction_count",
+        "award_count",
+        "obligation_sum"
+      ],
+      "dtypes": {
+        "naics_code": "string",
+        "naics_description": "string",
+        "fiscal_year": "int",
+        "transaction_count": "bigint",
+        "award_count": "bigint",
+        "obligation_sum": "decimal(18,2)"
+      },
+      "money_columns": [
+        "obligation_sum"
+      ],
+      "count_columns": [
+        "transaction_count",
+        "award_count"
+      ],
+      "truncated": true,
+      "selection": "v1 问答小表截断：DWS 共 12451 行，按 obligation_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+      "source": "USAspending Award Data Archive Contracts Delta 20261216（全量合同交易，剔除作废行后聚合）",
+      "reconciliation": {
+        "table": "pub_contract_naics_year_tb",
+        "truncated": true,
+        "dws_row_count": 12451,
+        "ads_row_count": 10000,
+        "row_count_diff": -2451,
+        "amount_column": "obligation_sum",
+        "dws_amount_sum": "3157863434470.67",
+        "ads_amount_sum": "3158436154191.01",
+        "amount_sum_diff": "572719720.34",
+        "count_column": "transaction_count",
+        "dws_count_sum": 3644204,
+        "ads_count_sum": 3616305,
+        "count_sum_diff": -27899,
+        "all_metric_diffs": {
+          "row_count": -2451,
+          "obligation_sum": "572719720.34",
+          "transaction_count": -27899,
+          "award_count": -8432
+        },
+        "csv_matches_catalog": true,
+        "selection": "v1 问答小表截断：DWS 共 12451 行，按 obligation_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+        "ok": true,
+        "note": "v1 截断表：ADS 为 DWS 按主指标排序后的前 10,000 行子集；行数/金额差异如实记录，ADS 指标必须与 catalog 记录一致。"
+      }
+    },
+    {
+      "table": "pub_contract_state_year_tb",
+      "cn_name": "公开合同-受援州-财年汇总",
+      "dws_table": "dws_contract_state_year",
+      "decimals": 2,
+      "row_count": 1689,
+      "dws_row_count": 1689,
+      "scope": "full",
+      "batch_id": "pubads-v1-08577c4cab32",
+      "rule_version": "public-ads-v1",
+      "dataset_version": "public_ads_v1",
+      "generated_at": "2026-12-22T03:24:29.129149+00:00",
+      "sha256": "647ee27cb440d764a08034b0fdc51b7c3f8139a83b851ab4db860a68c16daa5e",
+      "csv_path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\pub_contract_state_year_tb.csv",
+      "parquet_path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\parquet\\pub_contract_state_year_tb",
+      "columns": [
+        "recipient_state_code",
+        "fiscal_year",
+        "transaction_count",
+        "recipient_count",
+        "obligation_sum"
+      ],
+      "dtypes": {
+        "recipient_state_code": "string",
+        "fiscal_year": "int",
+        "transaction_count": "bigint",
+        "recipient_count": "bigint",
+        "obligation_sum": "decimal(18,2)"
+      },
+      "money_columns": [
+        "obligation_sum"
+      ],
+      "count_columns": [
+        "transaction_count",
+        "recipient_count"
+      ],
+      "truncated": false,
+      "selection": "全部 DWS 行（无截断）",
+      "source": "USAspending Award Data Archive Contracts Delta 20261216（全量合同交易，剔除作废行后聚合）",
+      "reconciliation": {
+        "table": "pub_contract_state_year_tb",
+        "truncated": false,
+        "dws_row_count": 1689,
+        "ads_row_count": 1689,
+        "row_count_diff": 0,
+        "amount_column": "obligation_sum",
+        "dws_amount_sum": "3157863434470.67",
+        "ads_amount_sum": "3157863434470.67",
+        "amount_sum_diff": "0.00",
+        "count_column": "transaction_count",
+        "dws_count_sum": 3644204,
+        "ads_count_sum": 3644204,
+        "count_sum_diff": 0,
+        "all_metric_diffs": {
+          "row_count": 0,
+          "obligation_sum": "0.00",
+          "transaction_count": 0,
+          "recipient_count": 0
+        },
+        "csv_matches_catalog": true,
+        "selection": "全部 DWS 行（无截断）",
+        "ok": true,
+        "note": "ADS 与 DWS 行数、全部金额/计数汇总差异均为 0。"
+      }
+    },
+    {
+      "table": "pub_fsds_tag_year_tb",
+      "cn_name": "SEC FSDS-科目-财年汇总",
+      "dws_table": "dws_fsds_tag_year",
+      "decimals": 2,
+      "row_count": 10000,
+      "dws_row_count": 58338,
+      "scope": "sample_8zips",
+      "batch_id": "pubads-v1-08577c4cab32",
+      "rule_version": "public-ads-v1",
+      "dataset_version": "public_ads_v1",
+      "generated_at": "2026-12-22T03:24:29.129149+00:00",
+      "sha256": "a17c36bff6dd7eff2f68765143c8890137c51c236d0487125ba1784b70698b35",
+      "csv_path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\pub_fsds_tag_year_tb.csv",
+      "parquet_path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\parquet\\pub_fsds_tag_year_tb",
+      "columns": [
+        "tag",
+        "fiscal_year",
+        "uom",
+        "company_count",
+        "fact_count",
+        "value_sum",
+        "value_avg"
+      ],
+      "dtypes": {
+        "tag": "string",
+        "fiscal_year": "int",
+        "uom": "string",
+        "company_count": "bigint",
+        "fact_count": "bigint",
+        "value_sum": "decimal(18,2)",
+        "value_avg": "decimal(18,2)"
+      },
+      "money_columns": [
+        "value_sum",
+        "value_avg"
+      ],
+      "count_columns": [
+        "company_count",
+        "fact_count"
+      ],
+      "truncated": true,
+      "selection": "v1 问答小表截断：DWS 共 58338 行，按 fact_count desc, value_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+      "source": "SEC EDGAR Financial Statement Data Sets（既有 Spark 8-ZIP 抽样产物，非 71 个季度 ZIP 全量）",
+      "reconciliation": {
+        "table": "pub_fsds_tag_year_tb",
+        "truncated": true,
+        "dws_row_count": 58338,
+        "ads_row_count": 10000,
+        "row_count_diff": -48338,
+        "amount_column": "value_sum",
+        "dws_amount_sum": "3526451452385594.12",
+        "ads_amount_sum": "1983568386191611.90",
+        "amount_sum_diff": "-1542883066193982.22",
+        "count_column": "fact_count",
+        "dws_count_sum": 661937,
+        "ads_count_sum": 602494,
+        "count_sum_diff": -59443,
+        "all_metric_diffs": {
+          "row_count": -48338,
+          "value_sum": "-1542883066193982.22",
+          "value_avg": "-1312784549551408.73",
+          "company_count": -52702,
+          "fact_count": -59443
+        },
+        "csv_matches_catalog": true,
+        "selection": "v1 问答小表截断：DWS 共 58338 行，按 fact_count desc, value_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+        "ok": true,
+        "note": "v1 截断表：ADS 为 DWS 按主指标排序后的前 10,000 行子集；行数/金额差异如实记录，ADS 指标必须与 catalog 记录一致。"
+      }
+    },
+    {
+      "table": "pub_assistance_agency_year_tb",
+      "cn_name": "公开援助-援助机构-财年汇总（抽样）",
+      "dws_table": "dws_assistance_agency_year",
+      "decimals": 2,
+      "row_count": 122,
+      "dws_row_count": 122,
+      "scope": "clean_sample_81163",
+      "batch_id": "pubads-v1-08577c4cab32",
+      "rule_version": "public-ads-v1",
+      "dataset_version": "public_ads_v1",
+      "generated_at": "2026-12-22T03:24:29.129149+00:00",
+      "sha256": "ae5a5af241cb2de1d5e813821894136326df5ccfb41594db196603f3ee341b8f",
+      "csv_path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\pub_assistance_agency_year_tb.csv",
+      "parquet_path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\parquet\\pub_assistance_agency_year_tb",
+      "columns": [
+        "awarding_agency_name",
+        "fiscal_year",
+        "transaction_count",
+        "recipient_count",
+        "obligation_sum"
+      ],
+      "dtypes": {
+        "awarding_agency_name": "string",
+        "fiscal_year": "int",
+        "transaction_count": "bigint",
+        "recipient_count": "bigint",
+        "obligation_sum": "decimal(18,2)"
+      },
+      "money_columns": [
+        "obligation_sum"
+      ],
+      "count_columns": [
+        "transaction_count",
+        "recipient_count"
+      ],
+      "truncated": false,
+      "selection": "全部 DWS 行（无截断）",
+      "source": "chatbi_public_data/derived/full_audit/clean_samples.jsonl.gz 中的 usaspending_assistance 抽样（5,504 条），非全量援助数据",
+      "reconciliation": {
+        "table": "pub_assistance_agency_year_tb",
+        "truncated": false,
+        "dws_row_count": 122,
+        "ads_row_count": 122,
+        "row_count_diff": 0,
+        "amount_column": "obligation_sum",
+        "dws_amount_sum": "1287972981.30",
+        "ads_amount_sum": "1287972981.30",
+        "amount_sum_diff": "0.00",
+        "count_column": "transaction_count",
+        "dws_count_sum": 5504,
+        "ads_count_sum": 5504,
+        "count_sum_diff": 0,
+        "all_metric_diffs": {
+          "row_count": 0,
+          "obligation_sum": "0.00",
+          "transaction_count": 0,
+          "recipient_count": 0
+        },
+        "csv_matches_catalog": true,
+        "selection": "全部 DWS 行（无截断）",
+        "ok": true,
+        "note": "ADS 与 DWS 行数、全部金额/计数汇总差异均为 0。"
+      }
+    }
+  ],
+  "reconciliation": {
+    "dws_vs_ads": {
+      "pub_contract_agency_year_tb": {
+        "table": "pub_contract_agency_year_tb",
+        "truncated": false,
+        "dws_row_count": 951,
+        "ads_row_count": 951,
+        "row_count_diff": 0,
+        "amount_column": "obligation_sum",
+        "dws_amount_sum": "3157863434470.67",
+        "ads_amount_sum": "3157863434470.67",
+        "amount_sum_diff": "0.00",
+        "count_column": "transaction_count",
+        "dws_count_sum": 3644204,
+        "ads_count_sum": 3644204,
+        "count_sum_diff": 0,
+        "all_metric_diffs": {
+          "row_count": 0,
+          "obligation_sum": "0.00",
+          "obligation_avg": "0.00",
+          "obligation_max": "0.00",
+          "transaction_count": 0,
+          "award_count": 0,
+          "recipient_count": 0
+        },
+        "csv_matches_catalog": true,
+        "selection": "全部 DWS 行（无截断）",
+        "ok": true,
+        "note": "ADS 与 DWS 行数、全部金额/计数汇总差异均为 0。"
+      },
+      "pub_contract_naics_year_tb": {
+        "table": "pub_contract_naics_year_tb",
+        "truncated": true,
+        "dws_row_count": 12451,
+        "ads_row_count": 10000,
+        "row_count_diff": -2451,
+        "amount_column": "obligation_sum",
+        "dws_amount_sum": "3157863434470.67",
+        "ads_amount_sum": "3158436154191.01",
+        "amount_sum_diff": "572719720.34",
+        "count_column": "transaction_count",
+        "dws_count_sum": 3644204,
+        "ads_count_sum": 3616305,
+        "count_sum_diff": -27899,
+        "all_metric_diffs": {
+          "row_count": -2451,
+          "obligation_sum": "572719720.34",
+          "transaction_count": -27899,
+          "award_count": -8432
+        },
+        "csv_matches_catalog": true,
+        "selection": "v1 问答小表截断：DWS 共 12451 行，按 obligation_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+        "ok": true,
+        "note": "v1 截断表：ADS 为 DWS 按主指标排序后的前 10,000 行子集；行数/金额差异如实记录，ADS 指标必须与 catalog 记录一致。"
+      },
+      "pub_contract_state_year_tb": {
+        "table": "pub_contract_state_year_tb",
+        "truncated": false,
+        "dws_row_count": 1689,
+        "ads_row_count": 1689,
+        "row_count_diff": 0,
+        "amount_column": "obligation_sum",
+        "dws_amount_sum": "3157863434470.67",
+        "ads_amount_sum": "3157863434470.67",
+        "amount_sum_diff": "0.00",
+        "count_column": "transaction_count",
+        "dws_count_sum": 3644204,
+        "ads_count_sum": 3644204,
+        "count_sum_diff": 0,
+        "all_metric_diffs": {
+          "row_count": 0,
+          "obligation_sum": "0.00",
+          "transaction_count": 0,
+          "recipient_count": 0
+        },
+        "csv_matches_catalog": true,
+        "selection": "全部 DWS 行（无截断）",
+        "ok": true,
+        "note": "ADS 与 DWS 行数、全部金额/计数汇总差异均为 0。"
+      },
+      "pub_fsds_tag_year_tb": {
+        "table": "pub_fsds_tag_year_tb",
+        "truncated": true,
+        "dws_row_count": 58338,
+        "ads_row_count": 10000,
+        "row_count_diff": -48338,
+        "amount_column": "value_sum",
+        "dws_amount_sum": "3526451452385594.12",
+        "ads_amount_sum": "1983568386191611.90",
+        "amount_sum_diff": "-1542883066193982.22",
+        "count_column": "fact_count",
+        "dws_count_sum": 661937,
+        "ads_count_sum": 602494,
+        "count_sum_diff": -59443,
+        "all_metric_diffs": {
+          "row_count": -48338,
+          "value_sum": "-1542883066193982.22",
+          "value_avg": "-1312784549551408.73",
+          "company_count": -52702,
+          "fact_count": -59443
+        },
+        "csv_matches_catalog": true,
+        "selection": "v1 问答小表截断：DWS 共 58338 行，按 fact_count desc, value_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+        "ok": true,
+        "note": "v1 截断表：ADS 为 DWS 按主指标排序后的前 10,000 行子集；行数/金额差异如实记录，ADS 指标必须与 catalog 记录一致。"
+      },
+      "pub_assistance_agency_year_tb": {
+        "table": "pub_assistance_agency_year_tb",
+        "truncated": false,
+        "dws_row_count": 122,
+        "ads_row_count": 122,
+        "row_count_diff": 0,
+        "amount_column": "obligation_sum",
+        "dws_amount_sum": "1287972981.30",
+        "ads_amount_sum": "1287972981.30",
+        "amount_sum_diff": "0.00",
+        "count_column": "transaction_count",
+        "dws_count_sum": 5504,
+        "ads_count_sum": 5504,
+        "count_sum_diff": 0,
+        "all_metric_diffs": {
+          "row_count": 0,
+          "obligation_sum": "0.00",
+          "transaction_count": 0,
+          "recipient_count": 0
+        },
+        "csv_matches_catalog": true,
+        "selection": "全部 DWS 行（无截断）",
+        "ok": true,
+        "note": "ADS 与 DWS 行数、全部金额/计数汇总差异均为 0。"
+      }
+    },
+    "ads_vs_mysql": {
+      "pub_contract_agency_year_tb": {
+        "table": "pub_contract_agency_year_tb",
+        "mysql_row_count": 951,
+        "expected_row_count": 951,
+        "row_count_diff": 0,
+        "amount_column": "obligation_sum",
+        "mysql_amount_sum": "3157863434470.67",
+        "expected_amount_sum": "3157863434470.67",
+        "amount_sum_diff": "0.00",
+        "count_column": "transaction_count",
+        "mysql_count_sum": 3644204,
+        "expected_count_sum": 3644204,
+        "count_sum_diff": 0,
+        "ok": true
+      },
+      "pub_contract_naics_year_tb": {
+        "table": "pub_contract_naics_year_tb",
+        "mysql_row_count": 10000,
+        "expected_row_count": 10000,
+        "row_count_diff": 0,
+        "amount_column": "obligation_sum",
+        "mysql_amount_sum": "3158436154191.01",
+        "expected_amount_sum": "3158436154191.01",
+        "amount_sum_diff": "0.00",
+        "count_column": "transaction_count",
+        "mysql_count_sum": 3616305,
+        "expected_count_sum": 3616305,
+        "count_sum_diff": 0,
+        "ok": true
+      },
+      "pub_contract_state_year_tb": {
+        "table": "pub_contract_state_year_tb",
+        "mysql_row_count": 1689,
+        "expected_row_count": 1689,
+        "row_count_diff": 0,
+        "amount_column": "obligation_sum",
+        "mysql_amount_sum": "3157863434470.67",
+        "expected_amount_sum": "3157863434470.67",
+        "amount_sum_diff": "0.00",
+        "count_column": "transaction_count",
+        "mysql_count_sum": 3644204,
+        "expected_count_sum": 3644204,
+        "count_sum_diff": 0,
+        "ok": true
+      },
+      "pub_fsds_tag_year_tb": {
+        "table": "pub_fsds_tag_year_tb",
+        "mysql_row_count": 10000,
+        "expected_row_count": 10000,
+        "row_count_diff": 0,
+        "amount_column": "value_sum",
+        "mysql_amount_sum": "1983568386191611.90",
+        "expected_amount_sum": "1983568386191611.90",
+        "amount_sum_diff": "0.00",
+        "count_column": "fact_count",
+        "mysql_count_sum": 602494,
+        "expected_count_sum": 602494,
+        "count_sum_diff": 0,
+        "ok": true
+      },
+      "pub_assistance_agency_year_tb": {
+        "table": "pub_assistance_agency_year_tb",
+        "mysql_row_count": 122,
+        "expected_row_count": 122,
+        "row_count_diff": 0,
+        "amount_column": "obligation_sum",
+        "mysql_amount_sum": "1287972981.30",
+        "expected_amount_sum": "1287972981.30",
+        "amount_sum_diff": "0.00",
+        "count_column": "transaction_count",
+        "mysql_count_sum": 5504,
+        "expected_count_sum": 5504,
+        "count_sum_diff": 0,
+        "ok": true
+      }
+    },
+    "ok": true,
+    "notes": [
+      "DWS↔ADS：未截断表要求行数与全部金额/计数汇总差异为 0；v1 截断表如实记录行数/金额差异，并校验 ADS 指标与 catalog 一致。",
+      "ADS↔MySQL：导入后逐表 COUNT(*)、SUM(金额列)、SUM(计数列) 必须与 ADS CSV 完全一致。"
+    ]
+  }
+}

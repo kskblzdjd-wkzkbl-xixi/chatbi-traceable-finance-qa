@@ -1,0 +1,429 @@
+{
+  "mode": "live",
+  "status": "ok",
+  "started_at": "2026-12-22T11:13:30",
+  "duration_s": 57.386,
+  "question": "审查合同 HT-2026-001",
+  "provider": "openai",
+  "model": "deepseek-flash",
+  "reviewers": "ollama/qwen3:8b,ollama/qwen3:4b",
+  "timeout_s": 420.0,
+  "result": {
+    "answer": "【合同台账审查报告】\n审查对象：审查合同 HT-2026-001\n审查合同：1 份；综合风险等级：中\n\n一、合同概况\n- HT-2026-001《滨海应急指挥平台施工总包合同》（滨海应急指挥平台 / 施工） 合同额 2,000,000.00，结算额 1,950,000.00，已付 800,000.00，未付 1,150,000.00，已收 0.00，未收 0.00，变更 2 次（金额 200,000.00），验收记录 1 条（2026-06-30），参考审批链：分管领导 → 总经理 → 董事长\n\n（项目汇总来自 Spark SQL 离线预计算结果 spark_project_summary）\n- 滨海应急指挥平台：合同 2 份，合同额 2,300,000.00，已付 950,000.00，应付未付 1,300,000.00，未收 0.00，离线标记：未验收已付 0 / 付款超限 0\n\n二、审批流提示（按经营性支出 50 万元阈值口径，仅作参考）\n- HT-2026-001：签约审批：分管领导 → 总经理 → 董事长（合同额 2,000,000.00）；变更后审批：分管领导 → 总经理 → 董事长（变更 2 次后金额 2,200,000.00）；付款 3 笔，单笔超 50 万 0 笔（最大 300,000.00，参考审批：分管领导 → 总经理）\n\n三、风险与关注项\n1. [中] 合同变更较频繁（2 次）（HT-2026-001）\n   规则编号：CHANGE_FREQUENT\n   合同累计变更 2 次，变更金额合计 200,000.00 元，原因：工程量增加；设计变更。\n   数据依据：change_count=2；change_sum=200000.0\n   制度依据：项目立项：项目变更类型可根据变更不同的内容需求定义。例如：变更基本信息、变更预算、变更计划等的变更审批人或者审批流程不同，则可分别定义变更类型，分别发起变更。3、交易类型路径：数字化建模>系；合同台账：合同台账主子表结构：主表为合同基本信息；子表包括变更阶段（变更审批单编号、变更日期、合同是否变更、变更原因/内容、变更金额、变更后合同金额）、相对方名称、验收阶段（验收单位/验收人\n2. [中] 变更金额占合同额 10.0%（HT-2026-001）\n   规则编号：CHANGE_RATIO_HIGH\n   变更金额 200,000.00 元，占原合同金额 2,000,000.00 元的 10.0%，达到 10% 关注线，建议复核变更审批权限。\n   数据依据：change_sum=200000.0；contract_amount=2000000.0；ratio_pct=10.0\n   制度依据：合同台账：合同台账主子表结构：主表为合同基本信息；子表包括变更阶段（变更审批单编号、变更日期、合同是否变更、变更原因/内容、变更金额、变更后合同金额）、相对方名称、验收阶段（验收单位/验收人；合同台账：合同台账主表关键字段：合同编号、立项编号、项目编号、包号、所属企业、合同名称、合同类型、合同金额、合同签订时间、约定起止日期、合同付款方式、项目结算金额、已付金额、应付金额、应付未\n3. [低] 尚有未付尾款（HT-2026-001）\n   规则编号：PAYABLE_OUTSTANDING\n   应付未付 1,150,000.00 元，关注付款进度与结算尾款条件。\n   数据依据：paid_amount=800000.0；payable_unpaid=1150000.0\n   制度依据：结算：进度款结算：施工中按约定周期（逐月/形象进度）对已完成工程量计算费用并支付；最终结算在竣工后双方对应收付款作最后清理结算。；合同台账：合同台账主子表结构：主表为合同基本信息；子表包括变更阶段（变更审批单编号、变更日期、合同是否变更、变更原因/内容、变更金额、变更后合同金额）、相对方名称、验收阶段（验收单位/验收人\n\n四、下一步建议\n存在中风险项：建议复核变更审批链与台账登记，补齐缺失依据后再走后续付款/收款。\n\n附：工具调用轨迹 resolve_contract → get_contract_facts(HT-2026-001) → spark_offline_metrics → approval_flow → rule_check → policy_retrieve",
+    "source": "合同审查Agent",
+    "intent": "agent",
+    "sql": "",
+    "sources": [],
+    "report": {
+      "risk_level": "中",
+      "contracts": [
+        {
+          "contract_no": "HT-2026-001",
+          "contract_name": "滨海应急指挥平台施工总包合同",
+          "project_name": "滨海应急指挥平台",
+          "contract_type": "施工",
+          "contract_amount": 2000000.0,
+          "settlement_amount": 1950000.0,
+          "paid_amount": 800000.0,
+          "payable_unpaid": 1150000.0,
+          "received_amount": 0.0,
+          "receivable_unpaid": 0.0,
+          "change_count": 2,
+          "change_sum": 200000.0,
+          "acceptance_count": 1,
+          "acceptance_date": "2026-06-30",
+          "pay_stage_sum": 800000.0,
+          "receive_stage_sum": 0.0,
+          "parties": [
+            "甲方:天晟建设集团",
+            "乙方:滨海建工有限公司"
+          ],
+          "approval_chain": "分管领导 → 总经理 → 董事长",
+          "approval_flow": {
+            "sign": {
+              "amount": 2000000.0,
+              "chain": "分管领导 → 总经理 → 董事长"
+            },
+            "change": {
+              "count": 2,
+              "change_sum": 200000.0,
+              "new_amount": 2200000.0,
+              "chain": "分管领导 → 总经理 → 董事长",
+              "escalated": false
+            },
+            "payment": {
+              "count": 3,
+              "max_single": 300000.0,
+              "over_limit_count": 0,
+              "over_limit_amounts": [],
+              "chain": "分管领导 → 总经理"
+            }
+          },
+          "spark_metrics": {
+            "contract_no": "HT-2026-001",
+            "contract_name": "滨海应急指挥平台施工总包合同",
+            "project_name": "滨海应急指挥平台",
+            "company": "天晟",
+            "contract_type": "施工",
+            "contract_amount": 2000000.0,
+            "settlement_amount": 1950000.0,
+            "paid_amount": 800000.0,
+            "payable_unpaid": 1150000.0,
+            "received_amount": 0.0,
+            "receivable_unpaid": 0.0,
+            "sign_date": "2026-01-15",
+            "handler": "张工",
+            "dept": "工程部",
+            "change_count": 2,
+            "change_sum": 200000.0,
+            "acceptance_count": 1,
+            "latest_acceptance_date": "2026-06-30",
+            "pay_stage_count": 3,
+            "pay_stage_sum": 800000.0,
+            "payment_max_single": 300000.0,
+            "payment_over_limit_count": 0,
+            "receive_stage_count": 0,
+            "receive_stage_sum": 0.0,
+            "change_ratio": 0.1,
+            "paid_ratio": 0.4,
+            "flag_acceptance_missing": 0,
+            "flag_over_settlement": 0,
+            "flag_change_frequent": 1,
+            "flag_change_ratio_high": 1,
+            "flag_payment_over_limit": 0,
+            "flag_approval_escalation": 0,
+            "flag_pay_mismatch": 0,
+            "etl_batch": "20261218100016"
+          }
+        }
+      ],
+      "findings": [
+        {
+          "contract_no": "HT-2026-001",
+          "rule": "CHANGE_FREQUENT",
+          "level": "中",
+          "title": "合同变更较频繁（2 次）",
+          "detail": "合同累计变更 2 次，变更金额合计 200,000.00 元，原因：工程量增加；设计变更。",
+          "evidence": {
+            "change_count": 2,
+            "change_sum": 200000.0
+          },
+          "policy_query": "合同变更 审批 流程 变更管理",
+          "policy": [
+            {
+              "topic": "项目立项",
+              "source": "外部素材·项目云手册",
+              "snippet": "项目变更类型可根据变更不同的内容需求定义。例如：变更基本信息、变更预算、变更计划等的变更审批人或者审批流程不同，则可分别定义变更类型，分别发起变更。3、交易类型路径：数字化建模>系"
+            },
+            {
+              "topic": "合同台账",
+              "source": "外部素材·合同数据字典",
+              "snippet": "合同台账主子表结构：主表为合同基本信息；子表包括变更阶段（变更审批单编号、变更日期、合同是否变更、变更原因/内容、变更金额、变更后合同金额）、相对方名称、验收阶段（验收单位/验收人"
+            }
+          ]
+        },
+        {
+          "contract_no": "HT-2026-001",
+          "rule": "CHANGE_RATIO_HIGH",
+          "level": "中",
+          "title": "变更金额占合同额 10.0%",
+          "detail": "变更金额 200,000.00 元，占原合同金额 2,000,000.00 元的 10.0%，达到 10% 关注线，建议复核变更审批权限。",
+          "evidence": {
+            "change_sum": 200000.0,
+            "contract_amount": 2000000.0,
+            "ratio_pct": 10.0
+          },
+          "policy_query": "合同变更 金额 审批 权限",
+          "policy": [
+            {
+              "topic": "合同台账",
+              "source": "外部素材·合同数据字典",
+              "snippet": "合同台账主子表结构：主表为合同基本信息；子表包括变更阶段（变更审批单编号、变更日期、合同是否变更、变更原因/内容、变更金额、变更后合同金额）、相对方名称、验收阶段（验收单位/验收人"
+            },
+            {
+              "topic": "合同台账",
+              "source": "外部素材·合同数据字典",
+              "snippet": "合同台账主表关键字段：合同编号、立项编号、项目编号、包号、所属企业、合同名称、合同类型、合同金额、合同签订时间、约定起止日期、合同付款方式、项目结算金额、已付金额、应付金额、应付未"
+            }
+          ]
+        },
+        {
+          "contract_no": "HT-2026-001",
+          "rule": "PAYABLE_OUTSTANDING",
+          "level": "低",
+          "title": "尚有未付尾款",
+          "detail": "应付未付 1,150,000.00 元，关注付款进度与结算尾款条件。",
+          "evidence": {
+            "paid_amount": 800000.0,
+            "payable_unpaid": 1150000.0
+          },
+          "policy_query": "合同付款 进度款 尾款 支付管理",
+          "policy": [
+            {
+              "topic": "结算",
+              "source": "50号调研",
+              "snippet": "进度款结算：施工中按约定周期（逐月/形象进度）对已完成工程量计算费用并支付；最终结算在竣工后双方对应收付款作最后清理结算。"
+            },
+            {
+              "topic": "合同台账",
+              "source": "外部素材·合同数据字典",
+              "snippet": "合同台账主子表结构：主表为合同基本信息；子表包括变更阶段（变更审批单编号、变更日期、合同是否变更、变更原因/内容、变更金额、变更后合同金额）、相对方名称、验收阶段（验收单位/验收人"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        "项目立项",
+        "合同台账",
+        "结算"
+      ],
+      "llm_comment": "",
+      "spark": {
+        "batch": "20261218100016",
+        "contract_metrics_hits": 1,
+        "project_summary": [
+          {
+            "project_name": "滨海应急指挥平台",
+            "contract_count": 2,
+            "contract_sum": 2300000.0,
+            "paid_sum": 950000.0,
+            "payable_sum": 1300000.0,
+            "received_sum": 0.0,
+            "receivable_sum": 0.0,
+            "change_sum": 220000.0,
+            "acceptance_missing_cnt": 0,
+            "payment_over_limit_cnt": 0,
+            "avg_paid_ratio": 0.45,
+            "etl_batch": "20261218100016"
+          }
+        ]
+      }
+    },
+    "trace": [
+      {
+        "step": 1,
+        "tool": "resolve_contract",
+        "input": "审查合同 HT-2026-001",
+        "output": "HT-2026-001",
+        "ms": 111.8
+      },
+      {
+        "step": 2,
+        "tool": "get_contract_facts(HT-2026-001)",
+        "input": "HT-2026-001",
+        "output": "已付800,000.00 / 变更2条 / 验收1条 / 付款阶段合计800,000.00 / 收款阶段合计0.00 / Spark离线宽表(批次20261218100016)",
+        "ms": 724.8
+      },
+      {
+        "step": 3,
+        "tool": "spark_offline_metrics",
+        "input": "1 份合同 / 1 个项目",
+        "output": "离线宽表命中 1/1 行，项目汇总 1 行（批次 20261218100016）",
+        "ms": 97.3
+      },
+      {
+        "step": 4,
+        "tool": "approval_flow",
+        "input": "1 份合同（签约/变更/付款三阶段）",
+        "output": "HT-2026-001:签约[分管领导 → 总经理 → 董事长]/变更[分管领导 → 总经理 → 董事长]/付款超限0笔",
+        "ms": 0.0
+      },
+      {
+        "step": 5,
+        "tool": "rule_check",
+        "input": "1 份合同",
+        "output": "命中 3 项，综合风险=中",
+        "ms": 0.0
+      },
+      {
+        "step": 6,
+        "tool": "policy_retrieve",
+        "input": "3 条制度查询",
+        "output": "项目立项 / 合同台账 / 结算",
+        "ms": 5.8
+      },
+      {
+        "step": 7,
+        "tool": "compose_report",
+        "input": "3 项发现",
+        "output": "报告 1839 字",
+        "ms": 0.1
+      }
+    ]
+  },
+  "multi_agent": {
+    "enabled": true,
+    "framework": "financial_qa_multi_agent_v1",
+    "plan": {
+      "question": "审查合同 HT-2026-001",
+      "intent": "agent",
+      "framework": "financial_qa_multi_agent_v1",
+      "steps": [
+        {
+          "agent": "rag_retriever",
+          "purpose": "检索合同 HT-2026-001 原文、相关制度与审批依据，确保后续审查有可追溯证据"
+        },
+        {
+          "agent": "contract_review_agent",
+          "purpose": "基于检索到的合同文本与制度条款审查合同 HT-2026-001，识别关键条款、风险点及缺失证据"
+        },
+        {
+          "agent": "approval_rule_engine",
+          "purpose": "依据适用审批规则判断合同 HT-2026-001 涉及的审批要求与合规约束，不编造未提供规则"
+        },
+        {
+          "agent": "verifier_models",
+          "purpose": "对合同审查结论、条款引用和关键数字进行交叉校验，标记不一致或证据不足之处"
+        },
+        {
+          "agent": "human_review",
+          "purpose": "在输出最终审查意见前提交人工复核确认，尤其是高风险条款、审批结论及证据缺失项"
+        }
+      ],
+      "required_checks": [
+        "deterministic_rule",
+        "evidence_coverage",
+        "number_grounding",
+        "multi_model_consistency",
+        "human_confirmation"
+      ],
+      "risk_notes": [
+        "若未检索到合同 HT-2026-001 原文或适用制度，不得生成确定性审查结论",
+        "合同金额、期限、违约责任等关键数字必须来自可追溯证据，不得推测或补全",
+        "审批要求应仅依据已检索到的规则判断，规则缺失时标记为待人工确认",
+        "最终审查意见需经人工复核确认后输出"
+      ],
+      "planner_source": "llm"
+    },
+    "deterministic_checks": [
+      {
+        "name": "answer_present",
+        "passed": true,
+        "detail": "回答非空"
+      },
+      {
+        "name": "source_present",
+        "passed": true,
+        "detail": "合同审查Agent"
+      },
+      {
+        "name": "deterministic_rule",
+        "passed": true,
+        "detail": "确定性路径：合同审查Agent"
+      },
+      {
+        "name": "human_confirmation",
+        "passed": false,
+        "detail": "高风险/关键数字，需要用户确认"
+      }
+    ],
+    "deterministic_pass": true,
+    "reviewers": [
+      {
+        "model": "ollama/qwen3:8b",
+        "verdict": "pass",
+        "numeric_issue": false,
+        "reasons": [],
+        "suggested_fix": " "
+      },
+      {
+        "model": "ollama/qwen3:4b",
+        "verdict": "pass",
+        "numeric_issue": false,
+        "reasons": [
+          "所有数字（合同额2,000,000.00、结算额1,950,000.00、已付800,000.00、未付1,150,000.00、已收0.00、未收0.00、变更次数2、变更金额200,000.00、验收记录1条、验收日期2026-06-30）均与合同审查 Agent 报告 / trace 真值一致",
+          "审批流提示中所有数字（签约审批合同额2,000,000.00、变更后金额2,200,000.00、付款笔数3、单笔最大金额300,000.00、超限笔数0）均与真值一致，无口径或表关系偏差",
+          "风险与关注项中所有数据依据（变更次数、变更金额、合同额、占比10.0%）均基于真值报告，无审批规则风险或过度承诺"
+        ],
+        "suggested_fix": ""
+      }
+    ],
+    "supervisor": {
+      "model": "openai/deepseek-flash",
+      "verdict": "pass",
+      "reasons": [
+        "回答中的合同金额2,000,000.00、结算额1,950,000.00、已付800,000.00、未付1,150,000.00、变更2次及金额200,000.00、验收日期2026-06-30等关键数字均与合同审查Agent报告/trace一致，无篡改或无依据数字。",
+        "审批流提示中的签约审批链、变更后金额2,200,000.00、付款3笔、单笔最大300,000.00、超限0笔等均与trace的approval_flow一致，并已标注50万元口径仅作参考，未发现越权或审批结论冲突。",
+        "风险项CHANGE_FREQUENT、CHANGE_RATIO_HIGH（10.0%）及PAYABLE_OUTSTANDING均由报告数据支撑；综合风险等级“中”与报告一致。",
+        "两个执行模型复核均为pass且numeric_issue=false，未提出需解释的实质性分歧；确定性检查通过。"
+      ],
+      "suggested_fix": ""
+    },
+    "rounds": [
+      {
+        "round": 1,
+        "verdict": "pass",
+        "reason": "规划-执行-审查一致通过",
+        "feedback": "",
+        "executor_reviews": [
+          {
+            "model": "ollama/qwen3:8b",
+            "verdict": "pass",
+            "numeric_issue": false,
+            "reasons": [],
+            "suggested_fix": " "
+          },
+          {
+            "model": "ollama/qwen3:4b",
+            "verdict": "pass",
+            "numeric_issue": false,
+            "reasons": [
+              "所有数字（合同额2,000,000.00、结算额1,950,000.00、已付800,000.00、未付1,150,000.00、已收0.00、未收0.00、变更次数2、变更金额200,000.00、验收记录1条、验收日期2026-06-30）均与合同审查 Agent 报告 / trace 真值一致",
+              "审批流提示中所有数字（签约审批合同额2,000,000.00、变更后金额2,200,000.00、付款笔数3、单笔最大金额300,000.00、超限笔数0）均与真值一致，无口径或表关系偏差",
+              "风险与关注项中所有数据依据（变更次数、变更金额、合同额、占比10.0%）均基于真值报告，无审批规则风险或过度承诺"
+            ],
+            "suggested_fix": ""
+          }
+        ],
+        "supervisor": {
+          "model": "openai/deepseek-flash",
+          "verdict": "pass",
+          "reasons": [
+            "回答中的合同金额2,000,000.00、结算额1,950,000.00、已付800,000.00、未付1,150,000.00、变更2次及金额200,000.00、验收日期2026-06-30等关键数字均与合同审查Agent报告/trace一致，无篡改或无依据数字。",
+            "审批流提示中的签约审批链、变更后金额2,200,000.00、付款3笔、单笔最大300,000.00、超限0笔等均与trace的approval_flow一致，并已标注50万元口径仅作参考，未发现越权或审批结论冲突。",
+            "风险项CHANGE_FREQUENT、CHANGE_RATIO_HIGH（10.0%）及PAYABLE_OUTSTANDING均由报告数据支撑；综合风险等级“中”与报告一致。",
+            "两个执行模型复核均为pass且numeric_issue=false，未提出需解释的实质性分歧；确定性检查通过。"
+          ],
+          "suggested_fix": ""
+        }
+      }
+    ],
+    "max_rounds": 2,
+    "models": {
+      "planner": "openai/deepseek-flash",
+      "executors": [
+        "ollama/qwen3:8b",
+        "ollama/qwen3:4b"
+      ],
+      "supervisor": "openai/deepseek-flash"
+    },
+    "consensus": "pass",
+    "verdict": "pass",
+    "requires_human": true,
+    "human_confirmation": "pending",
+    "reason": "规划-执行-审查一致通过（第 1 轮）",
+    "note": "LLM 复核不是数字真值；SQL 以数据库执行结果、RAG 以证据段、审批以确定性规则、高风险以人工确认为准"
+  },
+  "error": null,
+  "output_file": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_reports\\multi_agent\\smoke_live_20261222_111428_079.json",
+  "kind": "agent",
+  "reviewer_specs": [
+    "ollama/qwen3:8b",
+    "ollama/qwen3:4b"
+  ],
+  "mysql": {
+    "ok": true,
+    "detail": "ok"
+  },
+  "config_snapshot": {
+    "ollama_url": "http://127.0.0.1:11434",
+    "llm_provider": "ollama",
+    "multi_agent_enabled": false,
+    "planner_model": "openai/deepseek-flash",
+    "supervisor_model": "openai/deepseek-flash",
+    "executors": [
+      "ollama/qwen3:8b",
+      "ollama/qwen3:4b"
+    ]
+  }
+}

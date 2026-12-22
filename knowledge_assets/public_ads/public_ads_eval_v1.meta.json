@@ -1,0 +1,198 @@
+{
+  "ads_dictionary": {
+    "path": "knowledge_assets/public_ads/ads_dictionary.json",
+    "sha256": "d34d496e54997995d8394bd8f69ca81e510a1a5cdfdb4ae949693b41292bfb9d"
+  },
+  "ads_manifest": {
+    "ads_max_rows": 10000,
+    "batch_id": "pubads-v1-08577c4cab32",
+    "dataset_version": "public_ads_v1",
+    "generated_at": "2026-12-22T03:24:29.129149+00:00",
+    "path": "knowledge_assets/public_ads/ads_manifest.json",
+    "rule_version": "public-ads-v1",
+    "sha256": "65e6e01faffd49dab9c80e258f155a7874a3760e89eb44a6bef8ae10492886aa"
+  },
+  "allowed_query_types": [
+    "topn",
+    "lookup",
+    "aggregate",
+    "compare"
+  ],
+  "allowed_truth_types": [
+    "text",
+    "decimal_str",
+    "int",
+    "list"
+  ],
+  "batch_id": "pubads-v1-08577c4cab32",
+  "bytes": 8724,
+  "count": 8,
+  "counts_by_ads_table": {
+    "pub_assistance_agency_year_tb": 1,
+    "pub_contract_agency_year_tb": 2,
+    "pub_contract_naics_year_tb": 2,
+    "pub_contract_state_year_tb": 2,
+    "pub_fsds_tag_year_tb": 1
+  },
+  "counts_by_query_type": {
+    "lookup": 4,
+    "topn": 4
+  },
+  "counts_by_source_dataset": {
+    "sec_fsds": 1,
+    "usaspending_assistance": 1,
+    "usaspending_contracts": 6
+  },
+  "counts_by_truth_type": {
+    "decimal_str": 4,
+    "list": 1,
+    "text": 3
+  },
+  "dataset_version": "public_ads_v1",
+  "eval_jsonl": {
+    "bytes": 8724,
+    "lines": 8,
+    "path": "knowledge_assets/public_ads/public_ads_eval_v1.jsonl",
+    "sha256": "ba140819fa0b9377018f7f46c599ae19e25596ebbb571ac56b64b28aaf21aff8"
+  },
+  "eval_version": "public_ads_eval_v1",
+  "generated_at": "2026-12-22T00:00:00Z",
+  "generator_script": "scripts/build_public_ads_eval.py",
+  "generator_version": "1.0.0",
+  "items": [
+    {
+      "ads_table": "pub_contract_agency_year_tb",
+      "id": "pub-ads-agency-001",
+      "query_type": "topn",
+      "scope": "full",
+      "source_dataset": "usaspending_contracts",
+      "truth": "Department of Defense",
+      "truth_type": "text"
+    },
+    {
+      "ads_table": "pub_contract_agency_year_tb",
+      "id": "pub-ads-agency-002",
+      "query_type": "lookup",
+      "scope": "full",
+      "source_dataset": "usaspending_contracts",
+      "truth": "263874238241.74",
+      "truth_type": "decimal_str"
+    },
+    {
+      "ads_table": "pub_contract_naics_year_tb",
+      "id": "pub-ads-naics-001",
+      "query_type": "topn",
+      "scope": "full",
+      "source_dataset": "usaspending_contracts",
+      "truth": "336411",
+      "truth_type": "text"
+    },
+    {
+      "ads_table": "pub_contract_naics_year_tb",
+      "id": "pub-ads-naics-002",
+      "query_type": "lookup",
+      "scope": "full",
+      "source_dataset": "usaspending_contracts",
+      "truth": "35840133223.73",
+      "truth_type": "decimal_str"
+    },
+    {
+      "ads_table": "pub_contract_state_year_tb",
+      "id": "pub-ads-state-001",
+      "query_type": "topn",
+      "scope": "full",
+      "source_dataset": "usaspending_contracts",
+      "truth": [
+        "VA",
+        "TX",
+        "CA"
+      ],
+      "truth_type": "list"
+    },
+    {
+      "ads_table": "pub_contract_state_year_tb",
+      "id": "pub-ads-state-002",
+      "query_type": "lookup",
+      "scope": "full",
+      "source_dataset": "usaspending_contracts",
+      "truth": "32363585086.47",
+      "truth_type": "decimal_str"
+    },
+    {
+      "ads_table": "pub_fsds_tag_year_tb",
+      "id": "pub-ads-fsds-001",
+      "query_type": "lookup",
+      "scope": "sample_8zips",
+      "source_dataset": "sec_fsds",
+      "truth": "15389042830508.00",
+      "truth_type": "decimal_str"
+    },
+    {
+      "ads_table": "pub_assistance_agency_year_tb",
+      "id": "pub-ads-assist-001",
+      "query_type": "topn",
+      "scope": "clean_sample_81163",
+      "source_dataset": "usaspending_assistance",
+      "truth": "Department of Transportation",
+      "truth_type": "text"
+    }
+  ],
+  "lines": 8,
+  "rule_version": "public-ads-v1",
+  "schema_version": "public-ads-eval-meta-v1",
+  "scope_boundary": {
+    "pub_assistance_agency_year_tb": {
+      "amount_unit": "USD（federal_action_obligation 援助义务金额，不是合同额）",
+      "boundary": "来源 USAspending 援助数据在 clean_samples.jsonl.gz 的 81,163 条 clean 抽样中的 usaspending_assistance 5,504 条（scope=clean_sample_81163，非全量 5,825,350 行援助数据，属于公开数据抽样）；clean 抽样不含 awarding_agency_code，未编造代码列；obligation_sum 为联邦援助义务金额 federal_action_obligation（USD），不是合同额；recipient_count 仅统计非空 UEI。 DWS 全量 122 行，ADS 122 行。",
+      "dws_row_count": 122,
+      "row_count": 122,
+      "scope": "clean_sample_81163",
+      "selection": "全部 DWS 行（无截断）",
+      "source_dataset": "usaspending_assistance",
+      "truncated": false
+    },
+    "pub_contract_agency_year_tb": {
+      "amount_unit": "USD（federal_action_obligation）",
+      "boundary": "来源 USAspending Contracts Delta 20261216 全量合同交易 3,671,500 行，剔除 correction_delete_ind='D' 的 27,296 行作废行后按 3,644,204 行有效交易聚合（scope=full）。金额口径 USD federal_action_obligation；不是中国企业合同/付款台账，不能冒充客户内部数据。 DWS 全量 951 行，ADS 951 行。",
+      "dws_row_count": 951,
+      "row_count": 951,
+      "scope": "full",
+      "selection": "全部 DWS 行（无截断）",
+      "source_dataset": "usaspending_contracts",
+      "truncated": false
+    },
+    "pub_contract_naics_year_tb": {
+      "amount_unit": "USD（federal_action_obligation）",
+      "boundary": "来源 USAspending Contracts Delta 20261216 全量有效合同交易（3,644,204 行）按 NAICS×财年聚合（scope=full）；金额 USD federal_action_obligation；截断/覆盖情况见 selection 与 manifest reconciliation。 DWS 全量 12,451 行，ADS 10,000 行。 ADS v1 截断：v1 问答小表截断：DWS 共 12451 行，按 obligation_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+      "dws_row_count": 12451,
+      "row_count": 10000,
+      "scope": "full",
+      "selection": "v1 问答小表截断：DWS 共 12451 行，按 obligation_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+      "source_dataset": "usaspending_contracts",
+      "truncated": true
+    },
+    "pub_contract_state_year_tb": {
+      "amount_unit": "USD（federal_action_obligation）",
+      "boundary": "来源 USAspending Contracts Delta 20261216 全量有效合同交易（3,644,204 行）按受援州×财年聚合（scope=full，全量 1,689 行）；金额 USD federal_action_obligation；state 缺失归入 '(missing)'。 DWS 全量 1,689 行，ADS 1,689 行。",
+      "dws_row_count": 1689,
+      "row_count": 1689,
+      "scope": "full",
+      "selection": "全部 DWS 行（无截断）",
+      "source_dataset": "usaspending_contracts",
+      "truncated": false
+    },
+    "pub_fsds_tag_year_tb": {
+      "amount_unit": "由 uom 列决定：uom=USD 行为美元，其他单位（SHARES/PURE 等）不是美元，不可跨 uom 加总",
+      "boundary": "来源 SEC EDGAR FSDS 既有 Spark 8-ZIP 抽样产物：num 抽样 800,000 行清洗后 661,937 条事实（scope=sample_8zips，不是 71 个季度 ZIP 全量）；按 tag×财年×uom 聚合；value_sum/value_avg 单位由 uom 决定（仅 uom=USD 是美元，不可跨 uom 加总）；规则预标注非人工金标；截断/覆盖情况见 selection 与 manifest reconciliation。 DWS 全量 58,338 行，ADS 10,000 行。 ADS v1 截断：v1 问答小表截断：DWS 共 58338 行，按 fact_count desc, value_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+      "dws_row_count": 58338,
+      "row_count": 10000,
+      "scope": "sample_8zips",
+      "selection": "v1 问答小表截断：DWS 共 58338 行，按 fact_count desc, value_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+      "source_dataset": "sec_fsds",
+      "truncated": true
+    }
+  },
+  "sha256": "ba140819fa0b9377018f7f46c599ae19e25596ebbb571ac56b64b28aaf21aff8",
+  "suite": "public_ads_v1",
+  "truth_computation": "每题 truth 在构建时通过 scripts/build_public_ads_eval.py 对 MySQL 公开 ADS 表执行 item.sql 实际查询得到；--check 会重新执行 SQL 复算并比对保存的 truth（十进制精确、无浮点、无 LLM）。"
+}

@@ -465,6 +465,13 @@
     if (p.source_table) h += '<div class="prov-row"><span class="prov-key">来源表</span><span class="prov-val prov-src">' + esc(p.source_table) + '</span></div>';
     if (p.data_as_of) h += '<div class="prov-row"><span class="prov-key">数据截止</span><span class="prov-val">' + esc(p.data_as_of) + '</span></div>';
     if (p.data_batch) h += '<div class="prov-row"><span class="prov-key">数据批次</span><span class="prov-val">' + esc(p.data_batch) + '</span></div>';
+    if (p.dataset_source) h += '<div class="prov-row"><span class="prov-key">数据来源</span><span class="prov-val">' + esc(p.dataset_source) + '</span></div>';
+    const scopeParts = [];
+    if (p.scope) scopeParts.push('scope=' + p.scope);
+    if (p.dataset_version) scopeParts.push('dataset_version=' + p.dataset_version);
+    if (p.rule_version) scopeParts.push('rule_version=' + p.rule_version);
+    if (scopeParts.length) h += '<div class="prov-row"><span class="prov-key">数据范围</span><span class="prov-val">' + esc(scopeParts.join(' · ')) + '</span></div>';
+    if (p.amount_unit) h += '<div class="prov-row"><span class="prov-key">金额单位</span><span class="prov-val">' + esc(p.amount_unit) + (p.truncated ? '（截断小表）' : '') + '</span></div>';
     if (sql) h += '<div class="prov-row"><span class="prov-key">命中行</span><span class="prov-val"><a href="javascript:void(0)" class="prov-link prov-hit">[查看本次查询命中的行]</a></span></div>';
     card.innerHTML = h;
 

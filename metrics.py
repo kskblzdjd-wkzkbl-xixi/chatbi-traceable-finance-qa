@@ -33,6 +33,117 @@ def _load_data_batch() -> str:
 # 数据批次可由环境变量覆盖，否则读 manifest；回答的「可追溯信息」会展示它
 DATA_BATCH = os.getenv('CHATBI_DATA_BATCH') or _load_data_batch()
 
+
+# ---- 公开数据 ADS（USAspending / SEC EDGAR）：来源/scope/batch/dataset_version 元数据 ----
+_PUBLIC_ADS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               'knowledge_assets', 'public_ads')
+
+
+def _read_json(path: str) -> dict:
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _load_public_ads_meta() -> dict:
+    """读取 ads_manifest.json（权威 scope/batch/dataset_version）与 ads_dictionary.json（口径/来源/单位）。"""
+    manifest = _read_json(os.path.join(_PUBLIC_ADS_DIR, 'ads_manifest.json'))
+    dictionary = _read_json(os.path.join(_PUBLIC_ADS_DIR, 'ads_dictionary.json'))
+    dict_tables = dictionary.get('tables') or {}
+    tables = {}
+    for item in manifest.get('tables', []) or []:
+        name = item.get('table')
+        if not name:
+            continue
+        d = dict_tables.get(name) or {}
+        tables[name] = {
+            'table': name,
+            'cn_name': item.get('cn_name') or d.get('cn_name') or '',
+            'scope': item.get('scope') or d.get('scope') or '',
+            'batch_id': item.get('batch_id') or manifest.get('batch_id') or d.get('batch_id') or '',
+            'dataset_version': item.get('dataset_version') or manifest.get('dataset_version') or d.get('dataset_version') or '',
+            'rule_version': item.get('rule_version') or manifest.get('rule_version') or d.get('rule_version') or '',
+            'dataset_source': d.get('source') or item.get('source') or '',
+            'source_dataset': d.get('source_dataset') or '',
+            'amount_unit': d.get('amount_unit') or '',
+            'boundary': d.get('boundary') or '',
+            'truncated': bool(item.get('truncated', d.get('truncated', False))),
+            'row_count': item.get('row_count', d.get('row_count')),
+            'dws_row_count': item.get('dws_row_count', d.get('dws_row_count')),
+            'selection': item.get('selection') or d.get('selection') or '',
+            'generated_at': item.get('generated_at') or manifest.get('generated_at') or '',
+        }
+    return {
+        'batch_id': manifest.get('batch_id') or dictionary.get('batch_id') or '',
+        'dataset_version': manifest.get('dataset_version') or dictionary.get('dataset_version') or '',
+        'rule_version': manifest.get('rule_version') or dictionary.get('rule_version') or '',
+        'generated_at': manifest.get('generated_at') or dictionary.get('generated_at') or '',
+        'tables': tables,
+    }
+
+
+PUBLIC_ADS_META = _load_public_ads_meta()
+PUBLIC_ADS_TABLES = set(PUBLIC_ADS_META.get('tables', {}))
+
+
+def public_table_meta(table: str) -> dict:
+    """某张 pub_*_tb 的公开元数据（不存在返回空 dict）。"""
+    return dict((PUBLIC_ADS_META.get('tables') or {}).get(table) or {})
+
+
+# 公开指标口径（不并入旧 METRICS，避免影响合成库指标计数与匹配；仅在 SQL 查公开表时使用）
+PUBLIC_METRICS = [
+    {
+        'name': '公开合同联邦义务金额（USD）',
+        'keywords': ['联邦义务金额', '义务金额', 'obligation_sum', '公开合同金额', '联邦合同金额',
+                     '合同金额', '合同额', '合同交易数'],
+        'tables': ['pub_contract_agency_year_tb', 'pub_contract_naics_year_tb',
+                   'pub_contract_state_year_tb'],
+        'definition': '公开合同 ADS：obligation_sum = federal_action_obligation 合计（单位 USD，含负值冲销/降义务），按美国联邦财年 fiscal_year 汇总；授标机构/NAICS/受援州三表口径一致，以实际查询表为准（NAICS 表为 10,000 行截断小表）',
+        'formula': 'SUM(obligation_sum)',
+        'owner': '公开数据（USAspending）',
+        'updated': '2026-12-22',
+        'human_confirmed': False,
+    },
+    {
+        'name': '公开援助义务金额（USD，抽样）',
+        'keywords': ['援助义务金额', '援助金额', '援助机构金额', '援助支出', '援助'],
+        'tables': ['pub_assistance_agency_year_tb'],
+        'definition': '公开援助抽样 ADS：obligation_sum 为联邦援助义务金额（单位 USD，不是合同额）；scope=clean_sample_81163（clean 抽样中 usaspending_assistance 5,504 条，非全量援助数据）',
+        'formula': 'SUM(obligation_sum)',
+        'owner': '公开数据（USAspending）',
+        'updated': '2026-12-22',
+        'human_confirmed': False,
+    },
+    {
+        'name': 'SEC FSDS 科目数值汇总（单位随 uom）',
+        'keywords': ['数值合计', '数值均值', 'value_sum', 'value_avg', 'xbrl', 'sec', 'tag', '科目'],
+        'tables': ['pub_fsds_tag_year_tb'],
+        'definition': 'SEC EDGAR FSDS ADS：value_sum/value_avg 按 tag × fiscal_year × uom 汇总；单位由 uom 决定（仅 uom=\'USD\' 是美元，不可跨 uom 加总）；scope=sample_8zips（8-ZIP 抽样，非全量）',
+        'formula': 'SUM(value_sum)（同一 uom 内）',
+        'owner': '公开数据（SEC EDGAR）',
+        'updated': '2026-12-22',
+        'human_confirmed': False,
+    },
+]
+
+
+def _match_public_metric(question: str, tables: list[str]):
+    """公开指标匹配：仅在问题/ SQL 涉及对应公开表时使用，按关键词最长优先。"""
+    q = (question or '').strip()
+    if not q:
+        return None
+    tset = set(tables or [])
+    cands = [m for m in PUBLIC_METRICS if set(m.get('tables', [])) & tset]
+    cands.sort(key=lambda m: max((len(k) for k in m.get('keywords', [])), default=0), reverse=True)
+    for m in cands:
+        if any(k and k in q for k in m.get('keywords', [])):
+            return m
+    return None
+
 # 每个指标：name / keywords（问句关键词）/ definition（口径）/ formula（公式）/ source（来源表）
 METRICS = [
     {
@@ -240,11 +351,13 @@ def trace_for(question: str, sql: str = '') -> dict:
     """生成「可信四件套」的元信息：口径 / 来源表 / 数据截止（SQL 由调用方另行给出）
 
     来源表优先取实际执行的 SQL 中出现的表名；没有 SQL 时用指标字典里的来源表。
+    当 SQL 查询公开 pub_*_tb 表时，额外带出公开数据集的来源、scope、batch_id/dataset_version，
+    保留原有合成演示库 data_batch（synthetic_data_batch 字段也保留一份）。
     """
     m = match_metric(question)
     tables = re.findall(r'\b([a-z_][a-z0-9_]*_tb)\b', (sql or '').lower())
     source_table = tables[0] if tables else (m['source'] if m else '')
-    return {
+    out = {
         'metric': m['name'] if m else '',
         'definition': m['definition'] if m else '',
         'formula': m['formula'] if m else '',
@@ -254,3 +367,32 @@ def trace_for(question: str, sql: str = '') -> dict:
         'data_as_of': DATA_AS_OF,
         'data_batch': DATA_BATCH,
     }
+    public_tables = [t for t in tables if t in PUBLIC_ADS_TABLES]
+    if not public_tables:
+        return out
+    pt = public_tables[0]
+    info = public_table_meta(pt)
+    pm = _match_public_metric(question, public_tables)
+    public_batch = info.get('batch_id') or PUBLIC_ADS_META.get('batch_id') or ''
+    out.update({
+        'metric': (pm['name'] if pm else info.get('cn_name') or ''),
+        'definition': (pm['definition'] if pm else (info.get('boundary') or '公开数据 ADS 问答小表')
+                       + '（金额/单位/样本边界见 ads_dictionary.json）'),
+        'formula': pm['formula'] if pm else '',
+        'source_table': pt,
+        'owner': pm['owner'] if pm else '公开数据',
+        'updated': (pm['updated'] if pm else (info.get('generated_at') or '')[:10]),
+        'data_as_of': DATA_AS_OF,
+        'data_batch': public_batch,
+        'synthetic_data_batch': DATA_BATCH,
+        'batch_id': public_batch,
+        'dataset_version': info.get('dataset_version') or PUBLIC_ADS_META.get('dataset_version', ''),
+        'rule_version': info.get('rule_version') or PUBLIC_ADS_META.get('rule_version', ''),
+        'scope': info.get('scope', ''),
+        'dataset_source': info.get('dataset_source', ''),
+        'source_dataset': info.get('source_dataset', ''),
+        'amount_unit': info.get('amount_unit', ''),
+        'truncated': info.get('truncated', False),
+        'public_data': True,
+    })
+    return out

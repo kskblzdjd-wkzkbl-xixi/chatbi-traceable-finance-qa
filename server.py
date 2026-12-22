@@ -143,7 +143,7 @@ def _with_row_scope(out: dict, job: dict) -> dict:
     rerun = graph_run_sql({'sql': scoped, 'question': job.get('question', '')})
     fixed = dict(out)
     fixed['sql'] = scoped
-    for k in ('answer', 'source'):
+    for k in ('answer', 'source', 'sql_rows', 'sql_columns', 'sql_row_count'):
         if rerun.get(k) is not None:
             fixed[k] = rerun[k]
     _log('INFO', 'rbac_scope_applied', job=job.get('job_id'), role=job['role'],
@@ -246,24 +246,40 @@ def _evict_sessions():
 
 
 def _multi_agent_review(question: str, result: dict) -> dict:
-    """可选多 Agent 旁路复核：规划框架 + 独立模型交叉复核 + 人工确认标记；不改主回答。"""
+    """多 Agent 监督复核（查数 / 审批 / 合同 Agent 均走同一入口）：
+
+    - Planner/Reviewer：默认 openai/deepseek-flash（DeepSeek Flash 1214）；
+    - Executors：默认 ollama/qwen3:8b + ollama/qwen3:4b；
+    - 规划 → 执行交叉复核 → 强模型最终审查 → 分歧/失败进人工确认；不改主回答。
+    """
     if not settings.MULTI_AGENT_ENABLED:
         return {'enabled': False}
     try:
         import multi_agent
 
-        planner_llm = None
-        if settings.MULTI_AGENT_PLANNER_LLM:
-            if settings.LLM_PROVIDER == 'openai':
-                planner_llm = multi_agent.build_llm('openai', settings.OPENAI_MODEL)
-            else:
-                planner_llm = multi_agent.build_llm('ollama', settings.LLM_MODEL)
-        reviewer_llms = [
+        planner_spec = multi_agent.planner_spec()
+        planner_llm = (
+            multi_agent.build_llm(*planner_spec)
+            if settings.MULTI_AGENT_PLANNER_LLM else None
+        )
+        exec_specs = multi_agent.executor_specs()
+        executor_llms = [
             (f'{p}/{m}', multi_agent.build_llm(p, m))
-            for p, m in multi_agent._reviewer_specs()
+            for p, m in exec_specs
         ]
+        sup_spec = multi_agent.supervisor_spec()
+        supervisor_llm = (
+            f'{sup_spec[0]}/{sup_spec[1]}', multi_agent.build_llm(*sup_spec)
+        )
+        model_info = {
+            'planner': f'{planner_spec[0]}/{planner_spec[1]}' if planner_llm else '',
+            'executors': [f'{p}/{m}' for p, m in exec_specs],
+            'supervisor': f'{sup_spec[0]}/{sup_spec[1]}',
+        }
         return multi_agent.evaluate_result(
-            question, result, planner_llm=planner_llm, reviewer_llms=reviewer_llms
+            question, result, planner_llm=planner_llm,
+            reviewer_llms=executor_llms, supervisor_llm=supervisor_llm,
+            model_info=model_info,
         )
     except Exception as e:
         return {
@@ -326,6 +342,10 @@ def _worker():
                     'provenance': metric_catalog.trace_for(job['question'],
                                                     (out.get('sql') or '') if intent == 'sql' else ''),
                     'sources': (out.get('sources') or []) if intent == 'rag' else [],
+                    # SQL 执行结果行预览（JSON-safe，最多 20 行）→ 作为多 Agent 复核的数字真值证据
+                    'db_rows': (out.get('sql_rows') or []) if intent == 'sql' else [],
+                    'db_columns': (out.get('sql_columns') or []) if intent == 'sql' else [],
+                    'db_row_count': int(out.get('sql_row_count') or 0) if intent == 'sql' else 0,
                 }
             if settings.MULTI_AGENT_ENABLED:
                 ma = _multi_agent_review(job['question'], result)

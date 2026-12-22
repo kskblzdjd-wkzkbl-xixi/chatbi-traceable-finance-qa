@@ -53,8 +53,16 @@ BUSINESS_TABLES = {
     'contract_tb', 'payment_tb', 'fin_report_tb',
     'contract_main_tb', 'contract_change_tb', 'contract_party_tb',
     'contract_acceptance_tb', 'contract_pay_stage_tb', 'contract_receive_stage_tb',
+    # 公开数据 ADS 5 张只读问答小表（USAspending / SEC EDGAR）：三角色可只读，无 dept 字段不做行级过滤
+    'pub_contract_agency_year_tb', 'pub_contract_naics_year_tb',
+    'pub_contract_state_year_tb', 'pub_fsds_tag_year_tb',
+    'pub_assistance_agency_year_tb',
+    # schema v2 增量核心表（只读；无 dept 字段，不做部门行级过滤）
+    'party_tb', 'contract_txn_tb', 'contract_payment_plan_tb',
+    'contract_payment_tb', 'contract_receipt_tb', 'payment_allocation_tb',
 }
-# 哪些表带 dept 字段（行级隔离依据；没有该字段的表无法按部门收窄，只能做表级管控）
+# 哪些表带 dept 字段（行级隔离依据；没有该字段的表无法按部门收窄，只能做表级管控；
+# 公开 ADS 与 schema v2 核心表均无 dept 列，按表级只读管控，不注入部门过滤）
 TABLE_DEPT_COLUMNS = {'contract_main_tb': 'dept', 'payment_tb': 'dept'}
 
 ROLE_DEFS = {

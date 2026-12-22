@@ -1,11 +1,16 @@
 # -*- coding: utf-8 -*-
-"""可选的多 Agent 协同层：规划框架 → 多模型独立复核 → 人工确认标记。
+"""多 Agent 协同校验层：规划 → 执行/交叉复核 → 最终审查 → 人工确认。
+
+角色（可由环境变量覆盖）：
+- Planner / Reviewer：默认 openai/deepseek-flash（DeepSeek Flash 1214，总体规划与最终审查）；
+- Executors：默认 ollama/qwen3:8b + ollama/qwen3:4b（执行复核、交叉验证）；
+- 对标：所有基于此实现查数 / Agent 审批 / RAG 回答的重复校验，分歧/失败/高风险进入人工确认。
 
 设计原则：
-1. 主回答仍由原 LangGraph/规则链路生成，本模块只做旁路复核，不篡改数字；
-2. SQL 的数字真值来自数据库执行结果，RAG 来自证据段，不让 LLM 自证正确；
-3. 多个复核模型（默认本地 qwen3:8b + qwen3:4b）彼此独立，和主生成模型分离；
-4. 复核失败/模型分歧/高风险结果 → requires_human=True；
+1. 主回答仍由原 LangGraph/规则/合同 Agent 链路生成，本模块只复核，不篡改数字；
+2. SQL 数字真值来自数据库执行结果，RAG 来自证据段，审批来自确定性规则，不让 LLM 自证正确；
+3. 执行模型彼此独立，最终审查模型与执行模型分离；质疑在轮次上限内回炉重查；
+4. 复核失败/模型分歧/核实失败/高风险结果 → requires_human=True；
 5. 通过 settings.MULTI_AGENT_ENABLED 开关控制，默认关闭，保证旧链路和评测不受影响。
 """
 from __future__ import annotations
@@ -34,23 +39,64 @@ ALLOWED_CHECKS = {
     "deterministic_rule",
     "human_confirmation",
 }
-DEFAULT_REVIEWERS = "ollama/qwen3:8b,ollama/qwen3:4b"
+DEFAULT_EXECUTORS = "ollama/qwen3:8b,ollama/qwen3:4b"
+DEFAULT_REVIEWERS = DEFAULT_EXECUTORS
 _NUM_RE = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 
 
-def _reviewer_specs() -> list[tuple[str, str]]:
-    raw = os.getenv("MULTI_AGENT_REVIEWERS", DEFAULT_REVIEWERS)
+def parse_model_spec(item: str) -> tuple[str, str]:
+    """解析 `provider/model`；省略 provider 时默认 ollama。"""
+    item = (item or "").strip()
+    if "/" in item:
+        provider, model = item.split("/", 1)
+    else:
+        provider, model = "ollama", item
+    provider = provider.strip().lower()
+    model = model.strip()
+    if provider not in ("ollama", "openai"):
+        raise ValueError(f"不支持的模型 provider: {provider}")
+    if not model:
+        raise ValueError(f"模型名不能为空: {item}")
+    return provider, model
+
+
+def _specs_from_env(raw: str | None) -> list[tuple[str, str]]:
     out = []
-    for item in raw.split(","):
+    for item in (raw or "").split(","):
         item = item.strip()
         if not item:
             continue
-        if "/" in item:
-            provider, model = item.split("/", 1)
-        else:
-            provider, model = "ollama", item
-        out.append((provider.strip().lower(), model.strip()))
+        out.append(parse_model_spec(item))
     return out
+
+
+def executor_specs() -> list[tuple[str, str]]:
+    """执行/复核模型：默认 qwen3:8b + qwen3:4b（兼容旧 MULTI_AGENT_REVIEWERS）。"""
+    raw = os.getenv("MULTI_AGENT_EXECUTORS") or os.getenv("MULTI_AGENT_REVIEWERS") or DEFAULT_EXECUTORS
+    return _specs_from_env(raw) or _specs_from_env(DEFAULT_EXECUTORS)
+
+
+def _reviewer_specs() -> list[tuple[str, str]]:
+    """旧接口保留：返回执行/复核模型列表。"""
+    return executor_specs()
+
+
+def planner_spec() -> tuple[str, str]:
+    """规划模型：默认 DeepSeek Flash 1214（openai/{OPENAI_MODEL}）；无 key 时退回本地模型。"""
+    raw = (os.getenv("MULTI_AGENT_PLANNER_MODEL") or "").strip()
+    if raw:
+        return parse_model_spec(raw)
+    if getattr(settings, "OPENAI_API_KEY", ""):
+        return ("openai", getattr(settings, "OPENAI_MODEL", "") or "deepseek-flash")
+    return ("ollama", getattr(settings, "LLM_MODEL", "") or "qwen3:8b")
+
+
+def supervisor_spec() -> tuple[str, str]:
+    """最终审查模型：默认与规划模型一致（DeepSeek Flash 1214）。"""
+    raw = (os.getenv("MULTI_AGENT_REVIEWER_MODEL") or "").strip()
+    if raw:
+        return parse_model_spec(raw)
+    return planner_spec()
 
 
 def build_llm(provider: str, model: str):
@@ -146,18 +192,23 @@ def default_plan(question: str, intent: str) -> dict:
     }
 
 
-def build_plan(question: str, intent: str, planner_llm: Any = None) -> dict:
-    """让规划 LLM 产出受约束的执行框架；非法/失败自动退回模板。"""
+def build_plan(question: str, intent: str, planner_llm: Any = None,
+               feedback: str | None = None) -> dict:
+    """让规划 LLM 产出受约束的执行框架；非法/失败自动退回模板。
+
+    feedback：上一轮执行/审查未通过的原因（有值时要求规划模型据此调整检查重点）。
+    """
     fallback = default_plan(question, intent)
     if planner_llm is None:
         return fallback
+    feedback_block = f"\n上一轮未通过原因（请在步骤/检查中针对性补强）：{feedback}" if feedback else ""
     prompt = f"""你是财务问答系统的规划 Agent。根据用户问题和链路提示，给出一个受约束的执行框架。
 只允许使用这些 agent：{sorted(ALLOWED_AGENTS)}
 只允许这些检查：{sorted(ALLOWED_CHECKS)}
 只输出 JSON：
 {{"framework":"financial_qa_multi_agent_v1","steps":[{{"agent":"...","purpose":"..."}}],"required_checks":["..."],"risk_notes":["..."]}}
 不要编造数字，不要改变意图；若不确定使用模板。用户问题：{question}
-链路提示 intent={intent}"""
+链路提示 intent={intent}{feedback_block}"""
     try:
         obj = _parse_json_object(_content_of(planner_llm.invoke(prompt)))
         steps = []
@@ -208,7 +259,9 @@ def deterministic_checks(question: str, result: dict) -> dict:
         sql_ok = bool(sql.strip()) and not source.startswith("SQL-FAIL")
         add("sql_present", sql_ok, "SQL 已生成" if sql.strip() else "缺少 SQL")
         db_truth = sql_ok and source.startswith("SQL查询")
-        add("db_execution_truth", db_truth, "数字来自数据库执行结果" if db_truth else f"来源={source or '空'}")
+        rows_n = len(result.get("db_rows") or result.get("sql_rows") or [])
+        add("db_execution_truth", db_truth,
+            f"数字来自数据库执行结果（证据行={rows_n}）" if db_truth else f"来源={source or '空'}")
     elif intent == "rag":
         has_evidence = bool(sources)
         add("evidence_coverage", has_evidence, f"sources={len(sources)}")
@@ -238,9 +291,87 @@ def deterministic_checks(question: str, result: dict) -> dict:
     }
 
 
+_EVIDENCE_TEXT_LIMIT = 300
+
+
+def _format_db_rows(payload: dict) -> str:
+    """把 SQL 执行结果行格式化成复核可见证据（最多 20 行；未提供时显式说明，避免模型误判无证据）。"""
+    rows = payload.get("db_rows") or []
+    cols = payload.get("db_columns") or []
+    count = payload.get("db_row_count")
+    if count is None:
+        count = len(rows)
+    if not rows:
+        if payload.get("db_rows_present"):
+            return f"SQL 执行结果：列={cols}，总行数={count}，明细=[]（0 行/无匹配记录）"
+        return "SQL 执行结果：未提供执行结果行（旧版结果）；仍以来源标签与 SQL 为准，不要仅因缺少明细行误判 flag"
+    try:
+        if (cols and isinstance(rows[0], (list, tuple))
+                and all(isinstance(r, (list, tuple)) and len(r) == len(cols) for r in rows)):
+            records = [dict(zip(cols, r)) for r in rows]
+        else:
+            records = rows
+        text = json.dumps(records, ensure_ascii=False, default=str)
+    except Exception:
+        text = str(rows)
+    return f"SQL 执行结果：列={cols}，总行数={count}，明细（最多20行）={text[:4000]}"
+
+
+def _format_sources(payload: dict) -> str:
+    """RAG 证据摘要：来源文本前 3 段截断展示。"""
+    sources = payload.get("sources") or []
+    if not sources:
+        return "证据段：无（非 RAG 路径或未检索到证据）"
+    parts = []
+    for i, s in enumerate(sources[:3], 1):
+        if isinstance(s, dict):
+            topic = s.get("topic") or s.get("source") or ""
+            text = str(s.get("text") or "")[:_EVIDENCE_TEXT_LIMIT]
+            parts.append(f"[{i}] topic={topic}:: {text}")
+        else:
+            parts.append(f"[{i}] {str(s)[:_EVIDENCE_TEXT_LIMIT]}")
+    return f"证据段（共 {len(sources)} 段，展示前 3 段）：" + " || ".join(parts)
+
+
+def _format_agent_report(payload: dict) -> str:
+    """合同审查 Agent 路径：把 report 摘要与 trace 步骤数带给复核模型。"""
+    if str(payload.get("intent", "")).lower() != "agent":
+        return ""
+    report = payload.get("report") or {}
+    try:
+        report_text = json.dumps(report, ensure_ascii=False, default=str)[:2000]
+    except Exception:
+        report_text = str(report)[:2000]
+    return f"合同审查 Agent 报告 / trace：trace_steps={payload.get('trace_count', 0)}，report={report_text}"
+
+
+def _evidence_block(payload: dict) -> str:
+    """按 intent 只展示该路径真正适用的证据，避免无关路径的空证据被误判成“无依据”。"""
+    intent = str(payload.get("intent", "")).lower()
+    lines = [
+        "【可核对证据（真值，禁止篡改原回答）】",
+        "- 数字真值口径：intent=sql 时以 db_rows（数据库执行结果行）为准；intent=rag 时以证据段原文为准；"
+        "intent=rule/agent 时以确定性审批规则/合同 Agent 报告与 trace 为准"
+        "（非 SQL/RAG 路径，db_rows 与证据段不适用，不要判其缺失）。",
+        "- 回答数字与下方证据一致即视为有依据；不要因为“看不到证据/未验证 db_execution_truth”而误报 flag。",
+    ]
+    if intent == "sql" or intent not in ("rag", "rule", "agent"):
+        lines.append(_format_db_rows(payload))
+    if intent == "rag" or intent not in ("sql", "rule", "agent"):
+        lines.append(_format_sources(payload))
+    report_line = _format_agent_report(payload)
+    if report_line:
+        lines.append(report_line)
+    if intent == "rule":
+        lines.append("审批规则引擎确定性输出：以 source=审批规则引擎 与回答内容为准，无需 LLM 自证；"
+                      "该路径不涉及 SQL 执行行/RAG 证据段，不要因 db_rows 为空或证据段为空而判 flag。")
+    return "\n".join(lines)
+
+
 REVIEW_PROMPT = """你是独立的财务复核模型，不是回答生成模型。请检查下面的回答是否存在：
-1) 无依据数字或与 SQL/证据不一致；2) 口径、表关系、审批规则风险；3) 幻觉或过度承诺。
-不要自己编造数字；数据库执行结果和制度证据才是真值。只输出 JSON：
+1) 无依据数字或与 SQL 执行结果/证据不一致；2) 口径、表关系、审批规则风险；3) 幻觉或过度承诺。
+不要自己编造数字，也不要篡改原回答；按 intent 以下方对应证据为准（sql→db_rows 执行结果行；rag→证据段原文；rule→审批规则引擎确定性输出；agent→合同审查报告/trace），其余路径证据不适用。
+回答中的数字只要与对应证据一致即视为有依据；不要因为看不到证据或未验证 db_execution_truth 而误报。只输出 JSON：
 {{"verdict":"pass" 或 "flag", "numeric_issue": true/false, "reasons":["..."], "suggested_fix":"..."}}
 问题：{question}
 路由 intent：{intent}
@@ -248,11 +379,13 @@ REVIEW_PROMPT = """你是独立的财务复核模型，不是回答生成模型�
 SQL：{sql}
 证据数量：{sources_count}
 待复核回答：
-{answer}"""
+{answer}
+{evidence}"""
 
 
-def run_reviewers(payload: dict, reviewer_llms: list[tuple[str, Any]] | None) -> list[dict]:
-    """调用多个独立复核模型；单个失败不拖垮其余，但会触发人工确认。"""
+def run_reviewers(payload: dict, reviewer_llms: list[tuple[str, Any]] | None,
+                  feedback: str | None = None) -> list[dict]:
+    """调用多个独立执行/复核模型（默认 qwen3:8b + qwen3:4b）；单个失败触发人工确认。"""
     if not reviewer_llms:
         return []
     prompt = REVIEW_PROMPT.format(
@@ -262,7 +395,10 @@ def run_reviewers(payload: dict, reviewer_llms: list[tuple[str, Any]] | None) ->
         sql=payload.get("sql", ""),
         sources_count=len(payload.get("sources") or []),
         answer=payload.get("answer", ""),
+        evidence=_evidence_block(payload),
     )
+    if feedback:
+        prompt += f"\n上一轮审查未通过原因（请重点复核这些点）：{feedback}"
     out = []
     for name, llm in reviewer_llms:
         try:
@@ -288,17 +424,118 @@ def run_reviewers(payload: dict, reviewer_llms: list[tuple[str, Any]] | None) ->
     return out
 
 
+SUPERVISOR_PROMPT = """你是财务问答系统的最终审查 Agent（强模型），不是回答生成模型。
+请结合规划、确定性检查、执行模型复核结果，对最终回答做最终裁定：
+1) 是否有无依据/被篡改/与 SQL 执行结果或证据不一致的数字；
+2) 是否违反权限、口径、审批规则；3) 执行模型的分歧或疑点是否已解释。
+数字真值按 intent 取对应证据：sql→db_rows（SQL 执行结果行）、rag→证据段原文、rule→审批规则引擎确定性输出、agent→合同审查报告/trace；其余路径证据不适用，不要因其为空而误报。
+回答数字与对应证据一致即视为有依据，不要因看不到证据而误报，也不要篡改原回答。
+只输出 JSON：{{"verdict":"pass" 或 "flag" 或 "uncertain","reasons":["..."],"suggested_fix":"..."}}
+问题：{question}
+路由 intent：{intent}
+规划：{plan}
+确定性检查：{det}
+执行模型复核：{exec_reviews}
+来源：{source}
+SQL：{sql}
+证据数量：{sources_count}
+回答：
+{answer}
+{evidence}"""
+
+
+def run_supervisor(payload: dict, plan: dict, det: dict, reviews: list[dict],
+                   supervisor_llm: Any, feedback: str | None = None) -> dict | None:
+    """强模型最终审查：返回 verdict ∈ pass/flag/uncertain；调用失败记为 uncertain。"""
+    if supervisor_llm is None:
+        return None
+    if isinstance(supervisor_llm, tuple) and len(supervisor_llm) == 2:
+        name, llm = str(supervisor_llm[0]), supervisor_llm[1]
+    else:
+        name, llm = "supervisor", supervisor_llm
+    prompt = SUPERVISOR_PROMPT.format(
+        question=payload.get("question", ""),
+        intent=payload.get("intent", ""),
+        plan=json.dumps(plan, ensure_ascii=False),
+        det=json.dumps({"deterministic_pass": det.get("deterministic_pass"),
+                        "failed": [c.get("name") for c in det.get("failed", [])]},
+                       ensure_ascii=False),
+        exec_reviews=json.dumps(reviews, ensure_ascii=False),
+        source=payload.get("source", ""),
+        sql=payload.get("sql", ""),
+        sources_count=len(payload.get("sources") or []),
+        answer=payload.get("answer", ""),
+        evidence=_evidence_block(payload),
+    )
+    if feedback:
+        prompt += f"\n上一轮未通过原因（请重点核查这些问题是否已解决）：{feedback}"
+    try:
+        obj = _parse_json_object(_content_of(llm.invoke(prompt)))
+        verdict = str(obj.get("verdict", "uncertain")).lower()
+        if verdict not in ("pass", "flag", "uncertain"):
+            verdict = "uncertain"
+        return {
+            "model": name,
+            "verdict": verdict,
+            "reasons": [str(x)[:200] for x in obj.get("reasons", [])][:5],
+            "suggested_fix": str(obj.get("suggested_fix", ""))[:300],
+        }
+    except Exception as e:
+        return {
+            "model": name,
+            "verdict": "uncertain",
+            "reasons": [f"审阅失败: {str(e)[:160]}"],
+            "suggested_fix": "",
+        }
+
+
+def _feedback_from(reviews: list[dict], supervisor: dict | None, det: dict) -> str:
+    bits = []
+    for r in reviews:
+        if r.get("verdict") != "pass" or r.get("numeric_issue"):
+            bits.append(f"{r.get('model')}:{r.get('verdict')}:{';'.join(r.get('reasons') or [])}")
+    if supervisor and supervisor.get("verdict") != "pass":
+        bits.append(f"{supervisor.get('model')}:{supervisor.get('verdict')}:{';'.join(supervisor.get('reasons') or [])}")
+    if not det.get("deterministic_pass"):
+        bits.append("确定性检查未通过:" + ",".join(c.get("name", "") for c in det.get("failed", [])))
+    return " | ".join(bits)[:800]
+
+
 def evaluate_result(
     question: str,
     result: dict,
     *,
     planner_llm: Any = None,
     reviewer_llms: list[tuple[str, Any]] | None = None,
+    supervisor_llm: Any = None,
+    max_rounds: int | None = None,
+    model_info: dict | None = None,
 ) -> dict:
-    """对一条回答做框架规划 + 多模型复核 + 人工确认判定；绝不修改原回答。"""
+    """对一条回答做「规划 → 多执行模型复核 → 强模型最终审查」的有限轮次复核 + 人工确认判定；绝不修改原回答。
+
+    - reviewer_llms：执行/交叉复核模型（默认 qwen3:8b + qwen3:4b）；
+    - supervisor_llm：最终审查模型（默认 DeepSeek Flash 1214），可为 (name, llm) 或 llm；
+    - 任一模型标记/分歧/确定性检查失败/审查失败 → 进入下一轮（带上一轮原因重规划并复查），
+      轮次耗尽仍不通过 → requires_human=True，进入人工确认队列。
+    """
     intent = str(result.get("intent", "") or "")
-    plan = build_plan(question, intent, planner_llm=planner_llm)
+    if max_rounds is None:
+        try:
+            max_rounds = int(os.getenv("MULTI_AGENT_MAX_ROUNDS", "2"))
+        except ValueError:
+            max_rounds = 2
+    max_rounds = max(1, min(int(max_rounds), 5))
     det = deterministic_checks(question, result)
+    raw_rows = result.get("db_rows")
+    if raw_rows is None:
+        raw_rows = result.get("sql_rows")
+    db_rows = raw_rows if isinstance(raw_rows, list) else []
+    db_columns = result.get("db_columns") or result.get("sql_columns") or []
+    db_row_count = result.get("db_row_count")
+    if db_row_count is None:
+        db_row_count = result.get("sql_row_count")
+    if db_row_count is None:
+        db_row_count = len(db_rows)
     payload = {
         "question": question,
         "intent": intent,
@@ -306,31 +543,97 @@ def evaluate_result(
         "sql": result.get("sql", ""),
         "answer": result.get("answer", ""),
         "sources": result.get("sources") or [],
+        "db_rows": db_rows,
+        "db_columns": db_columns if isinstance(db_columns, list) else [],
+        "db_row_count": db_row_count,
+        "db_rows_present": raw_rows is not None,
     }
-    reviews = run_reviewers(payload, reviewer_llms)
-    disagreements = len({r["verdict"] for r in reviews}) > 1
-    any_flag = any(r["verdict"] != "pass" or r.get("numeric_issue") for r in reviews)
-    reviewer_error = any(r["verdict"] == "error" for r in reviews)
-    if not reviews:
-        consensus = "not_run"
-        verdict = "degraded"
+    if intent == "agent":
+        payload["report"] = result.get("report") or {}
+        payload["trace_count"] = len(result.get("trace") or [])
+
+    plan = build_plan(question, intent, planner_llm=planner_llm)
+    rounds: list[dict] = []
+    final_reviews: list[dict] = []
+    final_supervisor: dict | None = None
+    feedback: str | None = None
+    verdict = "degraded"
+    consensus = "not_run"
+    requires_human = True
+    reason = "未配置或未执行复核模型"
+
+    for idx in range(1, max_rounds + 1):
+        if idx > 1 and planner_llm is not None:
+            plan = build_plan(question, intent, planner_llm=planner_llm, feedback=feedback)
+        reviews = run_reviewers(payload, reviewer_llms, feedback=feedback)
+        supervisor = run_supervisor(payload, plan, det, reviews, supervisor_llm, feedback=feedback)
+        final_reviews, final_supervisor = reviews, supervisor
+
+        exec_error = any(r.get("verdict") == "error" for r in reviews)
+        exec_flag = any(r.get("verdict") != "pass" or r.get("numeric_issue") for r in reviews)
+        exec_disagree = len({r.get("verdict") for r in reviews}) > 1
+        sup_verdict = supervisor.get("verdict") if supervisor else None
+
+        if not reviews and supervisor is None:
+            round_verdict, round_reason = "degraded", "未配置或未执行复核/审查模型"
+        elif exec_error or exec_flag or exec_disagree:
+            round_verdict, round_reason = "flag", "存在执行模型分歧/复核标记/复核失败"
+        elif sup_verdict == "flag":
+            round_verdict, round_reason = "flag", "最终审查模型标记问题"
+        elif sup_verdict == "uncertain":
+            round_verdict, round_reason = "uncertain", "最终审查模型无法确定"
+        elif not det.get("deterministic_pass"):
+            round_verdict = "flag"
+            round_reason = "确定性检查未通过：" + ", ".join(
+                c.get("name", "") for c in det.get("failed", []))
+        else:
+            round_verdict, round_reason = "pass", "规划-执行-审查一致通过"
+
+        rounds.append({
+            "round": idx,
+            "verdict": round_verdict,
+            "reason": round_reason,
+            "feedback": feedback or "",
+            "executor_reviews": reviews,
+            "supervisor": supervisor,
+        })
+
+        if round_verdict == "pass":
+            verdict, consensus = "pass", "pass"
+            requires_human = bool(det.get("requires_human"))
+            reason = f"{round_reason}（第 {idx} 轮）"
+            break
+
+        verdict = round_verdict if round_verdict in ("degraded", "uncertain") else "flag"
+        consensus = "not_run" if round_verdict == "degraded" else "flag"
+        requires_human = True
+        reason = f"第 {idx} 轮未通过：{round_reason}"
+        feedback = _feedback_from(reviews, supervisor, det)
+        if round_verdict == "degraded":
+            break
+
+    # 兼容旧行为：完全没有配置复核/审查模型 → degraded
+    if not final_reviews and final_supervisor is None:
+        verdict, consensus = "degraded", "not_run"
         requires_human = True
         reason = "未配置或未执行复核模型"
-    elif any_flag or disagreements or reviewer_error:
-        consensus = "flag"
-        verdict = "flag"
-        requires_human = True
-        reason = "存在模型分歧/复核标记/复核失败"
-    else:
-        consensus = "pass"
-        verdict = "pass" if det["deterministic_pass"] else "flag"
-        requires_human = bool(det["requires_human"])
-        reason = "多模型一致通过" if verdict == "pass" else "确定性检查未通过"
+        if not rounds:
+            rounds.append({
+                "round": 1, "verdict": "degraded", "reason": reason,
+                "feedback": "", "executor_reviews": [], "supervisor": None,
+            })
 
-    if not det["deterministic_pass"] and verdict != "degraded":
-        verdict = "flag"
-        requires_human = True
-        reason = "确定性检查未通过：" + ", ".join(c["name"] for c in det["failed"])
+    # 确定性检查失败永远不允许自动通过
+    if not det.get("deterministic_pass") and verdict == "pass":
+        verdict, consensus, requires_human = "flag", "flag", True
+        reason = "确定性检查未通过：" + ", ".join(
+            c.get("name", "") for c in det.get("failed", []))
+
+    models = dict(model_info or {})
+    if "executors" not in models:
+        models["executors"] = [r.get("model") for r in final_reviews]
+    if "supervisor" not in models and final_supervisor:
+        models["supervisor"] = final_supervisor.get("model")
 
     return {
         "enabled": True,
@@ -338,11 +641,15 @@ def evaluate_result(
         "plan": plan,
         "deterministic_checks": det["checks"],
         "deterministic_pass": det["deterministic_pass"],
-        "reviewers": reviews,
+        "reviewers": final_reviews,
+        "supervisor": final_supervisor,
+        "rounds": rounds,
+        "max_rounds": max_rounds,
+        "models": models,
         "consensus": consensus,
         "verdict": verdict,
         "requires_human": requires_human,
         "human_confirmation": "pending" if requires_human else "not_required",
         "reason": reason,
-        "note": "LLM 复核不是数字真值；SQL 以数据库执行结果、RAG 以证据段、高风险以人工确认为准",
+        "note": "LLM 复核不是数字真值；SQL 以数据库执行结果、RAG 以证据段、审批以确定性规则、高风险以人工确认为准",
     }

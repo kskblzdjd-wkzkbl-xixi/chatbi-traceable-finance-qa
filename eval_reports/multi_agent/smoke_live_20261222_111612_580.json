@@ -1,0 +1,238 @@
+{
+  "mode": "live",
+  "status": "ok",
+  "started_at": "2026-12-22T11:14:32",
+  "duration_s": 99.878,
+  "question": "经营性支出 60 万元需要谁审批？",
+  "provider": "openai",
+  "model": "deepseek-flash",
+  "reviewers": "ollama/qwen3:8b,ollama/qwen3:4b",
+  "timeout_s": 420.0,
+  "result": {
+    "answer": "审批链：分管领导 → 总经理 → 董事长\n依据：经营性支出 600000 元 > 50万元，须在分管领导、总经理之后加签董事长。\n说明：以上为集团通用口径（脱敏）；具体单位分档阈值以该单位审批流配置为准。",
+    "source": "审批规则引擎",
+    "intent": "rule",
+    "sql": "",
+    "sources": [],
+    "db_rows": [],
+    "db_columns": [],
+    "db_row_count": 0
+  },
+  "multi_agent": {
+    "enabled": true,
+    "framework": "financial_qa_multi_agent_v1",
+    "plan": {
+      "question": "经营性支出 60 万元需要谁审批？",
+      "intent": "rule",
+      "framework": "financial_qa_multi_agent_v1",
+      "steps": [
+        {
+          "agent": "rag_retriever",
+          "purpose": "检索经营性支出审批制度、授权矩阵、金额阈值及例外条款，返回带出处的证据段；若证据段为空，标记为规则未命中，不得进入确定审批链输出。"
+        },
+        {
+          "agent": "sql_generator",
+          "purpose": "生成只读白名单 SQL，查询审批规则配置中与经营性支出、金额区间、审批角色及生效状态相关的记录；仅执行只读查询并保留执行结果。"
+        },
+        {
+          "agent": "approval_rule_engine",
+          "purpose": "仅基于已命中的有效证据和数据库审批规则，匹配用户问题中的经营性支出金额并推导审批链；若 SQL 返回 0 行、证据为空或规则未配置，不得推断审批人。"
+        },
+        {
+          "agent": "verifier_models",
+          "purpose": "交叉核验证据段、SQL 执行结果与审批链推导的一致性，检查是否存在未落地数字、规则未配置或证据冲突。"
+        },
+        {
+          "agent": "human_review",
+          "purpose": "当 SQL 返回 0 行、证据段为空、规则未配置、规则冲突或金额阈值无法被证据支撑时，转人工确认并使用待确认模板，不输出确定性审批结论。"
+        }
+      ],
+      "required_checks": [
+        "db_execution_truth",
+        "evidence_coverage",
+        "deterministic_rule",
+        "number_grounding",
+        "sql_readonly_whitelist",
+        "multi_model_consistency",
+        "human_confirmation"
+      ],
+      "risk_notes": [
+        "SQL 执行结果为 0 行且证据段无内容时，禁止引用未经数据库或证据支撑的金额阈值或审批链，应判定为审批规则未配置并转人工复核。",
+        "经营性支出 60 万元的审批人必须以现行有效授权矩阵、制度证据或审批规则配置为准，不得从模型记忆或历史回答推断阈值。",
+        "若证据段与数据库规则不一致、规则已失效或存在例外条款，需人工确认后再输出审批结论。"
+      ],
+      "planner_source": "llm"
+    },
+    "deterministic_checks": [
+      {
+        "name": "answer_present",
+        "passed": true,
+        "detail": "回答非空"
+      },
+      {
+        "name": "source_present",
+        "passed": true,
+        "detail": "审批规则引擎"
+      },
+      {
+        "name": "deterministic_rule",
+        "passed": true,
+        "detail": "确定性路径：审批规则引擎"
+      },
+      {
+        "name": "human_confirmation",
+        "passed": false,
+        "detail": "高风险/关键数字，需要用户确认"
+      }
+    ],
+    "deterministic_pass": true,
+    "reviewers": [
+      {
+        "model": "ollama/qwen3:8b",
+        "verdict": "flag",
+        "numeric_issue": true,
+        "reasons": [
+          "SQL执行结果为0行且证据段无内容，但回答引用了'50万元'阈值规则，存在审批规则未配置的风险",
+          "审批链依据的规则未在数据库或证据段中找到对应记录",
+          "回答数字与SQL执行结果/证据段不一致"
+        ],
+        "suggested_fix": "需核实审批规则引擎配置，确认50万元阈值是否存在。若规则未配置，应修正审批链依据的规则依据，并补充完整审批流程说明。"
+      },
+      {
+        "model": "ollama/qwen3:4b",
+        "verdict": "flag",
+        "numeric_issue": true,
+        "reasons": [
+          "回答引用了'50万元'阈值规则，但SQL执行结果为0行且证据段无内容，无依据数字；审批链依据的规则未在数据库或证据段中找到对应记录"
+        ],
+        "suggested_fix": "需在单位审批流配置中确认50万元阈值规则是否已配置；若未配置，应根据单位具体分档阈值调整审批链"
+      }
+    ],
+    "supervisor": {
+      "model": "openai/deepseek-flash",
+      "verdict": "flag",
+      "reasons": [
+        "SQL 执行结果为 0 行且证据段为空，属于审批规则未命中；按规划与风险规则应转人工确认并使用待确认模板，不得输出确定性审批链。",
+        "回答仍输出“分管领导 → 总经理 → 董事长”的确定性审批链，并引用“>50万元加签董事长”的阈值；该阈值无 db_rows 或证据段支撑，执行模型 numeric_issue 分歧未解释。",
+        "确定性检查通过不能覆盖 SQL 0 行、证据为空导致的人工资确认要求；上一轮未通过原因未解决。"
+      ],
+      "suggested_fix": "改为待确认模板，说明审批规则未命中/未配置并转人工复核，不输出具体审批链和50万元阈值；如需保留结论，应补充现行有效的审批规则配置、SQL 结果或证据段，并解释执行模型分歧。"
+    },
+    "rounds": [
+      {
+        "round": 1,
+        "verdict": "flag",
+        "reason": "存在执行模型分歧/复核标记/复核失败",
+        "feedback": "",
+        "executor_reviews": [
+          {
+            "model": "ollama/qwen3:8b",
+            "verdict": "flag",
+            "numeric_issue": false,
+            "reasons": [
+              "SQL执行结果为0行且证据段无内容，但回答引用了'50万元'阈值规则，存在审批规则未配置的风险",
+              "审批链依据的规则未在数据库或证据段中找到对应记录"
+            ],
+            "suggested_fix": "需核实审批规则引擎是否实际配置了'经营性支出>50万元'的审批阈值，若未配置应修正依据"
+          },
+          {
+            "model": "ollama/qwen3:4b",
+            "verdict": "pass",
+            "numeric_issue": false,
+            "reasons": [
+              "对于intent=rule，审批规则引擎的确定性输出直接提供依据，数字600000元（60万元）>50万元符合集团通用口径（脱敏），无外部证据冲突；SQL执行结果总行数=0且证据段无，但根据真值口径，数字有依据无需误报"
+            ],
+            "suggested_fix": ""
+          }
+        ],
+        "supervisor": {
+          "model": "openai/deepseek-flash",
+          "verdict": "pass",
+          "reasons": [
+            "intent=rule，数字真值应以审批规则引擎确定性输出为准；回答来源为审批规则引擎，且确定性检查通过。",
+            "回答中的 600000 元（60万元）>50万元与审批链结论在其规则来源下保持一致，未发现被篡改或无依据数字。",
+            "SQL 执行结果为 0 行、证据段为空不构成问题：该问题走 rule 路径，不适用 SQL/RAG 真值口径。",
+            "执行模型的 flag 分歧系误用 SQL/证据缺失口径；另一个复核已指出 rule 路径应以规则引擎输出为准，分歧已可解释。",
+            "未发现违反权限、口径或审批规则的情形，且回答已注明为集团通用口径、具体单位以审批流配置为准。"
+          ],
+          "suggested_fix": ""
+        }
+      },
+      {
+        "round": 2,
+        "verdict": "flag",
+        "reason": "存在执行模型分歧/复核标记/复核失败",
+        "feedback": "ollama/qwen3:8b:flag:SQL执行结果为0行且证据段无内容，但回答引用了'50万元'阈值规则，存在审批规则未配置的风险;审批链依据的规则未在数据库或证据段中找到对应记录",
+        "executor_reviews": [
+          {
+            "model": "ollama/qwen3:8b",
+            "verdict": "flag",
+            "numeric_issue": true,
+            "reasons": [
+              "SQL执行结果为0行且证据段无内容，但回答引用了'50万元'阈值规则，存在审批规则未配置的风险",
+              "审批链依据的规则未在数据库或证据段中找到对应记录",
+              "回答数字与SQL执行结果/证据段不一致"
+            ],
+            "suggested_fix": "需核实审批规则引擎配置，确认50万元阈值是否存在。若规则未配置，应修正审批链依据的规则依据，并补充完整审批流程说明。"
+          },
+          {
+            "model": "ollama/qwen3:4b",
+            "verdict": "flag",
+            "numeric_issue": true,
+            "reasons": [
+              "回答引用了'50万元'阈值规则，但SQL执行结果为0行且证据段无内容，无依据数字；审批链依据的规则未在数据库或证据段中找到对应记录"
+            ],
+            "suggested_fix": "需在单位审批流配置中确认50万元阈值规则是否已配置；若未配置，应根据单位具体分档阈值调整审批链"
+          }
+        ],
+        "supervisor": {
+          "model": "openai/deepseek-flash",
+          "verdict": "flag",
+          "reasons": [
+            "SQL 执行结果为 0 行且证据段为空，属于审批规则未命中；按规划与风险规则应转人工确认并使用待确认模板，不得输出确定性审批链。",
+            "回答仍输出“分管领导 → 总经理 → 董事长”的确定性审批链，并引用“>50万元加签董事长”的阈值；该阈值无 db_rows 或证据段支撑，执行模型 numeric_issue 分歧未解释。",
+            "确定性检查通过不能覆盖 SQL 0 行、证据为空导致的人工资确认要求；上一轮未通过原因未解决。"
+          ],
+          "suggested_fix": "改为待确认模板，说明审批规则未命中/未配置并转人工复核，不输出具体审批链和50万元阈值；如需保留结论，应补充现行有效的审批规则配置、SQL 结果或证据段，并解释执行模型分歧。"
+        }
+      }
+    ],
+    "max_rounds": 2,
+    "models": {
+      "planner": "openai/deepseek-flash",
+      "executors": [
+        "ollama/qwen3:8b",
+        "ollama/qwen3:4b"
+      ],
+      "supervisor": "openai/deepseek-flash"
+    },
+    "consensus": "flag",
+    "verdict": "flag",
+    "requires_human": true,
+    "human_confirmation": "pending",
+    "reason": "第 2 轮未通过：存在执行模型分歧/复核标记/复核失败",
+    "note": "LLM 复核不是数字真值；SQL 以数据库执行结果、RAG 以证据段、审批以确定性规则、高风险以人工确认为准"
+  },
+  "error": null,
+  "output_file": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_reports\\multi_agent\\smoke_live_20261222_111612_580.json",
+  "kind": "chat",
+  "reviewer_specs": [
+    "ollama/qwen3:8b",
+    "ollama/qwen3:4b"
+  ],
+  "mysql": {
+    "ok": true,
+    "detail": "ok"
+  },
+  "config_snapshot": {
+    "ollama_url": "http://127.0.0.1:11434",
+    "llm_provider": "ollama",
+    "multi_agent_enabled": false,
+    "planner_model": "openai/deepseek-flash",
+    "supervisor_model": "openai/deepseek-flash",
+    "executors": [
+      "ollama/qwen3:8b",
+      "ollama/qwen3:4b"
+    ]
+  }
+}

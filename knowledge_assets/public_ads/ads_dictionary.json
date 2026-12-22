@@ -1,0 +1,374 @@
+{
+  "schema_version": "public-ads-dictionary-v1",
+  "dataset_version": "public_ads_v1",
+  "batch_id": "pubads-v1-08577c4cab32",
+  "rule_version": "public-ads-v1",
+  "generated_at": "2026-12-22T03:24:29.129149+00:00",
+  "notes": [
+    "全部为单位公开数据的 ADS 问答小表，不是客户/企业内部经营数据。",
+    "金额列统一 DECIMAL(18,2)；单位与样本边界见每张表 amount_unit / boundary。"
+  ],
+  "tables": {
+    "pub_contract_agency_year_tb": {
+      "table": "pub_contract_agency_year_tb",
+      "cn_name": "公开合同-授标机构-财年汇总",
+      "grain": "一行 = 一个授标机构（awarding_agency_code + awarding_agency_name）× 一个美国联邦财年",
+      "source_table": "dws_contract_agency_year",
+      "source_dataset": "usaspending_contracts",
+      "source": "USAspending Award Data Archive Contracts Delta 20261216（全量合同交易，剔除 correction_delete_ind='D' 的作废行后聚合）",
+      "scope": "full",
+      "batch_id": "pubads-v1-08577c4cab32",
+      "rule_version": "public-ads-v1",
+      "dataset_version": "public_ads_v1",
+      "row_count": 951,
+      "dws_row_count": 951,
+      "truncated": false,
+      "selection": "全部 DWS 行（无截断）",
+      "decimals": 2,
+      "amount_unit": "USD（federal_action_obligation）",
+      "boundary": "来源 USAspending Contracts Delta 20261216 全量合同交易 3,671,500 行，剔除 correction_delete_ind='D' 的 27,296 行作废行后按 3,644,204 行有效交易聚合（scope=full）。金额口径 USD federal_action_obligation；不是中国企业合同/付款台账，不能冒充客户内部数据。 DWS 全量 951 行，ADS 951 行。",
+      "fields": {
+        "awarding_agency_code": {
+          "cn": "授标机构代码",
+          "unit": "—",
+          "description": "USAspending awarding_agency_code；缺失记 '(missing)'",
+          "type": "string",
+          "is_key": true,
+          "is_metric": false
+        },
+        "awarding_agency_name": {
+          "cn": "授标机构名称",
+          "unit": "—",
+          "description": "USAspending awarding_agency_name；缺失记 '(missing)'",
+          "type": "string",
+          "is_key": true,
+          "is_metric": false
+        },
+        "fiscal_year": {
+          "cn": "财年",
+          "unit": "年",
+          "description": "美国联邦财年 FY（合同按 action_date_fiscal_year，10-12 月计入下一财年）；SEC 按申报财年；-1 表示缺失",
+          "type": "int",
+          "is_key": true,
+          "is_metric": false
+        },
+        "transaction_count": {
+          "cn": "交易笔数",
+          "unit": "笔",
+          "description": "聚合组内交易记录数 COUNT(*)",
+          "type": "bigint",
+          "is_key": false,
+          "is_metric": true
+        },
+        "award_count": {
+          "cn": "合同/奖励数",
+          "unit": "个",
+          "description": "聚合组内 COUNT(DISTINCT award_key)，空值不计",
+          "type": "bigint",
+          "is_key": false,
+          "is_metric": true
+        },
+        "recipient_count": {
+          "cn": "受援方数",
+          "unit": "个",
+          "description": "聚合组内 COUNT(DISTINCT recipient_uei)，空白/脱敏 UEI 不计",
+          "type": "bigint",
+          "is_key": false,
+          "is_metric": true
+        },
+        "obligation_sum": {
+          "cn": "联邦义务金额合计",
+          "unit": "USD",
+          "description": "federal_action_obligation 合计（可加总，含负值冲销/降义务）",
+          "type": "decimal(18,2)",
+          "is_key": false,
+          "is_metric": true
+        },
+        "obligation_avg": {
+          "cn": "单笔联邦义务金额均值",
+          "unit": "USD",
+          "description": "federal_action_obligation 平均值（含 0 值/负值交易）",
+          "type": "decimal(18,2)",
+          "is_key": false,
+          "is_metric": true
+        },
+        "obligation_max": {
+          "cn": "单笔联邦义务金额最大值",
+          "unit": "USD",
+          "description": "federal_action_obligation 最大值",
+          "type": "decimal(18,2)",
+          "is_key": false,
+          "is_metric": true
+        }
+      }
+    },
+    "pub_contract_naics_year_tb": {
+      "table": "pub_contract_naics_year_tb",
+      "cn_name": "公开合同-NAICS 行业-财年汇总",
+      "grain": "一行 = 一个 NAICS 行业代码 × 一个美国联邦财年",
+      "source_table": "dws_contract_naics_year",
+      "source_dataset": "usaspending_contracts",
+      "source": "USAspending Award Data Archive Contracts Delta 20261216（全量合同交易，剔除作废行后聚合）",
+      "scope": "full",
+      "batch_id": "pubads-v1-08577c4cab32",
+      "rule_version": "public-ads-v1",
+      "dataset_version": "public_ads_v1",
+      "row_count": 10000,
+      "dws_row_count": 12451,
+      "truncated": true,
+      "selection": "v1 问答小表截断：DWS 共 12451 行，按 obligation_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+      "decimals": 2,
+      "amount_unit": "USD（federal_action_obligation）",
+      "boundary": "来源 USAspending Contracts Delta 20261216 全量有效合同交易（3,644,204 行）按 NAICS×财年聚合（scope=full）；金额 USD federal_action_obligation；截断/覆盖情况见 selection 与 manifest reconciliation。 DWS 全量 12,451 行，ADS 10,000 行。 ADS v1 截断：v1 问答小表截断：DWS 共 12451 行，按 obligation_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+      "fields": {
+        "naics_code": {
+          "cn": "NAICS 行业代码",
+          "unit": "—",
+          "description": "北美行业分类代码 naics_code；缺失记 '(missing)'",
+          "type": "string",
+          "is_key": true,
+          "is_metric": false
+        },
+        "naics_description": {
+          "cn": "NAICS 行业描述",
+          "unit": "—",
+          "description": "源数据 naics_description 英文描述，未翻译",
+          "type": "string",
+          "is_key": false,
+          "is_metric": false
+        },
+        "fiscal_year": {
+          "cn": "财年",
+          "unit": "年",
+          "description": "美国联邦财年 FY（合同按 action_date_fiscal_year，10-12 月计入下一财年）；SEC 按申报财年；-1 表示缺失",
+          "type": "int",
+          "is_key": true,
+          "is_metric": false
+        },
+        "transaction_count": {
+          "cn": "交易笔数",
+          "unit": "笔",
+          "description": "聚合组内交易记录数 COUNT(*)",
+          "type": "bigint",
+          "is_key": false,
+          "is_metric": true
+        },
+        "award_count": {
+          "cn": "合同/奖励数",
+          "unit": "个",
+          "description": "聚合组内 COUNT(DISTINCT award_key)，空值不计",
+          "type": "bigint",
+          "is_key": false,
+          "is_metric": true
+        },
+        "obligation_sum": {
+          "cn": "联邦义务金额合计",
+          "unit": "USD",
+          "description": "federal_action_obligation 合计（可加总，含负值冲销/降义务）",
+          "type": "decimal(18,2)",
+          "is_key": false,
+          "is_metric": true
+        }
+      }
+    },
+    "pub_contract_state_year_tb": {
+      "table": "pub_contract_state_year_tb",
+      "cn_name": "公开合同-受援州-财年汇总",
+      "grain": "一行 = 一个受援州/地区代码（recipient_state_code）× 一个美国联邦财年",
+      "source_table": "dws_contract_state_year",
+      "source_dataset": "usaspending_contracts",
+      "source": "USAspending Award Data Archive Contracts Delta 20261216（全量合同交易，剔除作废行后聚合）",
+      "scope": "full",
+      "batch_id": "pubads-v1-08577c4cab32",
+      "rule_version": "public-ads-v1",
+      "dataset_version": "public_ads_v1",
+      "row_count": 1689,
+      "dws_row_count": 1689,
+      "truncated": false,
+      "selection": "全部 DWS 行（无截断）",
+      "decimals": 2,
+      "amount_unit": "USD（federal_action_obligation）",
+      "boundary": "来源 USAspending Contracts Delta 20261216 全量有效合同交易（3,644,204 行）按受援州×财年聚合（scope=full，全量 1,689 行）；金额 USD federal_action_obligation；state 缺失归入 '(missing)'。 DWS 全量 1,689 行，ADS 1,689 行。",
+      "fields": {
+        "recipient_state_code": {
+          "cn": "受援州/地区代码",
+          "unit": "—",
+          "description": "USAspending recipient_state_code；缺失记 '(missing)'",
+          "type": "string",
+          "is_key": true,
+          "is_metric": false
+        },
+        "fiscal_year": {
+          "cn": "财年",
+          "unit": "年",
+          "description": "美国联邦财年 FY（合同按 action_date_fiscal_year，10-12 月计入下一财年）；SEC 按申报财年；-1 表示缺失",
+          "type": "int",
+          "is_key": true,
+          "is_metric": false
+        },
+        "transaction_count": {
+          "cn": "交易笔数",
+          "unit": "笔",
+          "description": "聚合组内交易记录数 COUNT(*)",
+          "type": "bigint",
+          "is_key": false,
+          "is_metric": true
+        },
+        "recipient_count": {
+          "cn": "受援方数",
+          "unit": "个",
+          "description": "聚合组内 COUNT(DISTINCT recipient_uei)，空白/脱敏 UEI 不计",
+          "type": "bigint",
+          "is_key": false,
+          "is_metric": true
+        },
+        "obligation_sum": {
+          "cn": "联邦义务金额合计",
+          "unit": "USD",
+          "description": "federal_action_obligation 合计（可加总，含负值冲销/降义务）",
+          "type": "decimal(18,2)",
+          "is_key": false,
+          "is_metric": true
+        }
+      }
+    },
+    "pub_fsds_tag_year_tb": {
+      "table": "pub_fsds_tag_year_tb",
+      "cn_name": "SEC FSDS-科目-财年汇总",
+      "grain": "一行 = 一个 XBRL 科目 tag × 一个财年 × 一个计量单位 uom",
+      "source_table": "dws_fsds_tag_year",
+      "source_dataset": "sec_fsds",
+      "source": "SEC EDGAR Financial Statement Data Sets（既有 Spark 8-ZIP 抽样产物，非 71 个季度 ZIP 全量）",
+      "scope": "sample_8zips",
+      "batch_id": "pubads-v1-08577c4cab32",
+      "rule_version": "public-ads-v1",
+      "dataset_version": "public_ads_v1",
+      "row_count": 10000,
+      "dws_row_count": 58338,
+      "truncated": true,
+      "selection": "v1 问答小表截断：DWS 共 58338 行，按 fact_count desc, value_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+      "decimals": 2,
+      "amount_unit": "由 uom 列决定：uom=USD 行为美元，其他单位（SHARES/PURE 等）不是美元，不可跨 uom 加总",
+      "boundary": "来源 SEC EDGAR FSDS 既有 Spark 8-ZIP 抽样产物：num 抽样 800,000 行清洗后 661,937 条事实（scope=sample_8zips，不是 71 个季度 ZIP 全量）；按 tag×财年×uom 聚合；value_sum/value_avg 单位由 uom 决定（仅 uom=USD 是美元，不可跨 uom 加总）；规则预标注非人工金标；截断/覆盖情况见 selection 与 manifest reconciliation。 DWS 全量 58,338 行，ADS 10,000 行。 ADS v1 截断：v1 问答小表截断：DWS 共 58338 行，按 fact_count desc, value_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+      "fields": {
+        "tag": {
+          "cn": "XBRL 科目 tag",
+          "unit": "—",
+          "description": "SEC FSDS num.txt 的 tag 科目名；缺失记 '(missing)'",
+          "type": "string",
+          "is_key": true,
+          "is_metric": false
+        },
+        "fiscal_year": {
+          "cn": "财年",
+          "unit": "年",
+          "description": "美国联邦财年 FY（合同按 action_date_fiscal_year，10-12 月计入下一财年）；SEC 按申报财年；-1 表示缺失",
+          "type": "int",
+          "is_key": true,
+          "is_metric": false
+        },
+        "uom": {
+          "cn": "计量单位",
+          "unit": "—",
+          "description": "SEC 计量单位 uom（USD/SHARES/PURE 等）；不同 uom 不可直接相加或比较",
+          "type": "string",
+          "is_key": true,
+          "is_metric": false
+        },
+        "company_count": {
+          "cn": "公司数",
+          "unit": "家",
+          "description": "COUNT(DISTINCT cik)，空值不计",
+          "type": "bigint",
+          "is_key": false,
+          "is_metric": true
+        },
+        "fact_count": {
+          "cn": "事实条数",
+          "unit": "条",
+          "description": "SEC FSDS 清洗后 num 事实行数 COUNT(*)",
+          "type": "bigint",
+          "is_key": false,
+          "is_metric": true
+        },
+        "value_sum": {
+          "cn": "数值合计",
+          "unit": "由 uom 决定（USD 行才是美元）",
+          "description": "同一 tag+财年+uom 组内 value 合计；非 USD 单位不是美元，不可跨 uom 加总",
+          "type": "decimal(18,2)",
+          "is_key": false,
+          "is_metric": true
+        },
+        "value_avg": {
+          "cn": "数值均值",
+          "unit": "由 uom 决定（USD 行才是美元）",
+          "description": "同一 tag+财年+uom 组内 value 均值",
+          "type": "decimal(18,2)",
+          "is_key": false,
+          "is_metric": true
+        }
+      }
+    },
+    "pub_assistance_agency_year_tb": {
+      "table": "pub_assistance_agency_year_tb",
+      "cn_name": "公开援助-援助机构-财年汇总（抽样）",
+      "grain": "一行 = 一个援助机构（awarding_agency_name）× 一个美国联邦财年",
+      "source_table": "dws_assistance_agency_year",
+      "source_dataset": "usaspending_assistance",
+      "source": "chatbi_public_data/derived/full_audit/clean_samples.jsonl.gz 中的 usaspending_assistance 抽样（5,504 条），非全量援助数据",
+      "scope": "clean_sample_81163",
+      "batch_id": "pubads-v1-08577c4cab32",
+      "rule_version": "public-ads-v1",
+      "dataset_version": "public_ads_v1",
+      "row_count": 122,
+      "dws_row_count": 122,
+      "truncated": false,
+      "selection": "全部 DWS 行（无截断）",
+      "decimals": 2,
+      "amount_unit": "USD（federal_action_obligation 援助义务金额，不是合同额）",
+      "boundary": "来源 USAspending 援助数据在 clean_samples.jsonl.gz 的 81,163 条 clean 抽样中的 usaspending_assistance 5,504 条（scope=clean_sample_81163，非全量 5,825,350 行援助数据，属于公开数据抽样）；clean 抽样不含 awarding_agency_code，未编造代码列；obligation_sum 为联邦援助义务金额 federal_action_obligation（USD），不是合同额；recipient_count 仅统计非空 UEI。 DWS 全量 122 行，ADS 122 行。",
+      "fields": {
+        "awarding_agency_name": {
+          "cn": "援助机构名称",
+          "unit": "—",
+          "description": "USAspending 援助数据 awarding_agency_name；clean 抽样无 awarding_agency_code，故未建代码列",
+          "type": "string",
+          "is_key": true,
+          "is_metric": false
+        },
+        "fiscal_year": {
+          "cn": "财年",
+          "unit": "年",
+          "description": "美国联邦财年 FY（合同按 action_date_fiscal_year，10-12 月计入下一财年）；SEC 按申报财年；-1 表示缺失",
+          "type": "int",
+          "is_key": true,
+          "is_metric": false
+        },
+        "transaction_count": {
+          "cn": "交易笔数",
+          "unit": "笔",
+          "description": "聚合组内交易记录数 COUNT(*)",
+          "type": "bigint",
+          "is_key": false,
+          "is_metric": true
+        },
+        "recipient_count": {
+          "cn": "受援方数",
+          "unit": "个",
+          "description": "COUNT(DISTINCT recipient_uei)，空白/脱敏 UEI 不计",
+          "type": "bigint",
+          "is_key": false,
+          "is_metric": true
+        },
+        "obligation_sum": {
+          "cn": "联邦援助义务金额合计",
+          "unit": "USD",
+          "description": "federal_action_obligation 合计（援助资金义务，不是合同额；USD）",
+          "type": "decimal(18,2)",
+          "is_key": false,
+          "is_metric": true
+        }
+      }
+    }
+  }
+}

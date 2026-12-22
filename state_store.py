@@ -249,7 +249,8 @@ def add_review_item(job_id: str, session_id: str, question: str, result: dict,
     meta = meta or {}
     keep = {k: meta.get(k) for k in (
         'verdict', 'consensus', 'deterministic_pass', 'reason',
-        'requires_human', 'human_confirmation', 'reviewers') if k in meta}
+        'requires_human', 'human_confirmation', 'reviewers',
+        'supervisor', 'rounds', 'models', 'framework', 'plan') if k in meta}
     with _lock:
         conn = _get_conn()
         cur = conn.execute('SELECT id FROM review_queue WHERE job_id=?', (job_id,))

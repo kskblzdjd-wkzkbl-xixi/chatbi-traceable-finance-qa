@@ -1,0 +1,203 @@
+{
+  "mode": "live",
+  "status": "ok",
+  "started_at": "2026-12-22T11:12:28",
+  "duration_s": 58.501,
+  "question": "合同 HT-2026-001 的付款合计是多少？",
+  "provider": "openai",
+  "model": "deepseek-flash",
+  "reviewers": "ollama/qwen3:8b,ollama/qwen3:4b",
+  "timeout_s": 420.0,
+  "result": {
+    "answer": "800000.00",
+    "source": "SQL查询 1 行",
+    "intent": "sql",
+    "sql": "SELECT SUM(pay_amount) FROM contract_pay_stage_tb WHERE contract_no='HT-2026-001'",
+    "sources": [],
+    "db_rows": [
+      [
+        "800000.00"
+      ]
+    ],
+    "db_columns": [
+      "SUM(pay_amount)"
+    ],
+    "db_row_count": 1
+  },
+  "multi_agent": {
+    "enabled": true,
+    "framework": "financial_qa_multi_agent_v1",
+    "plan": {
+      "question": "合同 HT-2026-001 的付款合计是多少？",
+      "intent": "sql",
+      "framework": "financial_qa_multi_agent_v1",
+      "steps": [
+        {
+          "agent": "sql_generator",
+          "purpose": "根据合同编号 HT-2026-001 生成只读 SQL，按合同维度汇总付款金额；不改变查询意图，不编造数值。"
+        },
+        {
+          "agent": "rag_retriever",
+          "purpose": "检索合同 HT-2026-001 的付款条款或元数据作为口径证据，辅助确认“付款合计”的统计范围。"
+        },
+        {
+          "agent": "verifier_models",
+          "purpose": "复核 SQL 的过滤条件、聚合口径、去重与只读性，并对执行结果做数值落地与一致性校验。"
+        },
+        {
+          "agent": "human_review",
+          "purpose": "关键结果人工确认"
+        }
+      ],
+      "required_checks": [
+        "sql_readonly_whitelist",
+        "db_execution_truth",
+        "number_grounding",
+        "evidence_coverage",
+        "multi_model_consistency",
+        "human_confirmation"
+      ],
+      "risk_notes": [
+        "若付款金额字段、付款状态、币种或统计口径不明确，需在结果中标注并触发人工复核，不得自行假设。",
+        "若 SQL 执行结果与合同条款证据不一致，需以数据库真实执行结果为准并保留差异说明。",
+        "仅输出可追溯的合同付款合计，不编造数字；无数据时明确说明未查询到记录。"
+      ],
+      "planner_source": "llm"
+    },
+    "deterministic_checks": [
+      {
+        "name": "answer_present",
+        "passed": true,
+        "detail": "回答非空"
+      },
+      {
+        "name": "source_present",
+        "passed": true,
+        "detail": "SQL查询 1 行"
+      },
+      {
+        "name": "sql_present",
+        "passed": true,
+        "detail": "SQL 已生成"
+      },
+      {
+        "name": "db_execution_truth",
+        "passed": true,
+        "detail": "数字来自数据库执行结果（证据行=1）"
+      },
+      {
+        "name": "human_confirmation",
+        "passed": false,
+        "detail": "高风险/关键数字，需要用户确认"
+      }
+    ],
+    "deterministic_pass": true,
+    "reviewers": [
+      {
+        "model": "ollama/qwen3:8b",
+        "verdict": "pass",
+        "numeric_issue": false,
+        "reasons": [
+          "SQL执行结果与回答数字一致，符合intent=sql时以db_rows为准的规则"
+        ],
+        "suggested_fix": "无需修改，回答与数据库执行结果一致"
+      },
+      {
+        "model": "ollama/qwen3:4b",
+        "verdict": "pass",
+        "numeric_issue": false,
+        "reasons": [
+          "回答数字800000.00与SQL执行结果一致（db_rows显示SUM(pay_amount)为800000.00）"
+        ],
+        "suggested_fix": ""
+      }
+    ],
+    "supervisor": {
+      "model": "openai/deepseek-flash",
+      "verdict": "pass",
+      "reasons": [
+        "回答数字800000.00与SQL执行结果db_rows中的SUM(pay_amount)=800000.00完全一致。",
+        "intent=sql，按规则以数据库执行结果为准；确定性检查通过，无失败项。",
+        "两个执行模型复核均为pass，未提出数值或口径分歧。",
+        "证据段为空不影响SQL路径数字真值认定。"
+      ],
+      "suggested_fix": "无需修改。"
+    },
+    "rounds": [
+      {
+        "round": 1,
+        "verdict": "pass",
+        "reason": "规划-执行-审查一致通过",
+        "feedback": "",
+        "executor_reviews": [
+          {
+            "model": "ollama/qwen3:8b",
+            "verdict": "pass",
+            "numeric_issue": false,
+            "reasons": [
+              "SQL执行结果与回答数字一致，符合intent=sql时以db_rows为准的规则"
+            ],
+            "suggested_fix": "无需修改，回答与数据库执行结果一致"
+          },
+          {
+            "model": "ollama/qwen3:4b",
+            "verdict": "pass",
+            "numeric_issue": false,
+            "reasons": [
+              "回答数字800000.00与SQL执行结果一致（db_rows显示SUM(pay_amount)为800000.00）"
+            ],
+            "suggested_fix": ""
+          }
+        ],
+        "supervisor": {
+          "model": "openai/deepseek-flash",
+          "verdict": "pass",
+          "reasons": [
+            "回答数字800000.00与SQL执行结果db_rows中的SUM(pay_amount)=800000.00完全一致。",
+            "intent=sql，按规则以数据库执行结果为准；确定性检查通过，无失败项。",
+            "两个执行模型复核均为pass，未提出数值或口径分歧。",
+            "证据段为空不影响SQL路径数字真值认定。"
+          ],
+          "suggested_fix": "无需修改。"
+        }
+      }
+    ],
+    "max_rounds": 2,
+    "models": {
+      "planner": "openai/deepseek-flash",
+      "executors": [
+        "ollama/qwen3:8b",
+        "ollama/qwen3:4b"
+      ],
+      "supervisor": "openai/deepseek-flash"
+    },
+    "consensus": "pass",
+    "verdict": "pass",
+    "requires_human": true,
+    "human_confirmation": "pending",
+    "reason": "规划-执行-审查一致通过（第 1 轮）",
+    "note": "LLM 复核不是数字真值；SQL 以数据库执行结果、RAG 以证据段、审批以确定性规则、高风险以人工确认为准"
+  },
+  "error": null,
+  "output_file": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_reports\\multi_agent\\smoke_live_20261222_111326_848.json",
+  "kind": "chat",
+  "reviewer_specs": [
+    "ollama/qwen3:8b",
+    "ollama/qwen3:4b"
+  ],
+  "mysql": {
+    "ok": true,
+    "detail": "ok"
+  },
+  "config_snapshot": {
+    "ollama_url": "http://127.0.0.1:11434",
+    "llm_provider": "ollama",
+    "multi_agent_enabled": false,
+    "planner_model": "openai/deepseek-flash",
+    "supervisor_model": "openai/deepseek-flash",
+    "executors": [
+      "ollama/qwen3:8b",
+      "ollama/qwen3:4b"
+    ]
+  }
+}

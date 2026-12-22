@@ -1,0 +1,454 @@
+{
+  "schema_version": "warehouse-build-report-v1",
+  "started_at": "2026-12-22T03:18:37.317023+00:00",
+  "stage": "all",
+  "scope": "v1",
+  "dry_run": false,
+  "batch_id": "pubads-v1-08577c4cab32",
+  "rule_version": "public-ads-v1",
+  "dataset_version": "public_ads_v1",
+  "public_data_dir": "C:\\Users\\26647\\Desktop\\chatbi_public_data",
+  "warehouse_dir": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse",
+  "fingerprint": {
+    "rule_version": "public-ads-v1",
+    "dataset_version": "public_ads_v1",
+    "scope_profile": "v1",
+    "contracts_parquet": {
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\derived\\spark_usaspending\\parquet\\contract_transactions",
+      "exists": true,
+      "entries": [
+        "._SUCCESS.crc",
+        "_SUCCESS",
+        "action_fy=-1",
+        "action_fy=1979",
+        "action_fy=1980",
+        "action_fy=1981",
+        "action_fy=1982",
+        "action_fy=1983",
+        "action_fy=1984",
+        "action_fy=1985",
+        "action_fy=1986",
+        "action_fy=1987",
+        "action_fy=1988",
+        "action_fy=1989",
+        "action_fy=1990",
+        "action_fy=1991",
+        "action_fy=1992",
+        "action_fy=1993",
+        "action_fy=1994",
+        "action_fy=1995",
+        "action_fy=1996",
+        "action_fy=1997",
+        "action_fy=1998",
+        "action_fy=1999",
+        "action_fy=2000",
+        "action_fy=2001",
+        "action_fy=2002",
+        "action_fy=2003",
+        "action_fy=2004",
+        "action_fy=2005",
+        "action_fy=2006",
+        "action_fy=2007",
+        "action_fy=2008",
+        "action_fy=2009",
+        "action_fy=2010",
+        "action_fy=2011",
+        "action_fy=2012",
+        "action_fy=2013",
+        "action_fy=2014",
+        "action_fy=2015",
+        "action_fy=2016",
+        "action_fy=2017",
+        "action_fy=2018",
+        "action_fy=2019",
+        "action_fy=2020",
+        "action_fy=2021",
+        "action_fy=2022",
+        "action_fy=2023",
+        "action_fy=2024",
+        "action_fy=2025",
+        "action_fy=2026",
+        "action_fy=2027"
+      ],
+      "entry_count": 52,
+      "files": 102,
+      "bytes": 548679207
+    },
+    "sec_parquet": {
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\derived\\spark_analysis\\parquet\\num_fact",
+      "exists": true,
+      "entries": [
+        "._SUCCESS.crc",
+        "_SUCCESS",
+        "fy_final=2007",
+        "fy_final=2008",
+        "fy_final=2009",
+        "fy_final=2012",
+        "fy_final=2013",
+        "fy_final=2014",
+        "fy_final=2015",
+        "fy_final=2016",
+        "fy_final=2017",
+        "fy_final=2018",
+        "fy_final=2019",
+        "fy_final=2020",
+        "fy_final=2021",
+        "fy_final=2022",
+        "fy_final=2023",
+        "fy_final=2024",
+        "fy_final=2025",
+        "fy_final=2026",
+        "fy_final=2027"
+      ],
+      "entry_count": 21,
+      "files": 356,
+      "bytes": 32088087
+    },
+    "clean_samples": {
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\derived\\full_audit\\clean_samples.jsonl.gz",
+      "exists": true,
+      "bytes": 3385346,
+      "sha256": "495532912c81386940132c9c290d421fb85ba46d8e09dfe565fef43e09f2c4ba"
+    }
+  },
+  "steps": [
+    {
+      "step": "dwd_usaspending_contracts",
+      "layer": "dwd",
+      "rows": 3671500,
+      "elapsed_sec": 33.802,
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\dwd\\dwd_usaspending_contracts",
+      "scope": "full"
+    },
+    {
+      "step": "dwd_sec_fsds_facts",
+      "layer": "dwd",
+      "rows": 661937,
+      "elapsed_sec": 4.359,
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\dwd\\dwd_sec_fsds_facts",
+      "scope": "sample_8zips"
+    },
+    {
+      "step": "dwd_public_clean_samples",
+      "layer": "dwd",
+      "rows": 81163,
+      "elapsed_sec": 5.072,
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\dwd\\dwd_public_clean_samples",
+      "scope": "clean_sample_81163"
+    },
+    {
+      "step": "dws_contract_agency_year",
+      "layer": "dws",
+      "rows": 951,
+      "rows_input": 3644204,
+      "elapsed_sec": 10.595,
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\dws\\dws_contract_agency_year"
+    },
+    {
+      "step": "dws_contract_naics_year",
+      "layer": "dws",
+      "rows": 12451,
+      "rows_input": 3644204,
+      "elapsed_sec": 8.753,
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\dws\\dws_contract_naics_year"
+    },
+    {
+      "step": "dws_contract_state_year",
+      "layer": "dws",
+      "rows": 1689,
+      "rows_input": 3644204,
+      "elapsed_sec": 1.746,
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\dws\\dws_contract_state_year"
+    },
+    {
+      "step": "dws_fsds_tag_year",
+      "layer": "dws",
+      "rows": 58338,
+      "rows_input": 661937,
+      "elapsed_sec": 2.216,
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\dws\\dws_fsds_tag_year"
+    },
+    {
+      "step": "dws_assistance_agency_year",
+      "layer": "dws",
+      "rows": 122,
+      "rows_input": 5504,
+      "elapsed_sec": 1.387,
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\dws\\dws_assistance_agency_year"
+    },
+    {
+      "step": "pub_contract_agency_year_tb",
+      "layer": "ads",
+      "rows": 951,
+      "dws_rows": 951,
+      "rows_input": 951,
+      "truncated": false,
+      "elapsed_sec": 0.875,
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\pub_contract_agency_year_tb.csv",
+      "reconciliation_ok": true
+    },
+    {
+      "step": "pub_contract_naics_year_tb",
+      "layer": "ads",
+      "rows": 10000,
+      "dws_rows": 12451,
+      "rows_input": 12451,
+      "truncated": true,
+      "elapsed_sec": 0.787,
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\pub_contract_naics_year_tb.csv",
+      "reconciliation_ok": true
+    },
+    {
+      "step": "pub_contract_state_year_tb",
+      "layer": "ads",
+      "rows": 1689,
+      "dws_rows": 1689,
+      "rows_input": 1689,
+      "truncated": false,
+      "elapsed_sec": 0.56,
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\pub_contract_state_year_tb.csv",
+      "reconciliation_ok": true
+    },
+    {
+      "step": "pub_fsds_tag_year_tb",
+      "layer": "ads",
+      "rows": 10000,
+      "dws_rows": 58338,
+      "rows_input": 58338,
+      "truncated": true,
+      "elapsed_sec": 0.755,
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\pub_fsds_tag_year_tb.csv",
+      "reconciliation_ok": true
+    },
+    {
+      "step": "pub_assistance_agency_year_tb",
+      "layer": "ads",
+      "rows": 122,
+      "dws_rows": 122,
+      "rows_input": 122,
+      "truncated": false,
+      "elapsed_sec": 0.588,
+      "path": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\ads\\pub_assistance_agency_year_tb.csv",
+      "reconciliation_ok": true
+    }
+  ],
+  "ok": true,
+  "finished_at": "2026-12-22T03:19:55.468225+00:00",
+  "elapsed_sec": 78.151,
+  "catalog": "C:\\Users\\26647\\Desktop\\chatbi_public_data\\warehouse\\catalog.json",
+  "catalog_generated_at": "2026-12-22T03:19:55.465126+00:00",
+  "totals": {
+    "dwd_rows": 4414600,
+    "dws_rows": 73551,
+    "ads_rows": 22762,
+    "table_count": 13
+  },
+  "reconciliation": {
+    "dws_vs_ads": {
+      "pub_assistance_agency_year_tb": {
+        "dws_row_count": 122,
+        "ads_row_count": 122,
+        "row_count_diff": 0,
+        "truncated": false,
+        "selection": "全部 DWS 行（无截断）",
+        "key_columns": [
+          "awarding_agency_name",
+          "fiscal_year"
+        ],
+        "ads_key_unique": true,
+        "amount_column": "obligation_sum",
+        "count_column": "transaction_count",
+        "dws_metrics": {
+          "row_count": 122,
+          "obligation_sum": "1287972981.30",
+          "transaction_count": 5504,
+          "recipient_count": 1170
+        },
+        "ads_metrics": {
+          "row_count": 122,
+          "obligation_sum": "1287972981.30",
+          "transaction_count": 5504,
+          "recipient_count": 1170
+        },
+        "diffs": {
+          "row_count": 0,
+          "obligation_sum": "0.00",
+          "transaction_count": 0,
+          "recipient_count": 0
+        },
+        "amount_sum_diff": "0.00",
+        "count_sum_diff": 0,
+        "subset_exact_by_construction": false,
+        "ok": true,
+        "note": "ADS 与 DWS 行数/金额/计数汇总差异均为 0。"
+      },
+      "pub_contract_agency_year_tb": {
+        "dws_row_count": 951,
+        "ads_row_count": 951,
+        "row_count_diff": 0,
+        "truncated": false,
+        "selection": "全部 DWS 行（无截断）",
+        "key_columns": [
+          "awarding_agency_code",
+          "awarding_agency_name",
+          "fiscal_year"
+        ],
+        "ads_key_unique": true,
+        "amount_column": "obligation_sum",
+        "count_column": "transaction_count",
+        "dws_metrics": {
+          "row_count": 951,
+          "obligation_sum": "3157863434470.67",
+          "obligation_avg": "8699971909.58",
+          "obligation_max": "224514715761.59",
+          "transaction_count": 3644204,
+          "award_count": 2107805,
+          "recipient_count": 383951
+        },
+        "ads_metrics": {
+          "row_count": 951,
+          "obligation_sum": "3157863434470.67",
+          "obligation_avg": "8699971909.58",
+          "obligation_max": "224514715761.59",
+          "transaction_count": 3644204,
+          "award_count": 2107805,
+          "recipient_count": 383951
+        },
+        "diffs": {
+          "row_count": 0,
+          "obligation_sum": "0.00",
+          "obligation_avg": "0.00",
+          "obligation_max": "0.00",
+          "transaction_count": 0,
+          "award_count": 0,
+          "recipient_count": 0
+        },
+        "amount_sum_diff": "0.00",
+        "count_sum_diff": 0,
+        "subset_exact_by_construction": false,
+        "ok": true,
+        "note": "ADS 与 DWS 行数/金额/计数汇总差异均为 0。"
+      },
+      "pub_contract_naics_year_tb": {
+        "dws_row_count": 12451,
+        "ads_row_count": 10000,
+        "row_count_diff": -2451,
+        "truncated": true,
+        "selection": "v1 问答小表截断：DWS 共 12451 行，按 obligation_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+        "key_columns": [
+          "naics_code",
+          "fiscal_year"
+        ],
+        "ads_key_unique": true,
+        "amount_column": "obligation_sum",
+        "count_column": "transaction_count",
+        "dws_metrics": {
+          "row_count": 12451,
+          "obligation_sum": "3157863434470.67",
+          "transaction_count": 3644204,
+          "award_count": 2107884
+        },
+        "ads_metrics": {
+          "row_count": 10000,
+          "obligation_sum": "3158436154191.01",
+          "transaction_count": 3616305,
+          "award_count": 2099452
+        },
+        "diffs": {
+          "row_count": -2451,
+          "obligation_sum": "572719720.34",
+          "transaction_count": -27899,
+          "award_count": -8432
+        },
+        "amount_sum_diff": "572719720.34",
+        "count_sum_diff": -27899,
+        "subset_exact_by_construction": true,
+        "ok": true,
+        "note": "v1 问答小表截断：DWS 共 12451 行，按 obligation_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。"
+      },
+      "pub_contract_state_year_tb": {
+        "dws_row_count": 1689,
+        "ads_row_count": 1689,
+        "row_count_diff": 0,
+        "truncated": false,
+        "selection": "全部 DWS 行（无截断）",
+        "key_columns": [
+          "recipient_state_code",
+          "fiscal_year"
+        ],
+        "ads_key_unique": true,
+        "amount_column": "obligation_sum",
+        "count_column": "transaction_count",
+        "dws_metrics": {
+          "row_count": 1689,
+          "obligation_sum": "3157863434470.67",
+          "transaction_count": 3644204,
+          "recipient_count": 292915
+        },
+        "ads_metrics": {
+          "row_count": 1689,
+          "obligation_sum": "3157863434470.67",
+          "transaction_count": 3644204,
+          "recipient_count": 292915
+        },
+        "diffs": {
+          "row_count": 0,
+          "obligation_sum": "0.00",
+          "transaction_count": 0,
+          "recipient_count": 0
+        },
+        "amount_sum_diff": "0.00",
+        "count_sum_diff": 0,
+        "subset_exact_by_construction": false,
+        "ok": true,
+        "note": "ADS 与 DWS 行数/金额/计数汇总差异均为 0。"
+      },
+      "pub_fsds_tag_year_tb": {
+        "dws_row_count": 58338,
+        "ads_row_count": 10000,
+        "row_count_diff": -48338,
+        "truncated": true,
+        "selection": "v1 问答小表截断：DWS 共 58338 行，按 fact_count desc, value_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。",
+        "key_columns": [
+          "tag",
+          "fiscal_year",
+          "uom"
+        ],
+        "ads_key_unique": true,
+        "amount_column": "value_sum",
+        "count_column": "fact_count",
+        "dws_metrics": {
+          "row_count": 58338,
+          "value_sum": "3526451452385594.12",
+          "value_avg": "1604306868774890.18",
+          "company_count": 421167,
+          "fact_count": 661937
+        },
+        "ads_metrics": {
+          "row_count": 10000,
+          "value_sum": "1983568386191611.90",
+          "value_avg": "291522319223481.45",
+          "company_count": 368465,
+          "fact_count": 602494
+        },
+        "diffs": {
+          "row_count": -48338,
+          "value_sum": "-1542883066193982.22",
+          "value_avg": "-1312784549551408.73",
+          "company_count": -52702,
+          "fact_count": -59443
+        },
+        "amount_sum_diff": "-1542883066193982.22",
+        "count_sum_diff": -59443,
+        "subset_exact_by_construction": true,
+        "ok": true,
+        "note": "v1 问答小表截断：DWS 共 58338 行，按 fact_count desc, value_sum desc（并列按主键升序）保留前 10000 行；截断导致的行数/金额差异在 reconciliation 中如实记录，完整明细见 DWS Parquet。"
+      }
+    },
+    "ok": true,
+    "notes": [
+      "ADS 默认 v1 每表最多 10,000 行；超过时按主指标降序截断并在各表 reconciliation 如实记录行数/金额差异。",
+      "未截断表要求 DWS 与 ADS 行数、金额汇总、计数汇总差异均为 0。"
+    ]
+  }
+}

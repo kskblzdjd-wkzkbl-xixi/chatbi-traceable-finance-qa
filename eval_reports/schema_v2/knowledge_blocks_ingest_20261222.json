@@ -1,0 +1,49 @@
+{
+  "task": "10-rag-knowledge-blocks",
+  "generated_snapshot": "C:\\Users\\26647\\Desktop\\CHATBI-github\\knowledge_assets\\rag_blocks\\corpus_knowledge_blocks_v1.json",
+  "builder_dry_run": {
+    "knowledge_blocks_count": 13,
+    "base_corpus_count": 118,
+    "total": 131,
+    "sources": {
+      "知识资产·指标口径": 6,
+      "知识资产·质量报告": 1,
+      "外部素材·公开ADS字典": 6
+    },
+    "asset_types": {
+      "metric_alias": 6,
+      "quality_report": 1,
+      "data_dictionary": 6
+    },
+    "policy_ok": true,
+    "policy_violations": [],
+    "output": "C:\\Users\\26647\\Desktop\\CHATBI-github\\knowledge_assets\\rag_blocks\\corpus_knowledge_blocks_v1.json",
+    "written": false,
+    "dry_run": true,
+    "plan": {
+      "backend": "qdrant",
+      "mode": "incremental",
+      "fallback_reason": null,
+      "total": 131,
+      "unchanged": 118,
+      "added": 13,
+      "modified": 0,
+      "deleted": 0,
+      "affected_topics": [
+        "pub_assistance_agency_year_tb",
+        "pub_contract_agency_year_tb",
+        "pub_contract_naics_year_tb",
+        "pub_contract_state_year_tb",
+        "pub_fsds_tag_year_tb",
+        "指标别名",
+        "数据质量"
+      ],
+      "trigger_eval": true,
+      "affected_eval_cases": [],
+      "has_existing_index": true,
+      "batch_id": "kb-0bb88400836ae1dd"
+    },
+    "status": "dry_run"
+  },
+  "note": "已修复公开 ADS 字典 dict-of-fields 解析并重建快照；13 个新块（指标别名 6 + 质量报告 1 + 公开 ADS 字典 6），合并 131 块；未 apply 生产 Qdrant"
+}

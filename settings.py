@@ -98,6 +98,8 @@ OLLAMA_POOL_SIZE = int(os.getenv('CHATBI_OLLAMA_POOL', '1'))
 ENABLE_SCHEDULER = os.getenv('ENABLE_SCHEDULER', '0') == '1'
 SCHEDULE_INTERVAL_SECONDS = int(os.getenv('SCHEDULE_INTERVAL_SECONDS', '3600'))   # 定时任务间隔（秒）
 
-# ---- 多 Agent 协同（默认关闭：主链路和评测不变；开启后增加规划 + 多模型复核 + 人工确认标记）----
+# ---- 多 Agent 协同（默认关闭：主链路和评测不变；开启后 规划→执行复核→最终审查→人工确认）----
+# 模型角色默认：Planner/Reviewer = DeepSeek Flash 1214（openai/deepseek-flash）；Executors = ollama/qwen3:8b + qwen3:4b
 MULTI_AGENT_ENABLED = os.getenv('CHATBI_MULTI_AGENT', '0') == '1'
 MULTI_AGENT_PLANNER_LLM = os.getenv('CHATBI_MULTI_AGENT_PLANNER_LLM', '1') == '1'
+MULTI_AGENT_MAX_ROUNDS = int(os.getenv('CHATBI_MULTI_AGENT_MAX_ROUNDS', '2'))

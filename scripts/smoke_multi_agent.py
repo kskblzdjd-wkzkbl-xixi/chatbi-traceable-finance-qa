@@ -204,9 +204,15 @@ def run_mock(question: str, reviewers: str, *, model: str = DEFAULT_MODEL,
 
 def run_live(question: str, *, provider: str = DEFAULT_PROVIDER, model: str = DEFAULT_MODEL,
              reviewers: str = DEFAULT_REVIEWERS, timeout: float = DEFAULT_TIMEOUT,
-             output_dir=None, use_planner: bool = True) -> dict:
-    """live 模式：真实调用主图 + 多模型复核；失败/超时如实记录。"""
+             output_dir=None, use_planner: bool = True,
+             planner_model: str = '', supervisor_model: str = '',
+             max_rounds: int = 2, kind: str = 'chat') -> dict:
+    """live 模式：真实调用主图 + 多模型复核；失败/超时如实记录。
+
+    kind=chat：走 graph 主图（sql/rag/rule/chat 自动路由）；kind=agent：走合同审查 Agent。
+    """
     record = _new_record('live', question, provider, model, reviewers, timeout)
+    record['kind'] = kind
     t0 = time.time()
     deadline = t0 + max(1.0, float(timeout))
     try:
@@ -240,27 +246,58 @@ def run_live(question: str, *, provider: str = DEFAULT_PROVIDER, model: str = DE
         import security
         import settings
 
-        app_graph = _run_with_timeout(graph.build_graph, remaining())
-        out = _run_with_timeout(
-            lambda: app_graph.invoke({'question': question},
-                                     {'configurable': {'thread_id': 'smoke-' + datetime.now().strftime('%H%M%S')}}),
-            remaining(),
-        )
-        intent = out.get('intent', '')
-        result = {
-            'answer': security.sanitize_output(out.get('answer', '')),
-            'source': out.get('source', ''),
-            'intent': intent,
-            'sql': (out.get('sql') or '') if intent == 'sql' else '',
-            'sources': (out.get('sources') or []) if intent == 'rag' else [],
-        }
+        if kind == 'agent':
+            import contract_agent
+            out = _run_with_timeout(lambda: contract_agent.run_review(question, use_llm=False),
+                                    remaining())
+            intent = out.get('intent', 'agent')
+            result = {
+                'answer': security.sanitize_output(out.get('answer', '')),
+                'source': out.get('source', '合同审查Agent'),
+                'intent': intent,
+                'sql': '',
+                'sources': [],
+                'report': out.get('report', {}),
+                'trace': out.get('trace', []),
+            }
+        else:
+            app_graph = _run_with_timeout(graph.build_graph, remaining())
+            out = _run_with_timeout(
+                lambda: app_graph.invoke({'question': question},
+                                         {'configurable': {'thread_id': 'smoke-' + datetime.now().strftime('%H%M%S')}}),
+                remaining(),
+            )
+            intent = out.get('intent', '')
+            result = {
+                'answer': security.sanitize_output(out.get('answer', '')),
+                'source': out.get('source', ''),
+                'intent': intent,
+                'sql': (out.get('sql') or '') if intent == 'sql' else '',
+                'sources': (out.get('sources') or []) if intent == 'rag' else [],
+                # SQL 执行结果行预览 → 多 Agent 复核的数字真值证据
+                'db_rows': (out.get('sql_rows') or []) if intent == 'sql' else [],
+                'db_columns': (out.get('sql_columns') or []) if intent == 'sql' else [],
+                'db_row_count': int(out.get('sql_row_count') or 0) if intent == 'sql' else 0,
+            }
         record['result'] = result
 
-        planner_llm = multi_agent.build_llm(provider, model) if use_planner else None
+        planner_spec = parse_reviewers(planner_model)[0] if planner_model else multi_agent.planner_spec()
+        planner_llm = multi_agent.build_llm(*planner_spec) if use_planner else None
+        supervisor_spec = parse_reviewers(supervisor_model)[0] if supervisor_model else multi_agent.supervisor_spec()
+        supervisor_llm = (f'{supervisor_spec[0]}/{supervisor_spec[1]}',
+                          multi_agent.build_llm(*supervisor_spec))
         reviewer_llms = [(f'{p}/{m}', multi_agent.build_llm(p, m)) for p, m in specs]
+        model_info = {
+            'planner': f'{planner_spec[0]}/{planner_spec[1]}' if planner_llm else '',
+            'executors': [f'{p}/{m}' for p, m in specs],
+            'supervisor': f'{supervisor_spec[0]}/{supervisor_spec[1]}',
+        }
         meta = _run_with_timeout(
             lambda: multi_agent.evaluate_result(question, result, planner_llm=planner_llm,
-                                                 reviewer_llms=reviewer_llms),
+                                                 reviewer_llms=reviewer_llms,
+                                                 supervisor_llm=supervisor_llm,
+                                                 max_rounds=max_rounds,
+                                                 model_info=model_info),
             remaining(),
         )
         record.update({
@@ -270,6 +307,9 @@ def run_live(question: str, *, provider: str = DEFAULT_PROVIDER, model: str = DE
                 'ollama_url': getattr(settings, 'OLLAMA_URL', ''),
                 'llm_provider': getattr(settings, 'LLM_PROVIDER', ''),
                 'multi_agent_enabled': getattr(settings, 'MULTI_AGENT_ENABLED', False),
+                'planner_model': model_info['planner'],
+                'supervisor_model': model_info['supervisor'],
+                'executors': model_info['executors'],
             },
         })
     except TimeoutError as e:
@@ -293,6 +333,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT, help='整体超时秒数（默认 300）')
     p.add_argument('--output-dir', default=str(DEFAULT_OUTPUT_DIR), help='结果 JSON 输出目录')
     p.add_argument('--no-planner', action='store_true', help='live 模式跳过 LLM 规划（退回模板计划）')
+    p.add_argument('--planner-model', default='',
+                   help='live 规划/审查模型，如 openai/deepseek-flash；默认取 MULTI_AGENT_PLANNER_MODEL/OPENAI_MODEL')
+    p.add_argument('--supervisor-model', default='',
+                   help='live 最终审查模型，如 openai/deepseek-flash；默认同规划模型')
+    p.add_argument('--max-rounds', type=int, default=2, help='复核不通过最大回炉轮次（默认 2）')
+    p.add_argument('--kind', choices=('chat', 'agent'), default='chat',
+                   help='live 主链路：chat=graph 主图（sql/rag/rule 自动路由）；agent=合同审查 Agent')
     return p
 
 
@@ -321,7 +368,11 @@ def main(argv=None) -> int:
             return 3
         record = run_live(args.question.strip(), provider=args.provider, model=args.model,
                           reviewers=args.reviewers, timeout=args.timeout,
-                          output_dir=args.output_dir, use_planner=not args.no_planner)
+                          output_dir=args.output_dir, use_planner=not args.no_planner,
+                          planner_model=args.planner_model,
+                          supervisor_model=args.supervisor_model,
+                          max_rounds=args.max_rounds,
+                          kind=args.kind)
     print(json.dumps(record, ensure_ascii=False, indent=2))
     if record['status'] == 'ok':
         return 0

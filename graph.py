@@ -21,7 +21,14 @@ SQL_BLOCK_KEYWORDS = ('insert','update','delete','drop','alter','truncate',
                       'create','grant','revoke','set','call')
 SAFE_TABLES = {'contract_tb','payment_tb','fin_report_tb',
                'contract_main_tb','contract_change_tb','contract_party_tb',
-               'contract_acceptance_tb','contract_pay_stage_tb','contract_receive_stage_tb'}
+               'contract_acceptance_tb','contract_pay_stage_tb','contract_receive_stage_tb',
+               # 公开数据 ADS 5 张只读问答小表（USAspending / SEC EDGAR）
+               'pub_contract_agency_year_tb', 'pub_contract_naics_year_tb',
+               'pub_contract_state_year_tb', 'pub_fsds_tag_year_tb',
+               'pub_assistance_agency_year_tb',
+               # schema v2 增量核心表（只读查询）
+               'party_tb', 'contract_txn_tb', 'contract_payment_plan_tb',
+               'contract_payment_tb', 'contract_receipt_tb', 'payment_allocation_tb'}
 SAFE_COLUMNS = {
     'contract_no','contract_name','contract_amount','net_amount',
     'contract_type', 'tax_rate', 'tax_amount', 'remark', 'source_month',
@@ -45,6 +52,26 @@ SAFE_COLUMNS = {
     'pay_date', 'pay_amount', 'pay_doc_no',
     # contract_receive_stage_tb（收款阶段子表）
     'receive_date', 'receive_amount', 'receive_doc_no',
+    # ---- 公开数据 ADS 5 张表（列与 ads_manifest.json 一致）----
+    'awarding_agency_code', 'awarding_agency_name', 'fiscal_year',
+    'transaction_count', 'award_count', 'recipient_count',
+    'obligation_sum', 'obligation_avg', 'obligation_max',
+    'naics_code', 'naics_description',
+    'recipient_state_code',
+    'tag', 'uom', 'company_count', 'fact_count', 'value_sum', 'value_avg',
+    # ---- schema v2 增量核心表 ----
+    'id', 'party_id', 'party_name_norm', 'party_type', 'tax_no', 'bank_account', 'uei', 'duns',
+    'country_code', 'parent_party_id', 'status', 'human_verified', 'verified_by', 'verified_at',
+    'txn_no', 'award_key', 'txn_type', 'txn_date', 'effective_date', 'amount', 'amount_type',
+    'currency', 'exchange_rate', 'base_amount', 'period_type', 'fiscal_period',
+    'correction_delete_ind', 'is_deleted', 'reversal_of_txn_no', 'version_no', 'valid_from', 'last_modified',
+    'plan_no', 'installment_no', 'due_date', 'portion_pct', 'planned_amount', 'amended_from_plan_no',
+    'payment_no', 'plan_id', 'payment_date', 'payment_method', 'payer_party_id', 'payee_party_id',
+    'voucher_no', 'external_ref', 'reversal_of_payment_no',
+    'receipt_no', 'receipt_date', 'receipt_method', 'reversal_of_receipt_no',
+    'allocation_no', 'allocated_amount', 'allocation_date', 'difference_amount', 'reversal_of_allocation_no',
+    'source_batch', 'source_dataset', 'source_file', 'source_row_no', 'source_row_hash',
+    'rule_version', 'idempotency_key', 'created_by', 'created_at', 'updated_at',
 }
 SQL_KEYWORDS = {
     'select','from','where','group','by','order','limit','having','as', 'and', 'or', 'not', 'in', 'between', 'like', 'is', 'null',
@@ -52,6 +79,7 @@ SQL_KEYWORDS = {
     'asc', 'desc',
     'row_number', 'over', 'partition', 'rank', 'dense_rank',   # 窗口函数：取每组最新一条
     'sum', 'count', 'avg', 'min', 'max', 'if', 'nullif', 'coalesce', 'round',
+    'case', 'when', 'then', 'else', 'end', 'abs',
     'existing', 'matches',
 }
 _BLOCK_KEYWORD_RE = re.compile(r'\b(' + '|'.join(SQL_BLOCK_KEYWORDS) + r')\b', re.I)
@@ -67,6 +95,9 @@ def check_sql_whitelist(sql: str) -> str:
     stripped = re.sub(r"'(?:[^'\\]|\\.)*'", "''", sql)
     stripped = re.sub(r'`([a-zA-Z_][a-zA-Z0-9_]*)`', r'\1', stripped)
     low = stripped.lower()
+    # 系统库/未授权 schema 一律拒绝（如 mysql.user / information_schema.tables）
+    if re.search(r'\b(mysql|information_schema|performance_schema|sys)\s*\.', low):
+        return '禁止访问系统库或未授权 schema'
     # SQL 自己定义的别名（AS xxx）不是数据库列，不校验；ORDER BY/GROUP BY 里引用的别名同理
     aliases = set(re.findall(r'\bas\s+([a-zA-Z_][a-zA-Z0-9_]*)', low))
     ident_toks = re.findall(r'(?:[a-zA-Z_][a-zA-Z0-9_]*\.)?([a-zA-Z_][a-zA-Z0-9_]*)', low)
@@ -88,6 +119,9 @@ class FinanceState(TypedDict):
     sources: list
     entity_missing: str
     metric_missing: str
+    sql_rows: list          # SQL 执行结果行预览（JSON-safe，最多 20 行，供多 Agent 复核取证）
+    sql_columns: list       # SQL 结果列名
+    sql_row_count: int      # SQL 执行结果总行数
 def _build_llm():
     # LLM 适配层：provider=openai 走 OpenAI 兼容接口（延迟导入，默认 ollama 不依赖 langchain-openai）
     if settings.LLM_PROVIDER == 'openai':
@@ -185,6 +219,29 @@ contract_pay_stage_tb(合同台账-付款阶段子表): 列[contract_no, pay_dat
   - 付款阶段累计支付金额 = SUM(pay_amount)
 contract_receive_stage_tb(合同台账-收款阶段子表): 列[contract_no, receive_date, receive_amount, receive_doc_no]
   - 主子表全部通过 contract_no 关联
+pub_contract_agency_year_tb(公开合同-授标机构-财年汇总, USD): 列[awarding_agency_code, awarding_agency_name, fiscal_year, transaction_count, award_count, recipient_count, obligation_sum, obligation_avg, obligation_max]
+  - 公开数据 ADS（USAspending，scope=full，金额 USD）；按财年过滤 fiscal_year=2024（整数）；合同额用 obligation_sum
+pub_contract_naics_year_tb(公开合同-NAICS 行业-财年汇总, USD, 截断): 列[naics_code, naics_description, fiscal_year, transaction_count, award_count, obligation_sum]
+  - 按财年 fiscal_year 过滤；行业代码 naics_code='336411'；金额 obligation_sum（USD）
+pub_contract_state_year_tb(公开合同-受援州-财年汇总, USD): 列[recipient_state_code, fiscal_year, transaction_count, recipient_count, obligation_sum]
+  - 按财年 fiscal_year 过滤；州代码 recipient_state_code（如 'VA'/'CA'/'TX'）；金额 obligation_sum（USD）
+pub_fsds_tag_year_tb(SEC EDGAR FSDS 科目-财年汇总, 8-ZIP 抽样, 截断): 列[tag, fiscal_year, uom, company_count, fact_count, value_sum, value_avg]
+  - 一行 = tag × fiscal_year × uom；value_sum/value_avg 单位由 uom 决定，仅 uom='USD' 是美元，必须带 uom 过滤、禁止跨 uom 加总
+  - 问"数值合计"用 SUM(value_sum) 并带 fiscal_year/tag/uom 等过滤
+pub_assistance_agency_year_tb(公开援助-援助机构-财年汇总, 抽样, USD): 列[awarding_agency_name, fiscal_year, transaction_count, recipient_count, obligation_sum]
+  - 公开援助抽样（scope=clean_sample_81163，非全量）；obligation_sum 是援助义务金额（USD），不是合同额
+party_tb(相对方主数据, schema v2): 列[id, party_id, party_name, party_name_norm, party_type, tax_no, bank_account, uei, duns, country_code, parent_party_id, status, human_verified, verified_by, verified_at, version_no, source_batch, source_dataset]
+  - party_type 取值 customer/supplier/other；status 取值 active/inactive/merged；human_verified 默认 0（未人工校验）
+contract_txn_tb(合同交易流水, schema v2): 列[id, txn_no, contract_no, award_key, txn_type, txn_date, effective_date, amount, amount_type, currency, exchange_rate, base_amount, period_type, fiscal_year, fiscal_period, correction_delete_ind, is_deleted, reversal_of_txn_no, version_no, valid_from, last_modified]
+  - txn_type 取值 award/change/obligation/deobligation/payment/reversal；查询有效交易/净额过滤 is_deleted=0；金额 amount（原币）/base_amount（本位币）
+contract_payment_plan_tb(合同付款计划, schema v2): 列[id, plan_no, contract_no, installment_no, due_date, portion_pct, planned_amount, amount_type, currency, exchange_rate, base_amount, fiscal_year, fiscal_period, status, version_no]
+  - status 取值 pending/partial/paid/overdue/cancelled；计划金额 planned_amount（原币）
+contract_payment_tb(付款单主表, schema v2): 列[id, payment_no, contract_no, plan_id, payment_date, amount, amount_type, currency, exchange_rate, base_amount, fiscal_year, fiscal_period, payment_method, bank_account, payer_party_id, payee_party_id, status, voucher_no, external_ref, reversal_of_payment_no, version_no]
+  - status 取值 draft/submitted/confirmed/cancelled/reversed；有效付款为 status='confirmed' 且 reversal_of_payment_no IS NULL
+contract_receipt_tb(收款单主表, schema v2): 列[id, receipt_no, contract_no, plan_id, receipt_date, amount, amount_type, currency, exchange_rate, base_amount, fiscal_year, fiscal_period, receipt_method, bank_account, payer_party_id, payee_party_id, status, voucher_no, external_ref, reversal_of_receipt_no, version_no]
+  - status 取值 draft/submitted/confirmed/cancelled/reversed；有效收款为 status='confirmed' 且 reversal_of_receipt_no IS NULL
+payment_allocation_tb(收付款核销分配, schema v2): 列[id, allocation_no, payment_no, receipt_no, invoice_no, contract_no, plan_id, allocated_amount, amount_type, currency, exchange_rate, base_amount, fiscal_year, fiscal_period, allocation_date, difference_amount, status, reversal_of_allocation_no, version_no]
+  - payment_no 与 receipt_no 至少一个非空；status 取值 draft/posted/reversed；有效核销为 status='posted' 且 reversal_of_allocation_no IS NULL
 规则：
 1. 仅 SELECT;禁止 INSERT/UPDATE/DELETE/DROP/ALTER/分号
 2. 表名和列名必须与上方【完全一致】，不允许改名或臆造列；列名只有上方列出这些
@@ -201,7 +258,11 @@ contract_receive_stage_tb(合同台账-收款阶段子表): 列[contract_no, rec
 SELECT SUM(t.new_amount) FROM (SELECT contract_change_tb.new_amount, contract_change_tb.contract_no, ROW_NUMBER() OVER (PARTITION BY contract_change_tb.contract_no ORDER BY contract_change_tb.change_date DESC, contract_change_tb.change_no DESC) AS rn FROM contract_change_tb WHERE contract_change_tb.contract_no IN (SELECT contract_main_tb.contract_no FROM contract_main_tb WHERE contract_main_tb.project_name='项目名')) AS t WHERE t.rn=1
   单份合同可直接 ORDER BY change_date DESC LIMIT 1 取一条 new_amount
 12. 问"变更前后金额差/差额"：= 最新一条变更的 new_amount - 原合同金额(contract_main_tb.contract_amount)，不是 change_amount(单次变更增减额)
-13. 问"合同变更金额/变更金额"（没有说"变更后"）取 contract_change_tb.change_amount；问"变更后金额/变更后合同金额"才取 new_amount（多笔取最新一条）"""
+13. 问"合同变更金额/变更金额"（没有说"变更后"）取 contract_change_tb.change_amount；问"变更后金额/变更后合同金额"才取 new_amount（多笔取最新一条）
+14. 公开数据问题（出现"财年/fiscal_year、NAICS、受援州/各州、SEC/FSDS/tag、援助机构、授予机构/授标机构、联邦合同、公开数据"等）必须用对应的 pub_*_tb 公开 ADS 表；客户内部合同/项目/部门/收款合同/付款台账仍用上面的原表，禁止把公开数据与客户合成数据混用
+15. 公开合同三表金额列 obligation_sum 单位是 USD（不是人民币）；按财年过滤 fiscal_year=2024（不要写成 '2024年'）；排名类问题按对象聚合或单行直接 ORDER BY obligation_sum DESC LIMIT N；中文机构名映射英文 awarding_agency_name 做等值过滤（国防部='Department of Defense'、能源部='Department of Energy'、NASA='National Aeronautics and Space Administration'）
+16. pub_fsds_tag_year_tb 的 value_sum/value_avg 单位由 uom 决定：仅 uom='USD' 是美元，必须加 uom 过滤，禁止跨 uom 加总；pub_assistance_agency_year_tb 是援助抽样，obligation_sum 是援助义务金额不是合同额
+17. schema v2 新表（party_tb/contract_txn_tb/contract_payment_plan_tb/contract_payment_tb/contract_receipt_tb/payment_allocation_tb）仅当问题明确问交易流水/付款单/收款单/付款计划/核销分配/相对方主数据时使用；旧 9 表问法仍优先旧表列口径"""
 
 _TABLE_SCOPE = ('\n本次候选表（由 schema 检索层按问题筛出，优先只用这些表；确实不够用时才用其它表，'
                 '并保持口径一致）：\n{scope_block}\n'
@@ -320,7 +381,7 @@ _POLICY_SIGNAL_RE = re.compile(
     r'有哪些类型|哪些类型|包括哪些|包含哪些|有哪些分类|分类有哪些|有哪些环节|有哪些步骤)')
 # 数据问法形状：只负责判断“像在问数据”，具体是不是数据还要看 schema 证据
 _DATA_QUERY_SHAPE_RE = re.compile(
-    r'(多少|几份|几个|几笔|几次|几条|几分|合计|总计|总共|一共|累计|'
+    r'(多少|几份|几个|几笔|几次|几条|几分|合计|总计|总共|一共|累计|汇总|'
     r'最高|最低|最大|最小|最多|最少|平均|排名|前\s*\d|占比|比例|分别|'
     r'日期|编号|税率|税额|金额|属于哪个|属于哪家|是哪个|是哪家|是谁|是什么|'
     r'有哪些|哪些|哪个|哪家|哪一类)')
@@ -417,7 +478,7 @@ def _known_metrics() -> set:
     vals = set()
     try:
         import metrics as _metrics
-        for m in getattr(_metrics, 'METRICS', []):
+        for m in list(getattr(_metrics, 'METRICS', [])) + list(getattr(_metrics, 'PUBLIC_METRICS', [])):
             if m.get('name'):
                 vals.add(m['name'])
             for k in m.get('keywords', []):
@@ -930,6 +991,21 @@ def _swap_paid_table(sql: str) -> str:
 _SQL_CACHE = {}          # 规范化 SQL -> (ts, rows, cols)：只读演示库短 TTL 缓存，降 DB 压力/延迟
 _SQL_CACHE_TTL = 300
 _SQL_TIMEOUT_MS = 5000
+_SQL_EVIDENCE_LIMIT = 20
+
+
+def _json_safe_value(v):
+    """数据库返回的 Decimal/date/datetime/bytes 等转成 JSON-safe 标量（不改变可序列化原值）"""
+    if v is None or isinstance(v, (str, int, float, bool)):
+        return v
+    if isinstance(v, (bytes, bytearray, memoryview)):
+        return bytes(v).decode('utf-8', errors='replace')
+    return str(v)
+
+
+def _rows_preview(rows, limit: int = _SQL_EVIDENCE_LIMIT) -> list:
+    """SQL 执行结果行 → JSON-safe 预览（最多 limit 行），供多 Agent 复核核对数字真值"""
+    return [[_json_safe_value(v) for v in (r or ())] for r in list(rows or [])[:limit]]
 
 
 def run_sql(state:FinanceState) -> dict:
@@ -965,17 +1041,20 @@ def run_sql(state:FinanceState) -> dict:
         cur.close(); conn.close()
         _SQL_CACHE[sql] = (now, rows, cols)
     # 放宽后仍全为 NULL（聚合值不存在匹配）→ 按 0 行诚实返回，不展示无意义表头
+    empty_evidence = {'sql_rows': [], 'sql_columns': [str(c) for c in (cols or [])], 'sql_row_count': 0}
     if rows and all(v is None for r in rows for v in r):
         ans = '未查询到满足条件的记录。若问题带金额/条件过滤，可能查询条件过严，可放宽或换种问法。'
-        return {'answer': ans, 'source': 'SQL查询0行', 'sql': sql, **_turn_record(state, ans)}
+        return {'answer': ans, 'source': 'SQL查询0行', 'sql': sql, **empty_evidence, **_turn_record(state, ans)}
     if not rows:
         ans = '未查询到满足条件的记录。若问题带金额/条件过滤，可能查询条件过严，可放宽或换种问法。'
-        return {'answer': ans, 'source':'SQL查询0行', **_turn_record(state, ans)}
+        return {'answer': ans, 'source':'SQL查询0行', **empty_evidence, **_turn_record(state, ans)}
     src = f'SQL查询 {len(rows)} 行' + ('(模糊回退)' if relaxed else '')
+    evidence = {'sql_rows': _rows_preview(rows), 'sql_columns': [str(c) for c in cols],
+                'sql_row_count': len(rows)}
     # 单行单列（SUM/COUNT/MAX 等聚合）→ 只给数值，不把 SQL 表达式当答案表头展示
     if len(rows) == 1 and len(cols) == 1:
         ans = str(rows[0][0])
-        out = {'answer': clamp(ans, 6000), 'source': src, **_turn_record(state, ans)}
+        out = {'answer': clamp(ans, 6000), 'source': src, **evidence, **_turn_record(state, ans)}
         if relaxed:
             out['sql'] = sql
         return out
@@ -984,7 +1063,7 @@ def run_sql(state:FinanceState) -> dict:
     for r in rows[:20]:
         lines.append('|'.join(str(x) if x is not None else '' for x in r))
     ans = '\n'.join(lines)
-    out = {'answer': clamp(ans, 6000), 'source': src, **_turn_record(state, ans)}
+    out = {'answer': clamp(ans, 6000), 'source': src, **evidence, **_turn_record(state, ans)}
     if relaxed:
         out['sql'] = sql   # 回退后前端展示实际执行的 SQL
     return out
@@ -998,7 +1077,8 @@ def sql_fail(state: FinanceState) -> dict:
             ans = f'无法执行：本系统仅支持只读查询（SELECT），不支持改/删/插/清空数据。{err}'
     else:
         ans = f'无法生成有效查询，请换种问法。最近错误：{err}'
-    return {'answer': ans, 'source': 'SQL-FAIL', 'sql': '', **_turn_record(state, ans)}
+    return {'answer': ans, 'source': 'SQL-FAIL', 'sql': '',
+            'sql_rows': [], 'sql_columns': [], 'sql_row_count': 0, **_turn_record(state, ans)}
 
 def chat_reply(state:FinanceState) -> dict:
     q = state['question']

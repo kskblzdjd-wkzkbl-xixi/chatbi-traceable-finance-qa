@@ -121,6 +121,142 @@ TABLE_DOCS = {
         'strong': ['收款阶段', '收款几笔', '收款记录'],
         'weak': ['收款'],
     },
+    # ---- 公开数据 ADS 问答小表（USAspending / SEC EDGAR；金额单位与样本边界见 notes）----
+    'pub_contract_agency_year_tb': {
+        'title': '公开合同-授标机构-财年汇总（USAspending，金额 USD）',
+        'columns': ['awarding_agency_code', 'awarding_agency_name', 'fiscal_year',
+                    'transaction_count', 'award_count', 'recipient_count',
+                    'obligation_sum', 'obligation_avg', 'obligation_max'],
+        'strong': ['财年', '授标机构', '授予机构', 'awarding_agency', '国防部', '联邦合同',
+                   '公开合同', 'usa spending', 'usaspending', '合同交易数'],
+        'weak': ['公开', '机构', '合同额', '合同金额'],
+        'notes': [
+            '公开数据 ADS（scope=full，dataset_version=public_ads_v1，batch_id=pubads-v1-08577c4cab32），来源 USAspending Contracts Delta 20261216；金额单位 USD（federal_action_obligation），按美国联邦财年 fiscal_year（整数，如 2024）汇总',
+            '一行 = 一个授标机构（awarding_agency_code + awarding_agency_name）× 一个财年；常见中文机构名映射：国防部=Department of Defense、能源部=Department of Energy、NASA=National Aeronautics and Space Administration',
+            '示例：2024 财年合同金额最高的授予机构是谁？ → SELECT awarding_agency_name, obligation_sum FROM pub_contract_agency_year_tb WHERE fiscal_year=2024 ORDER BY obligation_sum DESC LIMIT 1',
+            '示例：2024 财年国防部合同交易数和合同额是多少？ → SELECT awarding_agency_name, transaction_count, obligation_sum FROM pub_contract_agency_year_tb WHERE fiscal_year=2024 AND awarding_agency_name=\'Department of Defense\'',
+        ],
+    },
+    'pub_contract_naics_year_tb': {
+        'title': '公开合同-NAICS 行业-财年汇总（USAspending，金额 USD，10000 行截断小表）',
+        'columns': ['naics_code', 'naics_description', 'fiscal_year',
+                    'transaction_count', 'award_count', 'obligation_sum'],
+        'strong': ['财年', 'naics', '行业代码', '行业描述', '行业汇总', '北美行业分类'],
+        'weak': ['公开', '行业', '合同额', '合同金额'],
+        'notes': [
+            '公开数据 ADS（scope=full；DWS 12,451 行按 obligation_sum desc 截断为 10,000 行问答小表，非全量），金额单位 USD，按财年 fiscal_year 汇总',
+            '示例：2024 财年 NAICS 336411 的合同额是多少？ → SELECT naics_code, naics_description, obligation_sum FROM pub_contract_naics_year_tb WHERE fiscal_year=2024 AND naics_code=\'336411\'',
+        ],
+    },
+    'pub_contract_state_year_tb': {
+        'title': '公开合同-受援州-财年汇总（USAspending，金额 USD）',
+        'columns': ['recipient_state_code', 'fiscal_year', 'transaction_count',
+                    'recipient_count', 'obligation_sum'],
+        'strong': ['财年', '受援州', 'recipient_state', '各州', '州合同', '州别', '地区代码', 'state_code'],
+        'weak': ['公开', '州', '合同额', '合同金额'],
+        'notes': [
+            '公开数据 ADS（scope=full，全量 1,689 行），金额单位 USD；recipient_state_code 为两位英文州/地区代码（如 VA/CA/TX），缺失归入 \'(missing)\'',
+            '示例：2024 财年各州合同额最高的是哪个州？ → SELECT recipient_state_code, obligation_sum FROM pub_contract_state_year_tb WHERE fiscal_year=2024 ORDER BY obligation_sum DESC LIMIT 1',
+        ],
+    },
+    'pub_fsds_tag_year_tb': {
+        'title': 'SEC EDGAR FSDS 科目-财年汇总（8-ZIP 抽样，10000 行截断小表）',
+        'columns': ['tag', 'fiscal_year', 'uom', 'company_count', 'fact_count',
+                    'value_sum', 'value_avg'],
+        'strong': ['财年', 'xbrl', 'fsds', 'sec', 'tag', '计量单位', 'uom', '上市公司', '科目汇总'],
+        'weak': ['公开', '科目', '数值'],
+        'notes': [
+            '公开数据 ADS（scope=sample_8zips：既有 Spark 8-ZIP 抽样产物，非 71 个季度全量；DWS 58,338 行按 fact_count desc, value_sum desc 截断为 10,000 行）',
+            '一行 = tag × fiscal_year × uom；value_sum/value_avg 单位由 uom 决定，仅 uom=\'USD\' 是美元，不可跨 uom 加总；问金额/数值合计必须带 uom 过滤',
+            '常见 tag 种子中文别名（mapped_seed，规则预选，未人工确认，非人工金标）：Revenues=营业收入、NetIncomeLoss=净利润、Assets=资产、Liabilities=负债、StockholdersEquity=所有者权益、CashAndCashEquivalentsAtCarryingValue=现金及现金等价物、OperatingIncomeLoss=营业利润、IncomeTaxExpenseBenefit=所得税费用',
+            '示例：2024 财年 SEC tag Revenues 的数值合计是多少？ → SELECT SUM(value_sum) FROM pub_fsds_tag_year_tb WHERE fiscal_year=2024 AND tag=\'Revenues\' AND uom=\'USD\'',
+        ],
+    },
+    'pub_assistance_agency_year_tb': {
+        'title': '公开援助-援助机构-财年汇总（clean 抽样，金额 USD）',
+        'columns': ['awarding_agency_name', 'fiscal_year', 'transaction_count',
+                    'recipient_count', 'obligation_sum'],
+        'strong': ['财年', '援助机构', 'assistance', '对外援助', '援助金额', '援助义务', '受援机构'],
+        'weak': ['公开', '援助'],
+        'notes': [
+            '公开数据 ADS（scope=clean_sample_81163：clean 抽样中 usaspending_assistance 5,504 条，非全量援助数据；共 122 行），obligation_sum 为联邦援助义务金额（USD），不是合同额',
+            '示例：2024 财年援助机构中援助金额最高的是哪家？ → SELECT awarding_agency_name, obligation_sum FROM pub_assistance_agency_year_tb WHERE fiscal_year=2024 ORDER BY obligation_sum DESC LIMIT 1',
+        ],
+    },
+    # ---- schema v2 增量核心表（只新增，不替代旧 9 表；旧问法仍优先旧表）----
+    'party_tb': {
+        'title': '相对方主数据（schema v2）',
+        'columns': ['id', 'party_id', 'party_name', 'party_name_norm', 'party_type', 'tax_no',
+                    'bank_account', 'uei', 'duns', 'country_code', 'parent_party_id', 'status',
+                    'human_verified', 'verified_by', 'verified_at', 'version_no', 'source_batch',
+                    'source_dataset'],
+        'strong': ['相对方主数据', 'party_tb', 'party_name', '统一社会信用代码', 'duns', 'uei', '主体主数据', '人工校验'],
+        'weak': ['相对方', 'party', '供应商', '客户'],
+        'notes': [
+            'schema v2 增量表；party_type 取值 customer/supplier/other；status 取值 active/inactive/merged；human_verified 默认 0（规则导入未人工校验，不代表已人工确认）',
+        ],
+    },
+    'contract_txn_tb': {
+        'title': '合同交易流水（schema v2）',
+        'columns': ['id', 'txn_no', 'contract_no', 'award_key', 'txn_type', 'txn_date', 'effective_date',
+                    'amount', 'amount_type', 'currency', 'exchange_rate', 'base_amount', 'period_type',
+                    'fiscal_year', 'fiscal_period', 'correction_delete_ind', 'is_deleted',
+                    'reversal_of_txn_no', 'version_no', 'valid_from', 'last_modified'],
+        'strong': ['交易流水', 'contract_txn_tb', 'txn_type', 'txn_no', 'deobligation', '冲销', 'award_key', '交易流水号'],
+        'weak': ['流水', '交易', 'txn'],
+        'notes': [
+            'schema v2 增量表；txn_type 取值 award/change/obligation/deobligation/payment/reversal；查询净额/有效交易需过滤 is_deleted=0，correction_delete_ind 取值 N/A/C/D（D 为作废）；amount=原币金额，base_amount=本位币金额；award_count 口径为 COUNT(DISTINCT award_key)',
+        ],
+    },
+    'contract_payment_plan_tb': {
+        'title': '合同付款计划（schema v2）',
+        'columns': ['id', 'plan_no', 'contract_no', 'installment_no', 'due_date', 'portion_pct',
+                    'planned_amount', 'amount_type', 'currency', 'exchange_rate', 'base_amount',
+                    'fiscal_year', 'fiscal_period', 'status', 'version_no', 'amended_from_plan_no'],
+        'strong': ['付款计划', 'contract_payment_plan_tb', 'planned_amount', '计划到期日', 'installment_no', '付款计划金额'],
+        'weak': ['计划', '分期', '付款'],
+        'notes': [
+            'schema v2 增量表；status 取值 pending/partial/paid/overdue/cancelled；planned_amount=计划金额（原币），base_amount=本位币；已付/未付由付款流水与核销分配汇总，不在本表手工维护',
+        ],
+    },
+    'contract_payment_tb': {
+        'title': '付款单主表（schema v2）',
+        'columns': ['id', 'payment_no', 'contract_no', 'plan_id', 'payment_date', 'amount',
+                    'amount_type', 'currency', 'exchange_rate', 'base_amount', 'fiscal_year',
+                    'fiscal_period', 'payment_method', 'bank_account', 'payer_party_id',
+                    'payee_party_id', 'status', 'voucher_no', 'external_ref',
+                    'reversal_of_payment_no', 'version_no'],
+        'strong': ['付款单', '付款单金额', 'contract_payment_tb', 'payment_no', '付款单号', '付款日期', '付款方式', 'voucher_no'],
+        'weak': ['付款', 'payment'],
+        'notes': [
+            'schema v2 增量表；status 取值 draft/submitted/confirmed/cancelled/reversed；有效付款口径为 status=\'confirmed\' 且 reversal_of_payment_no IS NULL；amount=原币金额，base_amount=本位币金额',
+        ],
+    },
+    'contract_receipt_tb': {
+        'title': '收款单主表（schema v2）',
+        'columns': ['id', 'receipt_no', 'contract_no', 'plan_id', 'receipt_date', 'amount',
+                    'amount_type', 'currency', 'exchange_rate', 'base_amount', 'fiscal_year',
+                    'fiscal_period', 'receipt_method', 'bank_account', 'payer_party_id',
+                    'payee_party_id', 'status', 'voucher_no', 'external_ref',
+                    'reversal_of_receipt_no', 'version_no'],
+        'strong': ['收款单', '收款单金额', 'contract_receipt_tb', 'receipt_no', '收款单号', '收款日期'],
+        'weak': ['收款', 'receipt'],
+        'notes': [
+            'schema v2 增量表；status 取值 draft/submitted/confirmed/cancelled/reversed；有效收款口径为 status=\'confirmed\' 且 reversal_of_receipt_no IS NULL；与付款单对称',
+        ],
+    },
+    'payment_allocation_tb': {
+        'title': '收付款核销分配（schema v2）',
+        'columns': ['id', 'allocation_no', 'payment_no', 'receipt_no', 'invoice_no', 'contract_no',
+                    'plan_id', 'allocated_amount', 'amount_type', 'currency', 'exchange_rate',
+                    'base_amount', 'fiscal_year', 'fiscal_period', 'allocation_date',
+                    'difference_amount', 'status', 'reversal_of_allocation_no', 'version_no'],
+        'strong': ['核销', '核销分配', 'payment_allocation_tb', 'allocated_amount', 'allocation_no', '核销金额', '核销分配金额'],
+        'weak': ['分配', 'allocation'],
+        'notes': [
+            'schema v2 增量表；payment_no 与 receipt_no 至少一个非空；status 取值 draft/posted/reversed；有效核销口径为 status=\'posted\' 且 reversal_of_allocation_no IS NULL',
+        ],
+    },
 }
 
 _DEFAULT_TABLES = ['contract_main_tb', 'fin_report_tb']
@@ -247,6 +383,19 @@ COVERAGE = {
                          '智慧园区综合管理平台', '天晟大楼租赁'],
         'dept': ['工程部', '采购部', '设计部', '信息部', '资产部'],
     },
+    # 公开 ADS 与 schema v2 新增表不覆盖客户合成业务值（空字典 = 不覆盖这些项目/部门值，
+    # 问题里点到客户项目/部门时不会误选这些表）
+    'pub_contract_agency_year_tb': {},
+    'pub_contract_naics_year_tb': {},
+    'pub_contract_state_year_tb': {},
+    'pub_fsds_tag_year_tb': {},
+    'pub_assistance_agency_year_tb': {},
+    'party_tb': {},
+    'contract_txn_tb': {},
+    'contract_payment_plan_tb': {},
+    'contract_payment_tb': {},
+    'contract_receipt_tb': {},
+    'payment_allocation_tb': {},
 }
 
 # ---- 字段中文名：供属性查询路由 + 可追溯卡片展示，新字段只需在这里加一行 ----
@@ -265,7 +414,173 @@ FIELD_CN = {
     'changed': '是否变更', 'reason': '变更原因',
     'party_name': '相对方名称', 'party_role': '相对方角色',
     'ytd_amount': '本年累计', 'month_amount': '本月数', 'item': '指标名称',
+    # ---- 公开数据 ADS 字段 ----
+    'awarding_agency_code': '授标机构代码', 'awarding_agency_name': '授标机构名称',
+    'fiscal_year': '财年', 'transaction_count': '交易笔数', 'award_count': '合同/奖励数',
+    'recipient_count': '受援方数', 'obligation_sum': '联邦义务金额合计',
+    'obligation_avg': '单笔联邦义务金额均值', 'obligation_max': '单笔联邦义务金额最大值',
+    'naics_code': 'NAICS 行业代码', 'naics_description': 'NAICS 行业描述',
+    'recipient_state_code': '受援州代码', 'tag': 'XBRL 科目 tag', 'uom': '计量单位',
+    'company_count': '公司数', 'fact_count': '事实条数', 'value_sum': '数值合计', 'value_avg': '数值均值',
+    # ---- schema v2 核心新表字段 ----
+    'party_id': '相对方业务主键', 'party_type': '相对方类型', 'tax_no': '统一社会信用代码',
+    'uei': 'SAM UEI', 'duns': 'DUNS 编号', 'human_verified': '是否人工校验',
+    'parent_party_id': '上级主体', 'verified_by': '人工校验人',
+    'txn_no': '交易流水号', 'award_key': 'award_key', 'txn_type': '交易类型',
+    'txn_date': '交易日期', 'effective_date': '生效日期', 'amount': '交易金额',
+    'amount_type': '金额口径', 'base_amount': '本位币金额', 'currency': '原币币种',
+    'exchange_rate': '汇率', 'fiscal_period': '财期', 'correction_delete_ind': '更正删除标记',
+    'is_deleted': '逻辑删除标记', 'reversal_of_txn_no': '冲销原交易流水号',
+    'plan_no': '付款计划编号', 'installment_no': '期次', 'due_date': '计划到期日',
+    'portion_pct': '付款比例', 'planned_amount': '计划金额', 'amended_from_plan_no': '修订来源计划编号',
+    'payment_no': '付款单号', 'plan_id': '关联计划ID', 'payment_date': '付款日期',
+    'payment_method': '付款方式', 'payer_party_id': '付款方', 'payee_party_id': '收款方',
+    'voucher_no': '记账凭证号', 'external_ref': '外部流水参考号',
+    'reversal_of_payment_no': '冲销原付款单号', 'receipt_no': '收款单号',
+    'receipt_date': '收款日期', 'receipt_method': '收款方式', 'reversal_of_receipt_no': '冲销原收款单号',
+    'allocation_no': '核销分配编号', 'allocated_amount': '核销分配金额',
+    'allocation_date': '核销日期', 'difference_amount': '差异金额',
+    'reversal_of_allocation_no': '冲销原核销分配编号',
 }
+
+
+# ---- 04 模板 / canonical 最小接入：公开指标场景与别名种子（规则预选，不声称人工确认）----
+import json as _json
+import os as _os
+
+_ASSETS_DIR = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'knowledge_assets')
+_ALIAS_FILE = _os.path.join(_ASSETS_DIR, 'dim_metric_alias.json')
+
+
+def _load_alias_seed() -> list[dict]:
+    """只读取 mapped_seed 种子映射；候选项（candidate_manual_review）不进入正式公开别名。"""
+    try:
+        with open(_ALIAS_FILE, encoding='utf-8') as f:
+            payload = _json.load(f)
+    except Exception:
+        return []
+    out = []
+    for item in payload.get('items', []):
+        if item.get('mapping_status') != 'mapped_seed':
+            continue
+        alias = str(item.get('mapped_alias_cn') or '').strip()
+        if not alias:
+            continue
+        out.append({
+            'tag': item.get('tag', ''),
+            'dataset': item.get('dataset', ''),
+            'alias_cn': alias,
+            'mapping_status': 'mapped_seed',
+            'source': item.get('source', 'rule_preselected_from_full_audit'),
+            'human_reviewed': False,
+            'human_confirmed': False,
+            'is_human_gold': False,
+            'note': '规则预选种子映射；未人工确认，不得当作人工金标',
+        })
+    return out
+
+
+# 公开 SEC tag 种子别名（全量 mapped_seed，未人工确认）
+PUBLIC_ALIAS_SEED = _load_alias_seed()
+SEC_TAG_SEED_ALIASES = {
+    x['tag']: x['alias_cn'] for x in PUBLIC_ALIAS_SEED
+    if x.get('dataset') == 'sec_fsds' and x.get('tag')
+}
+
+# 公开数据 5 类 canonical 场景模板（与 ADS 表/字段/字典口径一致；非人工金标）
+PUBLIC_SCENARIOS = [
+    {
+        'id': 'pub_agency_year_topn',
+        'table': 'pub_contract_agency_year_tb',
+        'metric': '联邦义务金额合计（USD）',
+        'question': '2024 财年合同金额最高的授予机构是谁？',
+        'sql_template': ('SELECT awarding_agency_name, obligation_sum FROM pub_contract_agency_year_tb '
+                         'WHERE fiscal_year=2024 ORDER BY obligation_sum DESC LIMIT 1'),
+        'canonical': {
+            'grain': ['awarding_agency_code', 'awarding_agency_name', 'fiscal_year'],
+            'amount_field': 'obligation_sum', 'amount_unit': 'USD', 'period_field': 'fiscal_year',
+            'period_type': 'fiscal_year', 'amount_type': 'federal_action_obligation',
+        },
+        'source': 'USAspending Contracts Delta 20261216',
+        'scope': 'full', 'dataset_version': 'public_ads_v1',
+        'human_confirmed': False, 'is_human_gold': False,
+    },
+    {
+        'id': 'pub_naics_year',
+        'table': 'pub_contract_naics_year_tb',
+        'metric': '联邦义务金额合计（USD）',
+        'question': '2024 财年 NAICS 336411 的合同额是多少？',
+        'sql_template': ("SELECT naics_code, naics_description, obligation_sum FROM pub_contract_naics_year_tb "
+                         "WHERE fiscal_year=2024 AND naics_code='336411'"),
+        'canonical': {
+            'grain': ['naics_code', 'fiscal_year'], 'amount_field': 'obligation_sum',
+            'amount_unit': 'USD', 'period_field': 'fiscal_year', 'period_type': 'fiscal_year',
+            'amount_type': 'federal_action_obligation',
+        },
+        'source': 'USAspending Contracts Delta 20261216',
+        'scope': 'full', 'dataset_version': 'public_ads_v1',
+        'human_confirmed': False, 'is_human_gold': False,
+    },
+    {
+        'id': 'pub_state_year',
+        'table': 'pub_contract_state_year_tb',
+        'metric': '联邦义务金额合计（USD）',
+        'question': '2024 财年各州合同额最高的是哪个州？',
+        'sql_template': ('SELECT recipient_state_code, obligation_sum FROM pub_contract_state_year_tb '
+                         'WHERE fiscal_year=2024 ORDER BY obligation_sum DESC LIMIT 1'),
+        'canonical': {
+            'grain': ['recipient_state_code', 'fiscal_year'], 'amount_field': 'obligation_sum',
+            'amount_unit': 'USD', 'period_field': 'fiscal_year', 'period_type': 'fiscal_year',
+            'amount_type': 'federal_action_obligation',
+        },
+        'source': 'USAspending Contracts Delta 20261216',
+        'scope': 'full', 'dataset_version': 'public_ads_v1',
+        'human_confirmed': False, 'is_human_gold': False,
+    },
+    {
+        'id': 'pub_fsds_tag_year',
+        'table': 'pub_fsds_tag_year_tb',
+        'metric': 'SEC FSDS 科目数值汇总（单位随 uom）',
+        'question': '2024 财年 SEC tag Revenues 的数值合计是多少？',
+        'sql_template': ("SELECT SUM(value_sum) FROM pub_fsds_tag_year_tb "
+                         "WHERE fiscal_year=2024 AND tag='Revenues' AND uom='USD'"),
+        'canonical': {
+            'grain': ['tag', 'fiscal_year', 'uom'], 'amount_field': 'value_sum',
+            'amount_unit': '由 uom 决定（仅 USD 行是美元）', 'period_field': 'fiscal_year',
+            'period_type': 'fiscal_year', 'amount_type': 'xbrl_value',
+        },
+        'source': 'SEC EDGAR Financial Statement Data Sets（8-ZIP 抽样）',
+        'scope': 'sample_8zips', 'dataset_version': 'public_ads_v1',
+        'human_confirmed': False, 'is_human_gold': False,
+    },
+    {
+        'id': 'pub_assistance_agency_year',
+        'table': 'pub_assistance_agency_year_tb',
+        'metric': '联邦援助义务金额合计（USD，抽样）',
+        'question': '2024 财年援助机构中援助金额最高的是哪家？',
+        'sql_template': ('SELECT awarding_agency_name, obligation_sum FROM pub_assistance_agency_year_tb '
+                         'WHERE fiscal_year=2024 ORDER BY obligation_sum DESC LIMIT 1'),
+        'canonical': {
+            'grain': ['awarding_agency_name', 'fiscal_year'], 'amount_field': 'obligation_sum',
+            'amount_unit': 'USD', 'period_field': 'fiscal_year', 'period_type': 'fiscal_year',
+            'amount_type': 'federal_action_obligation',
+        },
+        'source': 'USAspending assistance clean 抽样',
+        'scope': 'clean_sample_81163', 'dataset_version': 'public_ads_v1',
+        'human_confirmed': False, 'is_human_gold': False,
+    },
+]
+
+
+def public_scenario_for(question: str) -> dict | None:
+    """按 schema 检索层选出的表匹配公开场景模板（仅用于提示/测试，不改变路由）"""
+    if not (question or '').strip():
+        return None
+    for t in select_tables(question, top_k=3):
+        for sc in PUBLIC_SCENARIOS:
+            if sc['table'] == t:
+                return sc
+    return None
 
 
 def field_cn_names() -> list[str]:

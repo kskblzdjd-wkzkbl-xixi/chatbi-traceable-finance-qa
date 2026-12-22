@@ -1,0 +1,186 @@
+{
+  "mode": "live",
+  "status": "ok",
+  "started_at": "2026-12-22T11:16:48",
+  "duration_s": 46.311,
+  "question": "经营性支出 60 万元需要谁审批？",
+  "provider": "openai",
+  "model": "deepseek-flash",
+  "reviewers": "ollama/qwen3:8b,ollama/qwen3:4b",
+  "timeout_s": 420.0,
+  "result": {
+    "answer": "审批链：分管领导 → 总经理 → 董事长\n依据：经营性支出 600000 元 > 50万元，须在分管领导、总经理之后加签董事长。\n说明：以上为集团通用口径（脱敏）；具体单位分档阈值以该单位审批流配置为准。",
+    "source": "审批规则引擎",
+    "intent": "rule",
+    "sql": "",
+    "sources": [],
+    "db_rows": [],
+    "db_columns": [],
+    "db_row_count": 0
+  },
+  "multi_agent": {
+    "enabled": true,
+    "framework": "financial_qa_multi_agent_v1",
+    "plan": {
+      "question": "经营性支出 60 万元需要谁审批？",
+      "intent": "rule",
+      "framework": "financial_qa_multi_agent_v1",
+      "steps": [
+        {
+          "agent": "rag_retriever",
+          "purpose": "检索经营性支出审批权限相关制度、授权表及适用版本，定位 60 万元支出对应的审批规则依据"
+        },
+        {
+          "agent": "approval_rule_engine",
+          "purpose": "依据检索到的审批规则，匹配经营性支出 60 万元对应的审批人/审批层级"
+        },
+        {
+          "agent": "verifier_models",
+          "purpose": "校验规则适用性、金额门槛匹配、制度依据覆盖及结论一致性；规则缺失、冲突或边界不清时转人工复核"
+        },
+        {
+          "agent": "human_review",
+          "purpose": "当制度版本、适用主体、金额口径或规则冲突无法确定时，提交人工确认后再给出最终审批人"
+        }
+      ],
+      "required_checks": [
+        "deterministic_rule",
+        "evidence_coverage",
+        "number_grounding",
+        "multi_model_consistency",
+        "human_confirmation"
+      ],
+      "risk_notes": [
+        "需确认适用的公司主体、制度版本及生效时间，不同组织授权表可能不同",
+        "需确认 60 万元为含税/不含税、单笔/累计、是否预算内及是否拆分规避审批等口径",
+        "若规则未覆盖、条款冲突或无法定位明确审批人，不应直接推断，应转人工复核",
+        "不得编造审批人姓名或层级，最终结论必须附制度依据"
+      ],
+      "planner_source": "llm"
+    },
+    "deterministic_checks": [
+      {
+        "name": "answer_present",
+        "passed": true,
+        "detail": "回答非空"
+      },
+      {
+        "name": "source_present",
+        "passed": true,
+        "detail": "审批规则引擎"
+      },
+      {
+        "name": "deterministic_rule",
+        "passed": true,
+        "detail": "确定性路径：审批规则引擎"
+      },
+      {
+        "name": "human_confirmation",
+        "passed": false,
+        "detail": "高风险/关键数字，需要用户确认"
+      }
+    ],
+    "deterministic_pass": true,
+    "reviewers": [
+      {
+        "model": "ollama/qwen3:8b",
+        "verdict": "pass",
+        "numeric_issue": false,
+        "reasons": [],
+        "suggested_fix": " "
+      },
+      {
+        "model": "ollama/qwen3:4b",
+        "verdict": "pass",
+        "numeric_issue": false,
+        "reasons": [
+          "审批规则引擎确定性输出直接匹配回答内容；数字阈值50万元是集团通用口径（脱敏）的确定性依据；无外部证据缺失，因intent=rule不涉及SQL/RAG证据，符合规则引擎路径真值口径"
+        ],
+        "suggested_fix": ""
+      }
+    ],
+    "supervisor": {
+      "model": "openai/deepseek-flash",
+      "verdict": "pass",
+      "reasons": [
+        "intent 为 rule，数字真值应按审批规则引擎确定性输出核对，不适用 SQL/RAG 证据，不因 db_rows 或证据段为空误报。",
+        "回答中的 600000 元与 60 万元一致，且“> 50万元”的阈值及“分管领导 → 总经理 → 董事长”审批链与来源为审批规则引擎的回答内容一致，未发现被篡改或无依据数字。",
+        "确定性检查通过，两个执行模型复核均为 pass 且无数字问题，未发现权限、口径或审批规则违反。"
+      ],
+      "suggested_fix": ""
+    },
+    "rounds": [
+      {
+        "round": 1,
+        "verdict": "pass",
+        "reason": "规划-执行-审查一致通过",
+        "feedback": "",
+        "executor_reviews": [
+          {
+            "model": "ollama/qwen3:8b",
+            "verdict": "pass",
+            "numeric_issue": false,
+            "reasons": [],
+            "suggested_fix": " "
+          },
+          {
+            "model": "ollama/qwen3:4b",
+            "verdict": "pass",
+            "numeric_issue": false,
+            "reasons": [
+              "审批规则引擎确定性输出直接匹配回答内容；数字阈值50万元是集团通用口径（脱敏）的确定性依据；无外部证据缺失，因intent=rule不涉及SQL/RAG证据，符合规则引擎路径真值口径"
+            ],
+            "suggested_fix": ""
+          }
+        ],
+        "supervisor": {
+          "model": "openai/deepseek-flash",
+          "verdict": "pass",
+          "reasons": [
+            "intent 为 rule，数字真值应按审批规则引擎确定性输出核对，不适用 SQL/RAG 证据，不因 db_rows 或证据段为空误报。",
+            "回答中的 600000 元与 60 万元一致，且“> 50万元”的阈值及“分管领导 → 总经理 → 董事长”审批链与来源为审批规则引擎的回答内容一致，未发现被篡改或无依据数字。",
+            "确定性检查通过，两个执行模型复核均为 pass 且无数字问题，未发现权限、口径或审批规则违反。"
+          ],
+          "suggested_fix": ""
+        }
+      }
+    ],
+    "max_rounds": 2,
+    "models": {
+      "planner": "openai/deepseek-flash",
+      "executors": [
+        "ollama/qwen3:8b",
+        "ollama/qwen3:4b"
+      ],
+      "supervisor": "openai/deepseek-flash"
+    },
+    "consensus": "pass",
+    "verdict": "pass",
+    "requires_human": true,
+    "human_confirmation": "pending",
+    "reason": "规划-执行-审查一致通过（第 1 轮）",
+    "note": "LLM 复核不是数字真值；SQL 以数据库执行结果、RAG 以证据段、审批以确定性规则、高风险以人工确认为准"
+  },
+  "error": null,
+  "output_file": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_reports\\multi_agent\\smoke_live_20261222_111734_439.json",
+  "kind": "chat",
+  "reviewer_specs": [
+    "ollama/qwen3:8b",
+    "ollama/qwen3:4b"
+  ],
+  "mysql": {
+    "ok": true,
+    "detail": "ok"
+  },
+  "config_snapshot": {
+    "ollama_url": "http://127.0.0.1:11434",
+    "llm_provider": "ollama",
+    "multi_agent_enabled": false,
+    "planner_model": "openai/deepseek-flash",
+    "supervisor_model": "openai/deepseek-flash",
+    "executors": [
+      "ollama/qwen3:8b",
+      "ollama/qwen3:4b"
+    ]
+  }
+}

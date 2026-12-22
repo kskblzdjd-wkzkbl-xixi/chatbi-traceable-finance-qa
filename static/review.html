@@ -211,19 +211,41 @@
     add('deterministic_pass', meta.deterministic_pass);
     add('human_confirmation', meta.human_confirmation);
     add('reason', meta.reason);
+    if (meta.models) {
+      add('planner', meta.models.planner);
+      add('executors', (meta.models.executors || []).join(', '));
+      add('supervisor', meta.models.supervisor);
+    }
+    if (meta.rounds && meta.rounds.length) add('rounds', meta.rounds.length);
     return rows.length ? rows.join('<br>') : '<span class="muted">无附加判定信息</span>';
   }
 
   function reviewersHtml(meta) {
     var reviewers = (meta && meta.reviewers) || [];
-    if (!reviewers.length) return '';
     var lis = reviewers.map(function (r) {
       var reasons = (r.reasons || []).join('；');
       var num = r.numeric_issue ? '（numeric_issue）' : '';
       return '<li><b>' + esc(r.model || 'reviewer') + '</b>：' + esc(r.verdict || '') + esc(num) +
              (reasons ? ' — ' + esc(reasons) : '') + '</li>';
     }).join('');
-    return '<div class="muted" style="margin-top:6px">复核模型：</div><ul class="reviewers">' + lis + '</ul>';
+    var out = '';
+    if (meta && meta.supervisor) {
+      var s = meta.supervisor;
+      var sreasons = (s.reasons || []).join('；');
+      out += '<div class="muted" style="margin-top:6px">最终审查模型（Planner/Reviewer）：</div>' +
+             '<ul class="reviewers"><li><b>' + esc(s.model || 'supervisor') + '</b>：' +
+             esc(s.verdict || '') + (sreasons ? ' — ' + esc(sreasons) : '') + '</li></ul>';
+    }
+    if (lis) out += '<div class="muted" style="margin-top:6px">执行/复核模型（Executors）：</div>' +
+                    '<ul class="reviewers">' + lis + '</ul>';
+    if (meta && meta.rounds && meta.rounds.length > 1) {
+      var rs = meta.rounds.map(function (r) {
+        return '<li>第 ' + esc(r.round) + ' 轮：' + esc(r.verdict || '') + ' — ' +
+               esc((r.reason || '').slice(0, 120)) + '</li>';
+      }).join('');
+      out += '<div class="muted" style="margin-top:6px">复核轮次：</div><ul class="reviewers">' + rs + '</ul>';
+    }
+    return out;
   }
 
   function cardHtml(item) {
