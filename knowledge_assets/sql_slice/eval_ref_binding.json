@@ -42,7 +42,7 @@
   },
   "data_slice": {
     "path": "knowledge_assets/sql_slice/demo_slice_v1.json",
-    "sha256": "97e2f065053ff4b9ec805edfcc33138762496c5a2bc1a5b67db45ef946e54e69",
+    "sha256": "fce18524282053f69cafed8671f0d945aa896f1b9afb4e020d7a3b0a4f6be83e",
     "batch_id": "sqlslice-afe2474b49fb",
     "rule_version": "sql-slice-v1",
     "eval_ref_version": "public_finance_eval_v1",
