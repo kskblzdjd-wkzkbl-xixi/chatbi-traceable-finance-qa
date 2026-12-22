@@ -70,6 +70,8 @@
 
 ## 架构
 
+> 🗺️ **交互式全架构全景图**：[`docs/architecture-map.html`](docs/architecture-map.html)（浏览器直接打开，离线单文件）：8 层架构树 + 5 条端到端链路 + 多 Agent 监督/人工确认 + 数据湖仓→ADS 映射 + 评测治理 + 技术栈/仓库地图；点击任意节点查看细节。
+
 ```
 浏览器 static/index.html（极光玻璃态：轮询 + 排队位次 + 重试 + SQL/报告卡 + 反馈闭环 + 服务探活）
         │  POST /api/chat → job_id ；POST /api/agent/review → job_id ；GET /api/job/{id} → 结果
@@ -81,7 +83,7 @@ FastAPI 网关 server.py（中间件：X-Request-Id + JSON 日志 + 安全响应
 LangGraph 状态机（graph.py）
   START → classify（信号路由 + 实体校验/指标校验）─┬─ rule（审批流规则引擎：支出类型/金额/单据 → 确定性审批链）
                     ├─ clarify（泛问反问补齐 / 实体或指标不存在 → 明确说没有，不做猜测）
-                    ├─ rag   [混合检索: FAISS向量 + BM25 → RRF → LLM + 参考来源 + 命中语料原文 sources]
+                    ├─ rag   [混合检索: Qdrant 向量(可回退 FAISS) + BM25 → RRF → LLM + 参考来源 + 命中语料原文 sources]
                     │        └ 数字落地校验（答案数字必须能在语料原文找到，否则退回原文摘录）→ 无命中则如实拒答
                     ├─ gen_sql(LLM) → validate(黑名单/白名单/语义) ─┬─ ok → run_sql(超时/缓存/LIKE回退)
                     │                                                 ├─ retry → gen_sql（≤3）
