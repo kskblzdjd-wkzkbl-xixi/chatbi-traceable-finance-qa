@@ -1,6 +1,6 @@
 ﻿# CHATBI — 可追溯的财务问答系统（含合同审查 Agent）
 
-> 基于 **LangGraph 状态机工作流 + 混合检索 RAG + NL2SQL 安全护栏 + 有界工具 Agent + Spark SQL 离线分析** 的企业财务场景 AI 应用（个人项目）：用自然语言查合同台账、付款进度与财务报表指标，也能问制度口径、问审批规则，还能对合同做多步审查并输出带证据与工具轨迹的风险报告。
+> 基于 **LangGraph 状态机工作流 + 混合检索 RAG + NL2SQL 安全护栏 + 有界工具 Agent + 多 Agent 监督审查 + 人工确认队列 + Spark SQL 离线分析** 的企业财务场景 AI 应用（个人项目）：用自然语言查合同台账、付款进度与财务报表指标，也能问制度口径、问审批规则，还能对合同做多步审查并输出带证据与工具轨迹的风险报告；每个数字级回答都经多 Agent 交叉复核，分歧/高风险结果进入人工确认台批准或驳回。
 > **核心定位：可追溯** —— 每个数字答案都附「口径 / 来源表 / 数据截止 / 执行 SQL」四件套（`metrics.py` 指标口径字典），业务方拿去汇报经得起追问；不让模型直接编数字，而是模型生成 SQL → 五层护栏校验 → 数据库执行 → 拿真数回来。
 > 前端为极光玻璃拟态动态界面（历史三套主题已备份）；数据层按「真实公开数据为主、调研/schema 补缺」组织：以 SEC 公开财报（FSDS / submissions / companyfacts）与 USAspending 联邦合同/援助归档等公开真实数据做清洗、标注、画像与规模验证（已完成 75 个原始 ZIP 约 9.99 GiB / 解压 69.35 GiB 的全量扫描清洗与规则预标注，3.54 亿条原始记录，状态见文档），用真实集团财务调研 + 公开模型调研补企业内部合同/付款 schema，演示行数据明确标注为合成、不冒充真实企业数据；仓库不包含任何真实企业敏感信息或客户数据（见 [数据与知识域](#数据与知识域)）。
 > 业务背景与数据边界说明：[docs/业务背景与数据边界.md](docs/业务背景与数据边界.md)（真实集团财务调研背景 + 真实台账 schema + 合成行数据）；公开数据源、许可、清洗标注与边界见 [docs/数据源与数据边界说明.md](docs/数据源与数据边界说明.md)。
@@ -8,6 +8,8 @@
 ## 特性
 
 - **可追溯四件套（口径 / 来源表 / 数据截止 / SQL）**：`metrics.py` 定义 20 个核心指标的口径字典（定义、公式、来源表、负责方、更新时间）；答案下方自动带出「可追溯信息」卡片，SQL 路另附执行 SQL 卡片；数据截止日期 `CHATBI_DATA_AS_OF` 可配置；`eval_trace.py` 单独评估「可追溯通过率」（10 条）
+- **多 Agent 监督审查（防错数 / 防假数）**：`multi_agent.py` 实现三角色协同——**DeepSeek Flash 1214**（`openai/deepseek-flash`）负责总体规划（拆步骤、选工具、定检查点）与最终审查；**qwen3:8b + qwen3:4b** 两个独立执行模型做交叉复核；中间叠加确定性检查（SQL 只读/白名单、数据库执行行 `db_rows` 真值、RAG 证据/数字落地、审批规则）。任一模型 `flag/uncertain`、模型分歧、确定性检查失败或复核失败 → 带上一轮原因回炉重规划重查（默认最多 2 轮）→ 仍不通过或财务 SQL/规则/Agent 高风险结果 → `requires_human=True` 自动进入人工确认队列。覆盖**查数（SQL/RAG）、审批规则、合同审查 Agent** 全链路；复核只校验不篡改原回答，数字真值按 intent 取对应证据；`CHATBI_MULTI_AGENT=1` 开启（默认关闭，测试通过 `tests/conftest.py` 默认关闭真实外呼）。前端在回答下方展示「**多 Agent 监督结果**」卡片：verdict/consensus、Planner/Executors/Reviewer 模型分工、复核轮次、执行模型理由、最终审查理由/建议、人工确认状态与 `review_id` 跳转
+- **人工确认队列与审核台（human-in-the-loop）**：`state_store.py` 维护 `review_queue` + `review_events` 审计日志（入队/批准/驳回、操作人、角色、备注）；`POST /api/chat`、`POST /api/agent/review` 的多 Agent 复核结果 `requires_human=true` 时自动入队并返回 `review_id`；`/api/review` 查询待办/历史/统计；`POST /api/review/{id}/decision` 批准或驳回；前端审核台 **`/review.html`** 支持按状态筛选、查看多 Agent 复核详情并提交决定；RBAC 开启时仅 `admin` / `finance` 可批准或驳回，`auditor` 只读 403。人工确认覆盖**查数结果与 Agent 审批流**，未确认前 `requires_human` 保持待处理，不自动放行
 - **幻觉防线（实体校验 / 指标校验 / 数字落地校验）**：`sql` 意图先过实体校验（词表取自库内公司/项目/部门/相对方/合同名）与指标校验（`metrics.py` 指标名与关键词 + 字段中文名 + 报表指标项），问题里出现字典里没有的实体或指标（如「华夏公司」「违约罚息金额」）→ 走 `clarify` 明确说没有、不做猜测，不让模型静默忽略或硬套到相近列；RAG 回答做数字落地校验（答案里的数字必须能在命中语料原文里找到，否则退回原文摘录）；`eval_hallucination.py` 20 条压力集 20/20、幻觉/越界作答率 0%
 - **LangGraph 状态机工作流（workflow + reflection，不是黑盒 agent）**：意图路由 → `rag` / `sql` / `chat` / `clarify` / `rule` 五路；SQL 生成、SQL 反思修复由 LLM 在节点内完成，执行拓扑由状态机写死——用确定性拓扑约束 LLM 的不确定性；**审批流走确定性规则引擎**（不是让 LLM 编审批链）
 - **NL2SQL 安全护栏（5 层）**：黑名单危险词过滤 → 表/列白名单校验（防幻觉臆造列）→ 聚合语义校验（汇总问法必须 SUM/COUNT，未聚合判失败）→ 强制 LIMIT + 查询超时（`max_execution_time=5000`）执行验证 → 失败报错回填 LLM 反思重试 ≤3 次；执行后另有聚合空值自检：结果全 NULL 时自动放宽为 `LIKE` 重查一次（零额外 LLM 调用，治实体名截断）；只读演示库短 TTL 结果缓存；**支持 6 张合同台账主子表的多表 JOIN**（主表 + 变更/相对方/验收/付款阶段/收款阶段）
@@ -23,7 +25,7 @@
 - **RBAC 部门级数据隔离（P0 增强，默认关闭）**：`security.py` 内置 `ROLE_DEFS`（admin / finance / auditor：表级 `allowed_tables` + 行级 `dept_scope`）、`can_access_table()`、`apply_row_scope()`；`/api/chat` 可传 `role`/`dept`，开启 `CHATBI_RBAC_ENABLED=1` 后在 SQL 出结果前按部门注入 `AND dept = '...'`（仅对确有 `dept` 字段的表生效，条件插在 ORDER BY/GROUP BY/LIMIT 之前）；越权表/未知角色直接拒绝成任务失败，**不改数据库表结构**
 - **并发信号量 + 定时调度（P1 增强）**：`asyncio.Semaphore`（`CHATBI_OLLAMA_POOL`，默认 1）限制同时打给 Ollama 的请求数，超出排队而不是并发抢；`scheduler.py` 零依赖定时器（`threading.Thread` + `Event.wait`，`ENABLE_SCHEDULER=1` 开启）按 `SCHEDULE_INTERVAL_SECONDS` 定时跑 `spark_analytics.py`，失败只记日志不崩
 
-- **前端（极光玻璃拟态）**：动态极光背景 + 毛玻璃主窗体；欢迎卡片、快捷问题 chips（标签即实际发送问题范围，悬停看完整问题）、思考/排队状态文案、SQL 卡片一键复制、可追溯信息卡（来源表可点「查看样本」：分页翻完 + 只看负值行；「查看本次查询命中的行」按 SQL WHERE 还原明细）、RAG 回答附「参考依据 · 命中语料原文」卡片、Agent 报告卡（风险徽章 + 发现卡 + 制度依据 + 可折叠工具轨迹）、👍/👎 反馈闭环、服务在线探活、访问口令 localStorage 记忆、响应式适配；历史主题备份：`index_aurora.html`（极光初版）/ `index_magazine.html`（杂志风）/ `index_classic.html`（经典蓝）
+- **前端（极光玻璃拟态）**：动态极光背景 + 毛玻璃主窗体；欢迎卡片、快捷问题 chips（标签即实际发送问题范围，悬停看完整问题）、思考/排队状态文案、SQL 卡片一键复制、可追溯信息卡（来源表可点「查看样本」：分页翻完 + 只看负值行；「查看本次查询命中的行」按 SQL WHERE 还原明细）、RAG 回答附「参考依据 · 命中语料原文」卡片、Agent 报告卡（风险徽章 + 发现卡 + 制度依据 + 可折叠工具轨迹）、**多 Agent 监督结果卡（结论/模型分工/复核轮次/最终审查/人工确认 review_id 与跳转审核台）**、顶栏「人工确认台」入口（`/review.html` 审核队列 + 审计轨迹）、👍/👎 反馈闭环、服务在线探活、访问口令 localStorage 记忆、响应式适配；历史主题备份：`index_aurora.html`（极光初版）/ `index_magazine.html`（杂志风）/ `index_classic.html`（经典蓝）
 - **数据/知识域**：公开真实数据为主数据源（SEC FSDS / submissions / companyfacts、USAspending 合同归档，仓库外采集与清洗标注进行中，见 [数据源与数据边界说明](docs/数据源与数据边界说明.md)）；在线演示库为合成 3 表（合同/付款/报表）+ **6 张合同台账主子表**（合同主表 + 变更/相对方/验收/付款阶段/收款阶段子表，schema 取自行业数据字典，数据脱敏虚构）；知识语料共 **118 段** = 制度口径 22 段 + 脱敏行业扩展 15 段（差旅标准/审批流/报销单据/合同台账/担保/项目云摘要）+ **项目云业务手册 PDF 抽取摘要 81 段**（立项/预算/进度/收尾/分析/前期/文档/风险/智能助理/计划/资源）
 - **合同审查 Agent（有界多步工具编排）**：`POST /api/agent/review`（复用任务队列/轮询/限流/脱敏）；`contract_agent.py` 工具链——定位合同（项目名/合同编号）→ 拉主表+相对方/变更/验收/付款阶段/收款阶段 → 审批流推导（复用 `approval_rules` 阈值口径：签约审批 / 变更后审批 / 单笔付款审批三阶段）→ 确定性规则体检（11 条：未验收先付款/超结算付款/变更频繁/变更占比≥10%/未结算已付/主表-子表付款不一致/主表-子表收款不一致/应收未收/未付尾款/变更跨审批阈值/单笔付款超审批阈值）→ 制度取证（复用混合检索+重排给每条发现配依据）→ 可选 LLM 综合评语（`CHATBI_AGENT_LLM=1`，默认 0=纯确定性秒级报告；开启后仅基于工具事实 2-3 句）→ 结构化审查报告（风险等级 + 证据 + 工具调用 trace）；**数字与风险判定全部来自工具/规则，可审计、可评测**；前端输入「审查…」或点「合同审查 Agent」芯片出报告卡
 - **Spark SQL 离线分析（非 ETL 管道）**：`spark_analytics.py`（PySpark 3.5.9 `local[2]`，独立离线任务不在在线请求链路）用 Spark SQL 做多表 LEFT JOIN + GROUP BY 聚合 + CASE WHEN 风险标记，产出 `spark_contract_metrics`（8 行 × 34 列：每合同指标/风险标记）与 `spark_project_summary`（5 行项目汇总）；在线合同审查 Agent 读取结果表并写入报告与 trace（`spark_offline_metrics`），表缺失/未生成时静默回退明细层；`eval_spark.py` 6 项校验
@@ -85,7 +87,7 @@ LangGraph 状态机（graph.py）
                     │                                                 ├─ retry → gen_sql（≤3）
                     │                                                 └─ fail
                     └─ chat（闲聊）
-外部依赖：MySQL(只读业务库) ｜ Ollama(qwen3:8b + bge-m3) ｜ SQLite(状态) ｜ FAISS + BM25(检索) ｜ PySpark 3.5(离线分析，可选)
+外部依赖：MySQL(只读业务库) ｜ Ollama(qwen3:8b + qwen3:4b + bge-m3) ｜ DeepSeek API(openai/deepseek-flash，多 Agent 规划与审查) ｜ Qdrant(本地持久化，可回退 FAISS) + BM25 ｜ SQLite(状态/审核队列) ｜ PySpark 3.5(离线分析，可选)
 
 合同审查 Agent（独立入口 POST /api/agent/review，与 /api/chat 共用单 worker 队列）：
   contract_agent.run_review → ① resolve_contract（项目名/合同编号）
@@ -100,6 +102,19 @@ Spark SQL 离线分析（spark_analytics.py，独立脚本不在在线请求链�
   MySQL 6 张合同台账表 → SparkSession(local[2]) → spark_contract_metrics（每合同指标+风险标记）
                                                → spark_project_summary（项目级收付款汇总）
   在线 Agent 读取这两张结果表（项目汇总写入报告、trace 记录 spark_offline_metrics；表缺失自动回退明细层）
+
+多 Agent 监督闭环（multi_agent.py，旁路复核，回答主链路不被篡改；CHATBI_MULTI_AGENT=1 开启）：
+  question + result(intent/sql/answer/db_rows/sources/report/trace)
+    → Planner（DeepSeek Flash 1214 / openai/deepseek-flash）：拆步骤、选工具、定检查点
+    → Executors（qwen3:8b + qwen3:4b 独立复核）：核对数字/口径/证据，交叉验证
+    → 确定性检查：SQL 只读白名单 + DB 执行真值 + RAG 证据/数字落地 + 审批规则
+    → Reviewer（DeepSeek Flash 1214）：最终审查 pass / flag / uncertain
+    → flag/uncertain/分歧/高风险 → 带上一轮原因回炉重查（默认最多 2 轮）
+    → 仍不通过 或 财务 SQL/规则/Agent 默认 requires_human=True
+    → 写入 state_store.review_queue（待人工确认）
+  结果返回 result.multi_agent；前端渲染「多 Agent 监督结果」卡片
+  人工确认台 static/review.html ↔ GET /api/review、POST /api/review/{id}/decision
+  → 批准/驳回写入 review_queue + review_events 审计（操作人/角色/备注）；RBAC 开启时仅 admin/finance 可决定
 ```
 
 状态机 `FinanceState`（15 个字段）：`question / intent / sql / validation / retry_count / answer / source / slots(实体槽位) / history(Reducer 累加，含答案摘要) / sources(命中语料原文) / entity_missing / metric_missing / sql_rows / sql_columns / sql_row_count`。
@@ -195,12 +210,30 @@ python server.py
 
 | 类型 | 提问 |
 |---|---|
-| SQL 路 | 天晟2026年二季度服务类收款合同税额合计多少？ |
+| SQL 路（被多 Agent 复核） | 天晟2026年二季度服务类收款合同税额合计多少？ |
 | 澄清 | 付了多少钱？ → 反问补齐时间/对象 |
 | RAG 路 | 对甲签证为什么要三方确认？ / 去西藏出差伙食补助是多少？ |
 | 多轮追问 | 先问"天晟二季度服务类收款合同有多少个"，再问"那施工类的呢？" |
-| 合同审查 Agent | 审查滨海应急指挥平台项目的合同 / 审查 HT-2026-007 合同（风险徽章 + 证据 + 工具轨迹） |
-| 审批规则 | 经营性支出超过50万元需要谁审批？ |
+| 合同审查 Agent（被多 Agent 复核） | 审查滨海应急指挥平台项目的合同 / 审查 HT-2026-007 合同（风险徽章 + 证据 + 工具轨迹） |
+| 审批规则（被多 Agent 复核） | 经营性支出超过50万元需要谁审批？ |
+| 人工确认台 | 打开 **http://127.0.0.1:8000/review.html** 查看待确认队列、多 Agent 复核详情与审计日志 |
+
+#### 5.1 开启多 Agent 审查与人工确认
+
+`.env` 配置（示例）：
+
+```bash
+CHATBI_MULTI_AGENT=1
+OPENAI_API_KEY=sk-...                 # DeepSeek API Key
+OPENAI_BASE_URL=https://api.deepseek.com
+OPENAI_MODEL=deepseek-flash           # DeepSeek Flash 1214
+# 可选：覆盖多 Agent 角色
+# MULTI_AGENT_PLANNER_MODEL=openai/deepseek-flash
+# MULTI_AGENT_REVIEWER_MODEL=openai/deepseek-flash
+# MULTI_AGENT_EXECUTORS=ollama/qwen3:8b,ollama/qwen3:4b
+```
+
+说明：默认关闭多 Agent（`CHATBI_MULTI_AGENT=0`），旧链路与测试不受影响；开启后每条回答会附带 `result.multi_agent`，前端渲染「多 Agent 监督结果」卡片。任意 `flag/uncertain`、模型分歧、确定性检查失败或高风险 SQL/规则/Agent 结果会 `requires_human=true` 并自动进入 `review_queue`（`/review.html`）；RBAC 开启时仅 `admin`/`finance` 可批准或驳回，`auditor` 只读。
 
 ### 6. 测试与评估
 
@@ -273,7 +306,7 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 | GET | `/api/job/{id}` | `{status, queue_position?/result?/error?}`；已完成结果持久化，重启后仍可查 |
 | POST | `/api/feedback` | `{job_id, session_id, rating(1/-1), comment?}` → 点赞/点踩落库，返回 `feedback_up/down/total` |
 | GET | `/api/review` | 人工确认队列：`status=pending/approved/rejected/all&limit=50` → `{status, items, events, review_pending/approved/rejected/total}`；多 Agent 判为需人工时自动入队；`events` 为最近 20 条审核操作审计日志（入队/批准/驳回、操作人、角色、备注） |
-| POST | `/api/review/{review_id}/decision` | `{decision:'approved'|'rejected', reviewer?, note?}` → 写入人工确认结果并返回更新后的记录 |
+| POST | `/api/review/{review_id}/decision` | `{decision:'approved'|'rejected', reviewer?, role?, note?}` → 写入人工确认结果并返回更新后的记录；RBAC 开启时仅 `admin`/`finance` 可决定，`auditor` 403；操作写入 `review_events` 审计 |
 | GET | `/api/metric-aliases` | 科目别名维度：`status=all/mapped/candidate/confirmed` → `{status, stats, items}`；候选未人工确认不自动并入正式口径 |
 | GET | `/api/health` | 依赖探活：`{status, checks:{mysql,ollama}, queue_len}` |
 | GET | `/api/metrics` | 进程计数：提交/完成/错误/队列/审计行数/运行时长 + `feedback_*`/`review_*` + `alerts`（命中告警）+ `ollama_pool_size` / `rbac_enabled` |
@@ -397,8 +430,9 @@ chatbi/
 ├── eval_harness.py           # 一键回归（pytest + 15 个评估/自检步骤，共 16 步）→ eval_summary.txt
 ├── check_docs.py             # 文档数字自检（AST/import 实测代码数字比对 README / 评审材料）
 ├── demo.py                   # 三场景演示 → demo_out.txt
-├── static/index.html         # 极光玻璃拟态前端（备份：index_aurora / index_magazine / index_classic.html）
-├── tests/                    # pytest 单测 279 项（37 个文件：护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度/口径/幻觉防线/多 Agent 监督/人工确认/别名/领域 schema/数据更新/RAG 边界/Qdrant/更新工作流/独立答题评测/公开 ADS 湖仓/问答接入/评测版本绑定）
+├── static/index.html         # 极光玻璃拟态前端（多 Agent 监督结果卡/可追溯卡/Agent 报告卡；备份：index_aurora / index_magazine / index_classic.html）
+├── static/review.html        # 人工确认审核台（待确认/已批准/已驳回队列 + 多 Agent 复核详情 + 审计日志）
+├── tests/                    # pytest 单测 279 项（38 个文件：护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度/口径/幻觉防线/多 Agent 监督/人工确认/别名/领域 schema/数据更新/RAG 边界/Qdrant/更新工作流/独立答题评测/公开 ADS 湖仓/问答接入/评测版本绑定/季度槽位归一化）
 ├── scripts/                  # 数据/知识治理脚本（build_public_warehouse.py、import_public_ads.py、check_public_ads.py、build_public_ads_eval.py、check_eval_versions.py、plan_eval_expansion.py、build_knowledge_blocks.py、update_kb.py、migrate_faiss_to_qdrant.py、update_data_pipeline.py、check_rag_ingest.py、check_knowledge_assets.py、run_public_answer_eval.py、schema_v2_additive.sql 等）
 ├── knowledge_assets/         # 知识资产清单与指纹（asset_manifest.json、public_ads/ ADS manifest/字典/评测集、rag_blocks/ 新知识块快照、别名表、SQL 切片清单）
 ├── eval_reports/             # 评测报告与证据（公开评测集、schema/RAG/独立答题评测）
