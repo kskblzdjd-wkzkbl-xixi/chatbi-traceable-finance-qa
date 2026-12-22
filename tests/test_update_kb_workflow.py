@@ -191,3 +191,15 @@ def test_faiss_backend_apply_and_history(tmp_path, capsys):
                  '--faiss-dir', str(fdir), '--qdrant-dir', str(qdir)], emb)
     assert rc_h == 0
     assert '历史' in capsys.readouterr().out
+
+
+def test_backup_skips_qdrant_lock_file(tmp_path):
+    idx = tmp_path / 'qdrant_idx'
+    qd = idx / 'qdrant_data' / 'collection'
+    qd.mkdir(parents=True)
+    (qd / 'data.bin').write_bytes(b'x')
+    (idx / 'qdrant_data' / '.lock').write_text('lock')
+    (idx / 'index_manifest.json').write_text('{}', encoding='utf-8')
+    bdir = UKB.create_backup(str(idx), 'qdrant', reason='test')
+    assert bdir and (Path(bdir) / 'qdrant_data' / 'collection' / 'data.bin').exists()
+    assert not (Path(bdir) / 'qdrant_data' / '.lock').exists()

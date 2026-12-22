@@ -173,7 +173,8 @@ def create_backup(index_dir: str, backend: str, reason: str = 'pre_update') -> s
         src = os.path.join(index_dir, n)
         dst = os.path.join(bdir, n)
         if os.path.isdir(src):
-            shutil.copytree(src, dst)
+            # Qdrant 本地模式会锁住 qdrant_data/.lock；备份快照必须跳过锁文件
+            shutil.copytree(src, dst, ignore=shutil.ignore_patterns('.lock'))
         elif os.path.exists(src):
             shutil.copy2(src, dst)
     with open(os.path.join(bdir, 'backup_meta.json'), 'w', encoding='utf-8') as f:
