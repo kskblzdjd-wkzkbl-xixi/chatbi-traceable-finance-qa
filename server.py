@@ -42,6 +42,7 @@ from settings import (DB, OLLAMA_URL, HOST, PORT, MAX_QUEUE, MAX_SESSIONS,
                       RBAC_ENABLED, OLLAMA_POOL_SIZE,
                       ENABLE_SCHEDULER, SCHEDULE_INTERVAL_SECONDS,
                       LLM_PROVIDER, OPENAI_BASE_URL, OPENAI_API_KEY,
+                      VLLM_BASE_URL, VLLM_API_KEY,
                       EMBED_PROVIDER, EMBED_BASE_URL, EMBED_API_KEY)
 from graph import build_graph, run_sql as graph_run_sql   # ← 同目录导入项目主图（graph.py 顶部会加载 FAISS 索引）
 
@@ -623,6 +624,8 @@ def _ping_openai_compatible(base_url: str, api_key: str = '') -> bool:
 def _ping_llm() -> bool:
     if LLM_PROVIDER == 'openai':
         return _ping_openai_compatible(OPENAI_BASE_URL, OPENAI_API_KEY)
+    if LLM_PROVIDER == 'vllm':
+        return _ping_openai_compatible(VLLM_BASE_URL, VLLM_API_KEY)
     return _ping_ollama()
 
 

@@ -86,6 +86,15 @@ QDRANT_DIR = os.getenv('CHATBI_QDRANT_DIR',
                        os.path.join(BASE_DIR, 'rag_index_qdrant')) # Qdrant 本地持久化索引目录
 # 向量后端：auto（有可用 Qdrant 优先，否则 FAISS）/ faiss / qdrant
 VECTOR_BACKEND = os.getenv('CHATBI_VECTOR_BACKEND', 'auto').strip().lower()
+# Qdrant Server 模式（部署）：配置 QDRANT_URL 后优先走远程服务；留空则使用本地持久化目录 QDRANT_DIR
+QDRANT_URL = os.getenv('QDRANT_URL', '').strip().rstrip('/')
+QDRANT_API_KEY = os.getenv('QDRANT_API_KEY', '').strip()
+
+# ---- vLLM 模型服务（OpenAI 兼容接口；LLM_PROVIDER=vllm 或多 Agent provider=vllm 时使用）----
+VLLM_BASE_URL = os.getenv('VLLM_BASE_URL', 'http://127.0.0.1:8001/v1').strip().rstrip('/')
+VLLM_BASE_URL_8B = os.getenv('VLLM_BASE_URL_8B', VLLM_BASE_URL).strip().rstrip('/')
+VLLM_BASE_URL_4B = os.getenv('VLLM_BASE_URL_4B', VLLM_BASE_URL).strip().rstrip('/')
+VLLM_API_KEY = os.getenv('VLLM_API_KEY', 'local').strip()
 
 # ---- 权限（RBAC 部门级数据隔离）----
 # 默认关闭：不传 role/dept 时行为与旧版本完全一致（向后兼容）；开启后按角色白名单 + 部门行级过滤

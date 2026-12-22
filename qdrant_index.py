@@ -74,7 +74,30 @@ def qdrant_data_dir(index_dir: str) -> str:
     return os.path.join(index_dir, QDRANT_SUBDIR)
 
 
+def _server_config() -> tuple[str, str]:
+    """读取 settings.QDRANT_URL / QDRANT_API_KEY（每次动态读取，便于测试与运行时切换）。"""
+    try:
+        import settings
+    except Exception:
+        return '', ''
+    url = (getattr(settings, 'QDRANT_URL', '') or '').strip()
+    api_key = (getattr(settings, 'QDRANT_API_KEY', '') or '').strip()
+    return url, api_key
+
+
+def qdrant_server_url() -> str:
+    return _server_config()[0]
+
+
+def is_server_mode() -> bool:
+    """配置了 QDRANT_URL 即走 Qdrant Server 模式；否则使用本地持久化目录。"""
+    return bool(qdrant_server_url())
+
+
 def open_client(index_dir: str) -> QdrantClient:
+    url, api_key = _server_config()
+    if url:
+        return QdrantClient(url=url, api_key=api_key or None)
     os.makedirs(qdrant_data_dir(index_dir), exist_ok=True)
     return QdrantClient(path=qdrant_data_dir(index_dir))
 
@@ -234,7 +257,7 @@ def _check_eligible(index_dir, old_manifest, embed_model, embed_provider, config
         return False, 'embed_model 变化'
     if (old_manifest.get('embed_provider') or '') != (embed_provider or ''):
         return False, 'embed_provider 变化'
-    if not os.path.isdir(qdrant_data_dir(index_dir)):
+    if not is_server_mode() and not os.path.isdir(qdrant_data_dir(index_dir)):
         return False, 'Qdrant 持久化目录缺失'
     return True, None
 
@@ -248,7 +271,7 @@ def _full_build(index_dir, records, embeddings, embed_model, embed_provider,
         raise RuntimeError(f'embedding 返回数量不符: {len(vectors)} != {len(records)}')
     embed_dim = len(vectors[0]) if vectors else 0
     collection = collection_name_for(embed_model, embed_provider, embed_dim)
-    client = QdrantClient(path=qdrant_data_dir(index_dir))
+    client = open_client(index_dir)
     try:
         _ensure_collection(client, collection, embed_dim)
         _upsert(client, collection, records, vectors)
@@ -333,8 +356,7 @@ def update_qdrant_index(index_dir, corpus, embeddings, embed_model, embed_provid
             index_dir, old_manifest, embed_model, embed_provider, config_version)
         if ok:
             collection = old_manifest.get('collection')
-            os.makedirs(qdrant_data_dir(index_dir), exist_ok=True)
-            client = QdrantClient(path=qdrant_data_dir(index_dir))
+            client = open_client(index_dir)
             try:
                 if not client.collection_exists(collection):
                     reason = 'Qdrant 集合缺失'
@@ -354,7 +376,6 @@ def update_qdrant_index(index_dir, corpus, embeddings, embed_model, embed_provid
                 except Exception:
                     pass
         fallback_reason = reason
-    os.makedirs(qdrant_data_dir(index_dir), exist_ok=True)
     return _full_build(index_dir, records, embeddings, embed_model,
                        embed_provider, fallback_reason=fallback_reason)
 

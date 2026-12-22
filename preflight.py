@@ -11,6 +11,7 @@ import pymysql
 
 from settings import (DB, OLLAMA_URL, LLM_MODEL, EMBED_MODEL, HOST, PORT,
                       LLM_PROVIDER, OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL,
+                      VLLM_BASE_URL, VLLM_API_KEY,
                       EMBED_PROVIDER, EMBED_BASE_URL, EMBED_API_KEY)
 from rag_corpus import CORPUS
 
@@ -106,6 +107,19 @@ def check_llm():
         else:
             ok('LLM 配置', f'OpenAI 兼容 {OPENAI_BASE_URL} model={OPENAI_MODEL}')
         return
+    if LLM_PROVIDER == 'vllm':
+        missing = [k for k, v in (('VLLM_BASE_URL', VLLM_BASE_URL),
+                                  ('VLLM_API_KEY', VLLM_API_KEY),
+                                  ('LLM_MODEL', LLM_MODEL)) if not v]
+        if missing:
+            fail('LLM 配置', f'缺少 {missing}（vLLM OpenAI 兼容接口需要）')
+            return
+        try:
+            _openai_models(VLLM_BASE_URL, VLLM_API_KEY)
+            ok('vLLM LLM', f'{VLLM_BASE_URL} model={LLM_MODEL}')
+        except Exception as e:
+            fail('vLLM 服务', f'{VLLM_BASE_URL} 不可用: {str(e)[:120]}')
+        return
     try:
         names = _ollama_names()
         if not _has_ollama_model(names, LLM_MODEL):
@@ -173,7 +187,12 @@ def check_server():
 
 
 def main():
-    llm_desc = f'{OPENAI_MODEL}（{LLM_PROVIDER}）' if LLM_PROVIDER == 'openai' else f'{LLM_MODEL}（ollama）'
+    if LLM_PROVIDER == 'openai':
+        llm_desc = f'{OPENAI_MODEL}（openai）'
+    elif LLM_PROVIDER == 'vllm':
+        llm_desc = f'{LLM_MODEL}（vllm）'
+    else:
+        llm_desc = f'{LLM_MODEL}（ollama）'
     print(f'=== CHATBI 上线前自检（LLM {llm_desc} / Embedding {EMBED_MODEL}（{EMBED_PROVIDER}））===')
     check_mysql()
     check_llm()

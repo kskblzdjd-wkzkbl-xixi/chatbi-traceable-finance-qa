@@ -147,9 +147,41 @@ def _backup_root(index_dir: str) -> str:
     return os.path.join(index_dir, BACKUP_DIR_NAME)
 
 
+def _qdrant_server_mode() -> bool:
+    return qdrant_index.is_server_mode()
+
+
+def _create_server_snapshot(index_dir: str) -> dict:
+    """Server 模式尝试创建 Qdrant 集合快照，结果写入 backup_meta.json 供人工恢复参考。"""
+    try:
+        manifest = qdrant_index.load_manifest(index_dir) or {}
+    except Exception:
+        manifest = {}
+    collection = manifest.get('collection') or ''
+    if not collection:
+        return {'error': 'manifest 缺少 collection，未创建服务端快照'}
+    client = None
+    try:
+        client = qdrant_index.open_client(index_dir)
+        snap = client.create_snapshot(collection, wait=True)
+        name = getattr(snap, 'name', None)
+        if not name and isinstance(snap, dict):
+            name = snap.get('name')
+        return {'collection': collection, 'name': name}
+    except Exception as e:
+        return {'collection': collection, 'error': str(e)[:200]}
+    finally:
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
+
+
 def create_backup(index_dir: str, backend: str, reason: str = 'pre_update') -> str | None:
     manifest = os.path.join(index_dir, 'index_manifest.json')
     meta = os.path.join(index_dir, 'index_meta.json')
+    server_mode = backend == 'qdrant' and _qdrant_server_mode()
     payload = {
         'ts': time.strftime('%Y-%m-%d %H:%M:%S'),
         'backend': backend,
@@ -157,7 +189,12 @@ def create_backup(index_dir: str, backend: str, reason: str = 'pre_update') -> s
     }
     names = ['index_manifest.json', 'index_meta.json']
     if backend == 'qdrant':
-        names.append(qdrant_index.QDRANT_SUBDIR)
+        if server_mode:
+            # Server 模式集合数据在远端：绝不把本地可能过期的 qdrant_data 当作服务端备份
+            payload['server_mode'] = True
+            payload['local_data_backed_up'] = False
+        else:
+            names.append(qdrant_index.QDRANT_SUBDIR)
     else:
         names += ['index.faiss', 'index.pkl']
     if not any(os.path.exists(os.path.join(index_dir, n)) for n in names):
@@ -177,6 +214,8 @@ def create_backup(index_dir: str, backend: str, reason: str = 'pre_update') -> s
             shutil.copytree(src, dst, ignore=shutil.ignore_patterns('.lock'))
         elif os.path.exists(src):
             shutil.copy2(src, dst)
+    if server_mode:
+        payload['qdrant_snapshot'] = _create_server_snapshot(index_dir)
     with open(os.path.join(bdir, 'backup_meta.json'), 'w', encoding='utf-8') as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
     return bdir
@@ -202,12 +241,21 @@ def _resolve_backup(index_dir: str, which: str = 'latest') -> str:
 
 def restore_backup(index_dir: str, backup_dir: str) -> str:
     meta_path = os.path.join(backup_dir, 'backup_meta.json')
-    backend = 'faiss'
+    meta = {}
     if os.path.exists(meta_path):
         try:
-            backend = json.load(open(meta_path, encoding='utf-8')).get('backend', 'faiss')
+            with open(meta_path, encoding='utf-8') as f:
+                meta = json.load(f) or {}
         except Exception:
-            pass
+            meta = {}
+    backend = meta.get('backend', 'faiss')
+    if backend == 'qdrant' and (meta.get('server_mode') or _qdrant_server_mode()):
+        # 安全护栏：Server 模式绝不复制/覆盖本地 qdrant_data 来假装恢复远程集合
+        raise RuntimeError(
+            'Qdrant Server 模式不支持本地目录回滚：备份未包含远程集合数据（不会用本地 qdrant_data '
+            '覆盖或假装恢复服务端）。请使用 Qdrant 服务端快照恢复（例如 POST '
+            '/collections/<collection>/snapshots/recover 或 qdrant 服务端快照工具）；'
+            'backup_meta.json 的 qdrant_snapshot 字段记录了备份时创建的快照名供参考。')
     # 清理当前索引文件（保留 _backups）
     for n in ['index.faiss', 'index.pkl', 'index_manifest.json', 'index_meta.json',
               qdrant_index.QDRANT_SUBDIR]:
@@ -226,6 +274,15 @@ def restore_backup(index_dir: str, backup_dir: str) -> str:
         else:
             shutil.copy2(src, dst)
     return backend
+
+
+def _try_rollback(index_dir: str, backup_dir: str) -> str | None:
+    """执行回滚；失败时返回错误信息而不是抛出（Server 模式回滚会被显式拒绝）。"""
+    try:
+        restore_backup(index_dir, backup_dir)
+        return None
+    except Exception as e:
+        return str(e)[:300]
 
 
 # ---------------- 更新 / 探针 ----------------
@@ -326,10 +383,10 @@ def main(argv=None, embeddings=None) -> int:
         index_dir = qdrant_dir if backend == 'qdrant' else faiss_dir
         try:
             bdir = _resolve_backup(index_dir, args.rollback)
-        except FileNotFoundError as e:
+            restored_backend = restore_backup(index_dir, bdir)
+        except (FileNotFoundError, RuntimeError) as e:
             print(f'[update_kb] 回滚失败: {e}', file=sys.stderr)
             return 2
-        restored_backend = restore_backup(index_dir, bdir)
         rec = {
             'ts': time.strftime('%Y-%m-%d %H:%M:%S'),
             'action': 'rollback', 'backend': restored_backend,
@@ -397,21 +454,27 @@ def main(argv=None, embeddings=None) -> int:
     if embeddings is None:
         embeddings = settings.make_embeddings()
     backup = None
-    if plan['mode'] != 'noop' and plan['has_existing_index']:
-        backup = create_backup(index_dir, backend, reason='pre_update')
     try:
+        if plan['mode'] != 'noop' and plan['has_existing_index']:
+            backup = create_backup(index_dir, backend, reason='pre_update')
         stats = _apply_update(corpus, backend, faiss_dir, qdrant_dir, embeddings, full=args.full)
     except Exception as e:
         rec = {**base, 'status': 'update_error', 'error': str(e)[:300]}
         if backup:
-            restore_backup(index_dir, backup)
-            rec['status'] = 'update_error_rolled_back'
-            rec['backup'] = os.path.basename(backup)
+            rollback_err = _try_rollback(index_dir, backup)
+            if rollback_err:
+                rec['rollback_error'] = rollback_err
+            else:
+                rec['status'] = 'update_error_rolled_back'
+                rec['backup'] = os.path.basename(backup)
         append_history(index_dir, rec)
         if args.json:
             print(json.dumps(rec, ensure_ascii=False, indent=2))
         else:
-            print(f'[update_kb] 更新失败，已回滚={bool(backup)}: {str(e)[:200]}', file=sys.stderr)
+            print(f'[update_kb] 更新失败，已回滚={rec["status"] == "update_error_rolled_back"}: '
+                  f'{str(e)[:200]}', file=sys.stderr)
+            if rec.get('rollback_error'):
+                print(f'[update_kb] 回滚失败: {rec["rollback_error"]}', file=sys.stderr)
         return 1
 
     probe_result = None
@@ -440,15 +503,22 @@ def main(argv=None, embeddings=None) -> int:
     }
     if probe_ok is False:
         if backup:
-            restore_backup(index_dir, backup)
-            rec['status'] = 'probe_failed_rolled_back'
+            rollback_err = _try_rollback(index_dir, backup)
+            if rollback_err:
+                rec['status'] = 'probe_failed_rollback_unavailable'
+                rec['rollback_error'] = rollback_err
+            else:
+                rec['status'] = 'probe_failed_rolled_back'
         else:
             rec['status'] = 'probe_failed'
         append_history(index_dir, rec)
         if args.json:
             print(json.dumps({**rec, 'probe': probe_result}, ensure_ascii=False, indent=2))
         else:
-            print(f'[update_kb] 检索探针失败，已回滚={bool(backup)}', file=sys.stderr)
+            print(f'[update_kb] 检索探针失败，已回滚={rec["status"] == "probe_failed_rolled_back"}',
+                  file=sys.stderr)
+            if rec.get('rollback_error'):
+                print(f'[update_kb] 回滚失败: {rec["rollback_error"]}', file=sys.stderr)
         return 1
 
     append_history(index_dir, rec)
@@ -461,7 +531,18 @@ def main(argv=None, embeddings=None) -> int:
               f'deleted={stats.get("deleted")} embedded={stats.get("embedded")} '
               f'embedding_calls={stats.get("embedding_calls")}')
         if backup:
-            print(f'- 更新前备份: {os.path.basename(backup)}（--rollback latest 可恢复）')
+            if backend == 'qdrant' and _qdrant_server_mode():
+                snap = {}
+                try:
+                    with open(os.path.join(backup, 'backup_meta.json'), encoding='utf-8') as f:
+                        snap = json.load(f).get('qdrant_snapshot') or {}
+                except Exception:
+                    snap = {}
+                print(f'- 更新前已备份元数据并记录 Qdrant 服务端快照: {os.path.basename(backup)}'
+                      f"（snapshot={snap.get('name') or snap.get('error')}；"
+                      '服务端回滚请使用 Qdrant 快照恢复）')
+            else:
+                print(f'- 更新前备份: {os.path.basename(backup)}（--rollback latest 可恢复）')
         print(f'- 检索探针: {"PASS" if probe_ok else "未运行"}')
         print(f'- 历史已写入: {os.path.join(index_dir, HISTORY_FILENAME)}')
     return 0

@@ -53,7 +53,7 @@ def parse_model_spec(item: str) -> tuple[str, str]:
         provider, model = "ollama", item
     provider = provider.strip().lower()
     model = model.strip()
-    if provider not in ("ollama", "openai"):
+    if provider not in ("ollama", "openai", "vllm"):
         raise ValueError(f"不支持的模型 provider: {provider}")
     if not model:
         raise ValueError(f"模型名不能为空: {item}")
@@ -108,6 +108,21 @@ def build_llm(provider: str, model: str):
             model=model or settings.OPENAI_MODEL,
             base_url=settings.OPENAI_BASE_URL,
             api_key=settings.OPENAI_API_KEY,
+            temperature=0.0,
+            timeout=120.0,
+        )
+    if provider == "vllm":
+        from langchain_openai import ChatOpenAI
+
+        base_url = (
+            settings.VLLM_BASE_URL_4B
+            if "4b" in (model or "").lower()
+            else settings.VLLM_BASE_URL_8B
+        )
+        return ChatOpenAI(
+            model=model or settings.LLM_MODEL,
+            base_url=base_url,
+            api_key=settings.VLLM_API_KEY,
             temperature=0.0,
             timeout=120.0,
         )

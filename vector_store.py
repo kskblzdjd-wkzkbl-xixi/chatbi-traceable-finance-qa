@@ -24,13 +24,26 @@ def configured_backend(default: str = BACKEND_AUTO) -> str:
     return (os.getenv('CHATBI_VECTOR_BACKEND', default) or default).strip().lower()
 
 
+def _qdrant_server_mode() -> bool:
+    try:
+        import settings
+    except Exception:
+        return False
+    return bool((getattr(settings, 'QDRANT_URL', '') or '').strip())
+
+
 def qdrant_index_ready(qdrant_dir: str) -> bool:
-    """Qdrant 索引是否可用于检索（manifest 存在 + 本地持久化目录存在）。"""
+    """Qdrant 索引是否可用于检索。
+
+    本地模式：manifest 存在 + qdrant_data 持久化目录存在；
+    Server 模式（settings.QDRANT_URL 已配置）：只要求 manifest 存在（集合在远端，不依赖本地 qdrant_data）。
+    """
     if not qdrant_dir:
         return False
     manifest = os.path.join(qdrant_dir, 'index_manifest.json')
-    data_dir = os.path.join(qdrant_dir, QDRANT_SUBDIR)
-    if not (os.path.exists(manifest) and os.path.isdir(data_dir)):
+    if not os.path.exists(manifest):
+        return False
+    if not _qdrant_server_mode() and not os.path.isdir(os.path.join(qdrant_dir, QDRANT_SUBDIR)):
         return False
     try:
         import json
@@ -79,11 +92,12 @@ class QdrantVectorStore:
     """与 LangChain FAISS store 对齐的最小检索接口（similarity_search / with_score）。"""
 
     def __init__(self, qdrant_dir: str, embeddings, collection: str = None):
-        from qdrant_client import QdrantClient
+        import qdrant_index
         self.qdrant_dir = qdrant_dir
         self.embeddings = embeddings
         self.collection = collection or manifest_collection(qdrant_dir)
-        self.client = QdrantClient(path=os.path.join(qdrant_dir, QDRANT_SUBDIR))
+        # 统一走 qdrant_index.open_client：QDRANT_URL 配置时连 Server，否则使用本地持久化目录
+        self.client = qdrant_index.open_client(qdrant_dir)
 
     @staticmethod
     def _to_doc(payload: dict) -> Document:

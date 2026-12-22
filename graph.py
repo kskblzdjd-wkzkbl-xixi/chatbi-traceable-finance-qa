@@ -123,12 +123,19 @@ class FinanceState(TypedDict):
     sql_columns: list       # SQL 结果列名
     sql_row_count: int      # SQL 执行结果总行数
 def _build_llm():
-    # LLM 适配层：provider=openai 走 OpenAI 兼容接口（延迟导入，默认 ollama 不依赖 langchain-openai）
+    # LLM 适配层：provider=openai/vllm 走 OpenAI 兼容接口（延迟导入，默认 ollama 不依赖 langchain-openai）
     if settings.LLM_PROVIDER == 'openai':
         from langchain_openai import ChatOpenAI
         return ChatOpenAI(model=settings.OPENAI_MODEL,
                           base_url=settings.OPENAI_BASE_URL,
                           api_key=settings.OPENAI_API_KEY,
+                          temperature=0.1,
+                          timeout=180.0)
+    if settings.LLM_PROVIDER == 'vllm':
+        from langchain_openai import ChatOpenAI
+        return ChatOpenAI(model=settings.LLM_MODEL,
+                          base_url=settings.VLLM_BASE_URL,
+                          api_key=settings.VLLM_API_KEY,
                           temperature=0.1,
                           timeout=180.0)
     return ChatOllama(model=MODEL, base_url=OLLAMA, temperature=0.1, client_kwargs={'timeout': 180.0})

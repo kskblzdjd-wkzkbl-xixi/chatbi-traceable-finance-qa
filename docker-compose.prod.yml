@@ -1,0 +1,353 @@
+# CHATBI 生产部署模板（目标架构；默认本地开发请仍用 docker-compose.yml）
+# ============================================================================
+# 重要声明：
+#   - 本文件是目标生产蓝图模板，未在真实 GPU / Docker / 域名 TLS 环境验证过；
+#   - 当前仓库代码仍是单进程单 worker + 进程内 queue.Queue + SQLite 状态库，
+#     app 多副本/多 worker、MySQL 队列 + 独立 worker 池、Redis 角色、vLLM/Qdrant Server
+#     适配需要并行代码迁移与压测后才能按本模板上线；
+#   - 使用前：cp .env.prod.example .env.prod && chmod 600 .env.prod，替换全部 CHANGE_ME_*；
+#   - Compose 的 ${VAR} 插值默认读项目根 .env，不自动读 .env.prod；执行时请统一带 --env-file：
+#     docker compose --env-file .env.prod -f docker-compose.prod.yml <command>
+#   - 模型镜像 tag / 模型名 / GPU 配置为示例，需按实际驱动、显卡显存和合规要求验证并固定版本；
+#   - 所有调试端口只绑 127.0.0.1；公网只暴露 nginx 的 80/443。
+# ============================================================================
+name: chatbi-prod
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  # -------------------------------------------------------------------------
+  # 1. 数据层：MySQL 8.4（业务表 + 公开 ADS + schema v2；(目标)状态表）
+  # -------------------------------------------------------------------------
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env.prod 设置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME:-finance_chatbi}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_as_cs
+      - --default-time-zone=+08:00
+    volumes:
+      - mysql_data:/var/lib/mysql
+    ports:
+      # 仅宿主回环调试；不需要宿主机直连可注释
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - chatbi_backend
+    logging: *default-logging
+
+  # -------------------------------------------------------------------------
+  # 2. 向量库：Qdrant Server（目标；当前代码 Qdrant Server 适配待合入，本地模式走挂载目录）
+  # -------------------------------------------------------------------------
+  qdrant:
+    image: qdrant/qdrant:latest   # 生产必须固定版本；模板未验证具体 tag
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?请在 .env.prod 设置 QDRANT_API_KEY}
+      QDRANT__SERVICE__READ_ONLY_API_KEY: ${QDRANT_READ_ONLY_API_KEY:-}
+      QDRANT__LOG_LEVEL: INFO
+    volumes:
+      - qdrant_data:/qdrant/storage
+    ports:
+      # 仅宿主回环调试；生产建议去掉 ports，仅容器内网访问
+      - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
+      - "127.0.0.1:${QDRANT_GRPC_PORT:-6334}:6334"
+    healthcheck:
+      # 模板未验证 qdrant 镜像内是否具备 bash；若失败改用该镜像自带探针或外部探测
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - chatbi_backend
+    logging: *default-logging
+
+  # -------------------------------------------------------------------------
+  # 3. 模型服务：vLLM Qwen3-8B（主 LLM / 多 Agent 执行复核之一；需 GPU）
+  # -------------------------------------------------------------------------
+  vllm-qwen3-8b:
+    # 模板：镜像 tag、模型权重与显存参数未在目标 GPU 环境验证
+    image: vllm/vllm-openai:latest
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    command:
+      - --model
+      - ${VLLM_MODEL_8B:-Qwen/Qwen3-8B}
+      - --served-model-name
+      - qwen3-8b
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --api-key
+      - ${VLLM_API_KEY:?请在 .env.prod 设置 VLLM_API_KEY}
+      - --max-model-len
+      - "8192"
+      # 按显存/卡数调整；多卡可启用 tensor-parallel-size
+      # - --tensor-parallel-size
+      # - "1"
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+    ports:
+      # 调试端口仅绑定回环；app 通过内网访问 vllm-qwen3-8b:8000
+      - "127.0.0.1:${VLLM_8B_PORT:-8001}:8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      # vLLM OpenAI 兼容服务 /health；镜像是否有 python3 需按实际镜像验证
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 300s
+    networks:
+      - chatbi_backend
+    logging: *default-logging
+
+  # -------------------------------------------------------------------------
+  # 4. 模型服务：vLLM Qwen3-4B（可选，profile=vllm-4b；多 Agent 第二执行模型）
+  # 说明：默认不启动；`docker compose --profile vllm-4b ... up` 启用。
+  #       需要第二张 GPU 或确认与 8B 共存显存足够；模板未验证。
+  # -------------------------------------------------------------------------
+  vllm-qwen3-4b:
+    profiles: ["vllm-4b"]
+    image: vllm/vllm-openai:latest
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    command:
+      - --model
+      - ${VLLM_MODEL_4B:-Qwen/Qwen3-4B}
+      - --served-model-name
+      - qwen3-4b
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --api-key
+      - ${VLLM_API_KEY:?请在 .env.prod 设置 VLLM_API_KEY}
+      - --max-model-len
+      - "8192"
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+    ports:
+      - "127.0.0.1:${VLLM_4B_PORT:-8002}:8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 300s
+    networks:
+      - chatbi_backend
+    logging: *default-logging
+
+  # -------------------------------------------------------------------------
+  # 5. Embedding：Xinference bge-m3（OpenAI 兼容 /v1；模型需在服务启动后 launch）
+  # -------------------------------------------------------------------------
+  xinference:
+    # 模板：镜像 tag/启动命令需按 Xinference 版本文档核对；GPU 或 CPU 均可尝试
+    image: xprobe/xinference:latest
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    command: ["xinference-local", "--host", "0.0.0.0", "--port", "9997"]
+    volumes:
+      - xinference_data:/root/.xinference
+    ports:
+      - "127.0.0.1:${XINFERENCE_PORT:-9997}:9997"
+    # 如需 GPU 加速 Embedding，取消下面注释（需 nvidia-container-toolkit）：
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:9997/v1/models', timeout=5)\""]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 60s
+    networks:
+      - chatbi_backend
+    logging: *default-logging
+    # 启动后需注册/启动 bge-m3（embedding）模型，示例（在容器内或通过 API）：
+    #   xinference launch --model-name bge-m3 --model-type embedding --model-uid bge-m3
+    # 并用 GET http://127.0.0.1:9997/v1/models 验证模型已就绪。
+
+  # -------------------------------------------------------------------------
+  # 6. API 服务：FastAPI（当前单进程单 worker；目标无状态多副本 + 共享状态/队列）
+  # -------------------------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: chatbi-app:${CHATBI_IMAGE_TAG:-prod}
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      # 容器内固定监听地址与内部服务 DNS（覆盖 .env.prod 里可能的本地开发值）
+      CHATBI_HOST: 0.0.0.0
+      PORT: "8000"
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      QDRANT_URL: http://qdrant:6333
+      VLLM_BASE_URL: http://vllm-qwen3-8b:8000/v1
+      VLLM_BASE_URL_8B: http://vllm-qwen3-8b:8000/v1
+      VLLM_BASE_URL_4B: http://vllm-qwen3-4b:8000/v1
+      EMBED_BASE_URL: http://xinference:9997/v1
+      # Ollama 回退跑在宿主机（或另起容器后改写）；需在 Ollama 准备 qwen3:8b / bge-m3 / qwen3:4b
+      OLLAMA_URL: http://host.docker.internal:11434
+      # 过渡期 SQLite 状态库路径（命名卷 app_data）
+      CHATBI_STATE_DB: /app/data/chatbi.sqlite
+    # 当前 server.py 在导入时启动单 worker 线程且使用进程内队列/内存 job 索引；
+    # 在 MySQL 状态/队列迁移完成前，不要改成 `uvicorn --workers N` 或直接多副本扩容。
+    command: ["python", "server.py"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - app_data:/app/data
+      # FAISS 基线与本地 Qdrant 回退目录只读挂载；Qdrant Server 模式上线后按实际切换
+      - ./rag_index:/app/rag_index:ro
+      - ./rag_index_qdrant:/app/rag_index_qdrant:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    ports:
+      # 仅宿主回环调试；公网通过 nginx 访问
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    healthcheck:
+      # HTTP 200 只表示进程可服务；依赖异常时响应体 status=degraded，需另看 /api/health checks
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=10)"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 90s
+    networks:
+      - chatbi_edge
+      - chatbi_backend
+    logging: *default-logging
+
+  # -------------------------------------------------------------------------
+  # 7. 目标 worker 服务（占位说明，当前不可直接启用）
+  # -------------------------------------------------------------------------
+  # worker:
+  #   build: .
+  #   image: chatbi-app:${CHATBI_IMAGE_TAG:-prod}
+  #   env_file: [.env.prod]
+  #   command: ["python", "-m", "chatbi_worker"]   # 需先实现：从 MySQL jobs 表领取任务/租约/重试
+  #   environment:
+  #     DB_HOST: mysql
+  #     CHATBI_STATE_BACKEND: mysql
+  #     CHATBI_WORKER_CONCURRENCY: "${CHATBI_WORKER_CONCURRENCY:-2}"
+  #   depends_on:
+  #     mysql: {condition: service_healthy}
+  #   networks: [chatbi_backend]
+  #
+  # 设计要点（需代码迁移 + 压测）：jobs 状态/租约/心跳/重试/死信落 MySQL；API 只入队与查结果，
+  # worker 池独立水平扩容；会话 checkpointer 换共享存储；替换当前 server.py 的进程内 queue.Queue。
+
+  # -------------------------------------------------------------------------
+  # 8. 边缘代理：Nginx（TLS 终止、限流、/metrics 内网限制、人工确认台保护）
+  # -------------------------------------------------------------------------
+  nginx:
+    # 生产固定版本；模板未验证该 tag 在当前环境可用性
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${NGINX_HTTP_PORT:-80}:80"
+      # 配置真实 TLS 证书并启用 deploy/nginx.conf 的 443 server 后再开放：
+      # - "${NGINX_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # 真实证书与 htpasswd 由运维注入（不要入库）：
+      # - ./deploy/certs:/etc/nginx/certs:ro
+      # - ./deploy/.htpasswd_chatbi:/etc/nginx/.htpasswd_chatbi:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - chatbi_edge
+    logging: *default-logging
+
+  # -------------------------------------------------------------------------
+  # 9. Redis（可选 profile=redis；当前代码未接入，未来可用于限流/会话缓存/队列协调）
+  # -------------------------------------------------------------------------
+  redis:
+    profiles: ["redis"]
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?启用 redis profile 时请在 .env.prod 设置 REDIS_PASSWORD}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redis_data:/data
+    ports:
+      # 仅宿主回环调试；生产可去掉
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - chatbi_backend
+    logging: *default-logging
+
+networks:
+  # 边缘网络：nginx <-> app；app 通过此网络具备到外部 DeepSeek API 的出网能力
+  chatbi_edge:
+    driver: bridge
+  # 内部网络：mysql / qdrant / vllm / xinference / redis 仅内网可达，不直接暴露
+  chatbi_backend:
+    driver: bridge
+    internal: true
+
+volumes:
+  mysql_data:
+  qdrant_data:
+  app_data:
+  hf_cache:
+  xinference_data:
+  redis_data:
