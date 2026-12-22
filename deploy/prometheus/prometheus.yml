@@ -12,6 +12,16 @@ global:
 rule_files:
   - /etc/prometheus/alerts.yml
 
+# 告警推送到 Alertmanager（compose 内网服务名 alertmanager；需与 deploy/alertmanager.compose.yml 一起启用）
+# Prometheus 不展开 YAML 环境变量；如需改为其他地址，请在受控配置管理中替换或追加 static_configs。
+alerting:
+  alertmanagers:
+    - scheme: http
+      timeout: 10s
+      static_configs:
+        - targets:
+            - alertmanager:9093
+
 scrape_configs:
   - job_name: chatbi-app
     metrics_path: /metrics

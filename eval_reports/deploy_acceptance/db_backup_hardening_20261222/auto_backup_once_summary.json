@@ -1,0 +1,26 @@
+{
+  "ok": true,
+  "started_at": "2026-12-22T18:50:21+08:00",
+  "finished_at": "2026-12-22T18:50:22+08:00",
+  "duration_seconds": 1.292,
+  "source_db": "finance_chatbi",
+  "host": "127.0.0.1",
+  "port": 3306,
+  "user": "chatbi_app",
+  "method": "mysqldump",
+  "tool": "mysqldump  Ver 8.4.9 for Win64 on x86_64 (MySQL Community Server - GPL)",
+  "backup_file": {
+    "path": "C:\\Users\\26647\\AppData\\Local\\Temp\\chatbi_db_hardening_20261222\\auto_backups_verify\\finance_chatbi_auto_20261222_185021.sql",
+    "name": "finance_chatbi_auto_20261222_185021.sql",
+    "size_bytes": 2135645,
+    "sha256": "b1cd93f3303db8d20fc7368f67a768b885a27327b6ee1203eb23e2f0c0b05539"
+  },
+  "meta_path": "C:\\Users\\26647\\AppData\\Local\\Temp\\chatbi_db_hardening_20261222\\auto_backups_verify\\finance_chatbi_auto_20261222_185021.sql.meta.json",
+  "totals": {
+    "tables": 35,
+    "views": 3,
+    "rows": 23284
+  },
+  "keep": 2,
+  "pruned_files": []
+}

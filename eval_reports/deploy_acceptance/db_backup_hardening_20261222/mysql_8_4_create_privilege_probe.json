@@ -1,0 +1,24 @@
+{
+  "mysql_version": "8.4.9",
+  "probe_account": "chatbi_probe_nocreate@localhost",
+  "probe_grants": [
+    "SELECT",
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "ON finance_chatbi.jobs"
+  ],
+  "results": {
+    "create_table_if_not_exists_existing_without_create_grant": {
+      "ok": false,
+      "errno": 1142,
+      "error": "(1142, \"CREATE command denied to user 'chatbi_probe_nocreate'@'localhost' for table 'jobs'\")"
+    },
+    "create_table_if_not_exists_new_without_create_grant": {
+      "ok": false,
+      "errno": 1142,
+      "error": "(1142, \"CREATE command denied to user 'chatbi_probe_nocreate'@'localhost' for table 'chatbi_probe_tmp'\")"
+    }
+  },
+  "conclusion": "MySQL 8.4 即使表已存在，CREATE TABLE IF NOT EXISTS 仍检查 CREATE 权限(1142)；因此 CHATBI_STATE_BACKEND=mysql 时 server 启动 state_store.init_db() 需要账号具备库级 CREATE，否则启动失败。该权限不授予 DROP/ALTER，不能删除或修改既有业务表。"
+}

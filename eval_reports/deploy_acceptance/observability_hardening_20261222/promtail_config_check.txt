@@ -1,0 +1,3 @@
+﻿Valid config file! No syntax issues found
+
+EXIT_CODE=0

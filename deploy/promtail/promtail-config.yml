@@ -1,0 +1,56 @@
+# CHATBI Promtail 最小生产配置模板（采集宿主 Docker json-file 容器日志并推送至 Loki）
+# 挂载位置：容器内 /etc/promtail/promtail-config.yml（由 deploy/logging.compose.yml 只读挂载）
+# 说明：
+#   - 通过只读 docker.sock 做 Docker 服务发现，仅保留 compose 项目 chatbi-prod 的容器日志（按项目过滤，避免混入其他栈）。
+#   - 需要同时只读挂载宿主 /var/lib/docker/containers；Loki 地址为内网服务名 http://loki:3100。
+#   - 安全边界：docker.sock 只读挂载仍等同宿主 Docker API 权限；若合规禁止，改用 docker-socket-proxy，
+#     或去掉 docker_sd_configs 改为 static_configs 仅挂载 /var/lib/docker/containers（需自行补容器名标签）。
+#   - Docker Desktop（Windows/macOS）宿主日志不在 VM 的 /var/lib/docker/containers，需在 Linux 生产/虚拟机验证。
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /var/lib/promtail/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+    # 仅内网调用；保留本地重试与背压，避免 Loki 短暂不可用时丢失游标
+    backoff_config:
+      min_period: 500ms
+      max_period: 5m
+      max_retries: 10
+
+scrape_configs:
+  - job_name: chatbi-docker
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 10s
+    relabel_configs:
+      # 仅采集 chatbi-prod 项目容器（与 docker-compose.prod.yml 的 name: chatbi-prod 对齐）
+      - action: keep
+        source_labels: ['__meta_docker_container_label_com_docker_compose_project']
+        regex: 'chatbi-prod'
+      - source_labels: ['__meta_docker_container_name']
+        regex: '/(.*)'
+        target_label: 'container'
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_service']
+        target_label: 'service'
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_project']
+        target_label: 'project'
+      - source_labels: ['__meta_docker_container_log_stream']
+        target_label: 'stream'
+    pipeline_stages:
+      # Docker json-file 每行是 {"log":"...","stream":"stdout","time":"..."}
+      - json:
+          expressions:
+            output: log
+            stream: stream
+            timestamp: time
+      - timestamp:
+          source: timestamp
+          format: RFC3339Nano
+      - labels:
+          stream:
+      - output:
+          source: output

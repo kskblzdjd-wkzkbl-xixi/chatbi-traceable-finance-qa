@@ -1,0 +1,15 @@
+[{
+    "endsAt":  "2026-12-22T11:31:32Z",
+    "labels":  {
+                   "alertname":  "ChatbiQueueDepthHigh",
+                   "rule":  "hardening_routing_test",
+                   "service":  "chatbi",
+                   "severity":  "warning"
+               },
+    "generatorURL":  "http://127.0.0.1:19090/graph",
+    "startsAt":  "2026-12-22T11:01:32Z",
+    "annotations":  {
+                        "summary":  "inhibit target test",
+                        "description":  "Temporary local verification only; placeholder receivers must not send external notifications."
+                    }
+}]

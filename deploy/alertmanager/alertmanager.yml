@@ -1,0 +1,68 @@
+# CHATBI Alertmanager 最小生产配置模板
+# 挂载位置：容器内 /etc/alertmanager/alertmanager.yml（由 deploy/alertmanager.compose.yml 只读挂载）
+# 安全说明：
+#   - 本文件不含任何真实 Token/Webhook URL/邮箱口令；默认 receiver 指向本机不可达占位地址，
+#     仅用于配置校验与冒烟，不会向公网发送通知。
+#   - Alertmanager 不直接展开 YAML 中的环境变量；生产启用真实通知时，请由运维通过
+#     配置管理/密钥注入（如外部模板渲染、挂载只读覆盖文件）替换占位值，且不要提交到 Git。
+#   - 企业微信/飞书/钉钉等 HTTP 通知需先经各自 webhook 网关/适配器转换为 Alertmanager webhook JSON；
+#     邮件通道示例见文件末尾注释。
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: chatbi-default-webhook
+  group_by: ['alertname', 'severity', 'service']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # critical 更快分组/更短重复间隔，独立 receiver 便于分别替换通知地址
+    - matchers:
+        - severity="critical"
+      receiver: chatbi-critical-webhook
+      group_wait: 10s
+      group_interval: 2m
+      repeat_interval: 1h
+      continue: false
+
+inhibit_rules:
+  # 抓取目标整体不可达时，抑制同一 service 的其他应用规则告警，避免告警风暴
+  - source_matchers:
+      - alertname="ChatbiTargetDown"
+    target_matchers:
+      - alertname=~"Chatbi.*"
+    equal: ['service']
+  # 同一告警名+服务已有 critical 时抑制 warning
+  - source_matchers:
+      - severity="critical"
+    target_matchers:
+      - severity="warning"
+    equal: ['alertname', 'service']
+
+receivers:
+  # 占位 webhook：指向本机丢弃端口，不产生外网请求；生产替换为真实通知网关地址或 url_file 密钥文件
+  - name: chatbi-default-webhook
+    webhook_configs:
+      - url: 'http://127.0.0.1:9/chatbi-alert-placeholder'
+        send_resolved: true
+        max_alerts: 0
+
+  - name: chatbi-critical-webhook
+    webhook_configs:
+      - url: 'http://127.0.0.1:9/chatbi-alert-critical-placeholder'
+        send_resolved: true
+        max_alerts: 0
+
+  # 邮件通知示例（按需取消注释并把 route.receiver 指向 chatbi-email；占位值必须由运维替换）：
+  # - name: chatbi-email
+  #   email_configs:
+  #     - to: 'CHANGE_ME_OPS_EMAIL@example.com'
+  #       from: 'chatbi-alerts@example.com'
+  #       smarthost: 'smtp.example.com:587'
+  #       auth_username: 'CHANGE_ME_SMTP_USER'
+  #       auth_password: 'CHANGE_ME_SMTP_PASSWORD'
+  #       require_tls: true
+  #       send_resolved: true
+  #       headers:
+  #         Subject: '[CHATBI] {{ template "email.default.subject" . }}'

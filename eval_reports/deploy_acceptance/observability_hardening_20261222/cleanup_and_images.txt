@@ -1,0 +1,24 @@
+﻿=== Images used by verification ===
+grafana/loki:3.2.1 157MB
+grafana/promtail:3.2.1 267MB
+prom/alertmanager:v0.27.0 106MB
+=== Temporary chatbi containers (expect none) ===
+NONE
+=== Local listeners on 19093/13100 (expect none) ===
+NONE
+=== Running containers count and names (context only, not modified) ===
+rag-milvus
+rag-etcd
+rag-minio
+docker-api-1
+docker-worker-1
+docker-agent_backend-1
+docker-plugin_daemon-1
+docker-api_websocket-1
+docker-worker_beat-1
+docker-sandbox-1
+docker-web-1
+docker-db_postgres-1
+docker-local_sandbox-1
+docker-redis-1
+docker-weaviate-1
