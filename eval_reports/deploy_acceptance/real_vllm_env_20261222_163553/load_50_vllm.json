@@ -1,0 +1,184 @@
+{
+  "schema": "chatbi.load_test.v1",
+  "label": "vllm_50",
+  "base_url": "http://127.0.0.1:8010",
+  "started_at": "2026-12-22T17:49:26",
+  "finished_at": "2026-12-22T17:51:01",
+  "duration_s": 95.243,
+  "config": {
+    "concurrency": 50,
+    "total": 50,
+    "timeout_s": 300.0,
+    "poll_interval_s": 0.5
+  },
+  "questions": [
+    {
+      "question": "2026年二季度服务类收款合同税额合计多少？",
+      "category": "sql"
+    },
+    {
+      "question": "对甲签证为什么要三方确认？",
+      "category": "rag"
+    },
+    {
+      "question": "2024财年联邦合同金额最高的授予机构是谁？",
+      "category": "public_ads"
+    }
+  ],
+  "counts": {
+    "total": 50,
+    "submit_accepted": 50,
+    "submit_rejected": 0,
+    "submit_error": 0,
+    "done": 50,
+    "job_error": 0,
+    "timeout": 0,
+    "poll_error": 0,
+    "internal_error": 0,
+    "success": 50,
+    "failed": 0
+  },
+  "submit_http_status_counts": {
+    "200": 50
+  },
+  "rejected_by_status": {},
+  "job_status_counts": {
+    "done": 50
+  },
+  "success_rate": 1.0,
+  "latency_s": {
+    "submit": {
+      "count": 50,
+      "min": 0.144,
+      "p50": 0.226,
+      "p95": 2.329,
+      "p99": 2.35,
+      "max": 2.358,
+      "mean": 1.101
+    },
+    "queue_wait": {
+      "count": 50,
+      "min": 0.089,
+      "p50": 43.211,
+      "p95": 86.389,
+      "p99": 90.57,
+      "max": 91.842,
+      "mean": 45.317
+    },
+    "e2e": {
+      "count": 50,
+      "min": 4.011,
+      "p50": 47.318,
+      "p95": 88.88,
+      "p99": 92.591,
+      "max": 93.077,
+      "mean": 48.24
+    }
+  },
+  "intent_counts": {
+    "sql": 33,
+    "rag": 17
+  },
+  "multi_agent": {
+    "present": 0,
+    "enabled": 0
+  },
+  "per_question": [
+    {
+      "question": "2026年二季度服务类收款合同税额合计多少？",
+      "category": "sql",
+      "attempted": 17,
+      "accepted": 17,
+      "done": 17,
+      "rejected": 0,
+      "submit_error": 0,
+      "job_error": 0,
+      "timeout": 0,
+      "poll_error": 0,
+      "submit": {
+        "count": 17,
+        "min": 0.144,
+        "p50": 0.226,
+        "p95": 2.317,
+        "p99": 2.323,
+        "max": 2.324,
+        "mean": 1.119
+      },
+      "e2e": {
+        "count": 17,
+        "min": 4.011,
+        "p50": 37.418,
+        "p95": 85.815,
+        "p99": 88.74,
+        "max": 89.471,
+        "mean": 43.231
+      }
+    },
+    {
+      "question": "对甲签证为什么要三方确认？",
+      "category": "rag",
+      "attempted": 17,
+      "accepted": 17,
+      "done": 17,
+      "rejected": 0,
+      "submit_error": 0,
+      "job_error": 0,
+      "timeout": 0,
+      "poll_error": 0,
+      "submit": {
+        "count": 17,
+        "min": 0.151,
+        "p50": 0.225,
+        "p95": 2.323,
+        "p99": 2.351,
+        "max": 2.358,
+        "mean": 1.066
+      },
+      "e2e": {
+        "count": 17,
+        "min": 9.209,
+        "p50": 51.494,
+        "p95": 88.943,
+        "p99": 91.456,
+        "max": 92.084,
+        "mean": 51.191
+      }
+    },
+    {
+      "question": "2024财年联邦合同金额最高的授予机构是谁？",
+      "category": "public_ads",
+      "attempted": 16,
+      "accepted": 16,
+      "done": 16,
+      "rejected": 0,
+      "submit_error": 0,
+      "job_error": 0,
+      "timeout": 0,
+      "poll_error": 0,
+      "submit": {
+        "count": 16,
+        "min": 0.153,
+        "p50": 0.231,
+        "p95": 2.334,
+        "p99": 2.34,
+        "max": 2.341,
+        "mean": 1.118
+      },
+      "e2e": {
+        "count": 16,
+        "min": 22.102,
+        "p50": 48.328,
+        "p95": 85.485,
+        "p99": 91.559,
+        "max": 93.077,
+        "mean": 50.426
+      }
+    }
+  ],
+  "error_samples": [],
+  "notes": [
+    "queue_wait 为提交成功到首次观测到 running（或直接观测到 done）的估算，精度受 poll-interval 影响",
+    "e2e 仅统计 status=done 的任务，从提交请求开始到轮询观测到终态",
+    "429/503 记为 rejected（受控拒绝），不自动重试；未加 --fail-on-error 时不影响退出码"
+  ]
+}

@@ -47,6 +47,7 @@ def test_graph_build_llm_vllm_uses_vllm_settings(monkeypatch):
         "api_key": "vllm-key",
         "temperature": 0.1,
         "timeout": 180.0,
+        "extra_body": {"chat_template_kwargs": {"enable_thinking": False}},
     }
 
 

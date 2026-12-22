@@ -1,0 +1,184 @@
+{
+  "status": "done",
+  "result": {
+    "answer": "2402.49",
+    "source": "SQL查询 1 行",
+    "intent": "sql",
+    "sql": "SELECT SUM(tax_amount) FROM contract_tb WHERE source_month = '2026Q2' AND contract_type='服务'",
+    "provenance": {
+      "metric": "税额",
+      "definition": "合同税额（含税金额 × 税率），取自 contract_tb.tax_amount",
+      "formula": "SUM(contract_tb.tax_amount)",
+      "source_table": "contract_tb",
+      "owner": "税务",
+      "updated": "2026-12-19",
+      "data_as_of": "2026-08-31",
+      "data_batch": "sqlslice-afe2474b49fb"
+    },
+    "sources": [],
+    "db_rows": [
+      [
+        "2402.49"
+      ]
+    ],
+    "db_columns": [
+      "SUM(tax_amount)"
+    ],
+    "db_row_count": 1,
+    "multi_agent": {
+      "enabled": true,
+      "framework": "financial_qa_multi_agent_v1",
+      "plan": {
+        "question": "2026年二季度服务类收款合同税额合计多少？",
+        "intent": "sql",
+        "framework": "financial_qa_multi_agent_v1",
+        "steps": [
+          {
+            "agent": "rag_retriever",
+            "purpose": "检索并锁定“服务类收款合同”的分类口径、“税额”字段定义、2026年二季度起止日期及可用只读数据表/视图说明。"
+          },
+          {
+            "agent": "human_review",
+            "purpose": "在服务类合同分类或税额口径不唯一时进行人工确认，明确统计范围、税额口径和币种处理。"
+          },
+          {
+            "agent": "sql_generator",
+            "purpose": "在只读白名单范围内生成SQL，按收款合同、服务类标识及二季度时间范围过滤，汇总税额；不编造字段或数值。"
+          },
+          {
+            "agent": "verifier_models",
+            "purpose": "校验SQL口径、过滤条件、时间边界、税额聚合、空值/重复及币种处理，并交叉核对查询证据。"
+          }
+        ],
+        "required_checks": [
+          "sql_readonly_whitelist",
+          "db_execution_truth",
+          "number_grounding",
+          "evidence_coverage",
+          "deterministic_rule",
+          "multi_model_consistency",
+          "human_confirmation"
+        ],
+        "risk_notes": [
+          "“服务类收款合同”可能需依据合同类型、科目或业务标签定义，若口径不唯一应先人工确认。",
+          "“税额”需明确含税/不含税、币种及汇总字段，避免混币、空值或重复计数。",
+          "二季度边界应依据检索到的日期字段口径处理，不得凭猜测改变统计范围。",
+          "仅输出SQL执行可验证结果，不得编造数字。"
+        ],
+        "planner_source": "llm"
+      },
+      "deterministic_checks": [
+        {
+          "name": "answer_present",
+          "passed": true,
+          "detail": "回答非空"
+        },
+        {
+          "name": "source_present",
+          "passed": true,
+          "detail": "SQL查询 1 行"
+        },
+        {
+          "name": "sql_present",
+          "passed": true,
+          "detail": "SQL 已生成"
+        },
+        {
+          "name": "db_execution_truth",
+          "passed": true,
+          "detail": "数字来自数据库执行结果（证据行=1）"
+        },
+        {
+          "name": "human_confirmation",
+          "passed": false,
+          "detail": "高风险/关键数字，需要用户确认"
+        }
+      ],
+      "deterministic_pass": true,
+      "reviewers": [
+        {
+          "model": "vllm/chatbi-qwen3-4b-awq",
+          "verdict": "pass",
+          "numeric_issue": false,
+          "reasons": [
+            "回答中的数字2402.49与SQL执行结果中的SUM(tax_amount)一致，符合数据库执行结果行的真值口径。"
+          ],
+          "suggested_fix": "无需修改，数字与证据一致。"
+        },
+        {
+          "model": "vllm/chatbi-qwen3-4b-awq",
+          "verdict": "pass",
+          "numeric_issue": false,
+          "reasons": [
+            "回答中的数字2402.49与SQL执行结果中的SUM(tax_amount)一致，符合数据库执行结果行的真值口径。"
+          ],
+          "suggested_fix": "无需修改，数字与证据一致。"
+        }
+      ],
+      "supervisor": {
+        "model": "openai/deepseek-flash",
+        "verdict": "pass",
+        "reasons": [
+          "回答数字2402.49与SQL执行结果SUM(tax_amount)=2402.49一致，数字有依据。",
+          "SQL按source_month='2026Q2'和contract_type='服务'过滤，符合问题中的二季度及服务类合同口径；contract_tb为收款合同台账，无需追加“收款”标识过滤。",
+          "确定性检查通过，两个执行模型复核均为pass且无数字分歧或未解释疑点，未发现权限、审批或口径违规。"
+        ],
+        "suggested_fix": "无需修改。"
+      },
+      "rounds": [
+        {
+          "round": 1,
+          "verdict": "pass",
+          "reason": "规划-执行-审查一致通过",
+          "feedback": "",
+          "executor_reviews": [
+            {
+              "model": "vllm/chatbi-qwen3-4b-awq",
+              "verdict": "pass",
+              "numeric_issue": false,
+              "reasons": [
+                "回答中的数字2402.49与SQL执行结果中的SUM(tax_amount)一致，符合数据库执行结果行的真值口径。"
+              ],
+              "suggested_fix": "无需修改，数字与证据一致。"
+            },
+            {
+              "model": "vllm/chatbi-qwen3-4b-awq",
+              "verdict": "pass",
+              "numeric_issue": false,
+              "reasons": [
+                "回答中的数字2402.49与SQL执行结果中的SUM(tax_amount)一致，符合数据库执行结果行的真值口径。"
+              ],
+              "suggested_fix": "无需修改，数字与证据一致。"
+            }
+          ],
+          "supervisor": {
+            "model": "openai/deepseek-flash",
+            "verdict": "pass",
+            "reasons": [
+              "回答数字2402.49与SQL执行结果SUM(tax_amount)=2402.49一致，数字有依据。",
+              "SQL按source_month='2026Q2'和contract_type='服务'过滤，符合问题中的二季度及服务类合同口径；contract_tb为收款合同台账，无需追加“收款”标识过滤。",
+              "确定性检查通过，两个执行模型复核均为pass且无数字分歧或未解释疑点，未发现权限、审批或口径违规。"
+            ],
+            "suggested_fix": "无需修改。"
+          }
+        }
+      ],
+      "max_rounds": 2,
+      "models": {
+        "planner": "openai/deepseek-flash",
+        "executors": [
+          "vllm/chatbi-qwen3-4b-awq",
+          "vllm/chatbi-qwen3-4b-awq"
+        ],
+        "supervisor": "openai/deepseek-flash"
+      },
+      "consensus": "pass",
+      "verdict": "pass",
+      "requires_human": true,
+      "human_confirmation": "pending",
+      "reason": "规划-执行-审查一致通过（第 1 轮）",
+      "note": "LLM 复核不是数字真值；SQL 以数据库执行结果、RAG 以证据段、审批以确定性规则、高风险以人工确认为准",
+      "review_id": 1
+    }
+  }
+}

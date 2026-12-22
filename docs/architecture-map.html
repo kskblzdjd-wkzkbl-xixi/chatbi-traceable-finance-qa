@@ -400,7 +400,7 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
       </div>
       <div class="section-card">
         <h2>诚实边界（未做 / 不作为能力宣称）</h2>
-        <div class="callout red"><b>生产部署 / 运维 / 并发</b>：本地演示与验证环境仍为 Ollama 本机 / Qdrant 本地 / FastAPI 单进程；部署升级已启动（11 层 D0–D5），已完成真实 MySQL 状态后端/Qdrant Server/鉴权验收与 20 并发通过；50 并发端到端、真实 GPU/vLLM/Xinference、Nginx/Docker 实跑、可观测与恢复演练未完成，不冒充已上线。</div>
+        <div class="callout red"><b>生产部署 / 运维 / 并发</b>：本地默认仍保留 Ollama / Qdrant 本地 / FastAPI 单进程作为开发与回退基线；部署升级（11 层 D0–D5）已完成真实 MySQL 状态后端、Qdrant Server、鉴权、备份恢复、Nginx/Compose 配置、Prometheus/Grafana、共享检查点，以及 **真实 vLLM（Qwen3-4B-AWQ）** 的 quick 冒烟、20 并发 20/20、50 并发 50/50 与多 Agent 真实冒烟；真实 Qwen3-8B、Xinference bge-m3 服务与按 Xinference 重建索引、MySQL 多 worker+vLLM 联合并发、多 Agent 20/50 并发、整栈 Docker GPU Compose 仍未完成，不冒充已上线。</div>
         <div class="callout amber"><b>未做项</b>：Hive / Hadoop 集群；01/02/13 新数据自动接入、增量清洗与自动执行流水线；03 Spark 全量深度画像（已有 USAspending 合同全量 + SEC 8 ZIP 抽样）；07 的 59 别名真实人工确认与 2,068 条人工抽检；模型微调。</div>
         <div class="callout"><b>数据边界</b>：业务问答在线库为合成演示数据 + schema v2 合成切片；公开数据以 ADS 聚合小表参与问答，不冒充真实企业/客户数据；51 题是独立模型评分而非人工金标。</div>
       </div>
@@ -411,15 +411,15 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
   <section class="panel" id="panel-deploy">
     <div class="section-card">
       <h2>生产部署升级：与架构同精细的 11 层体系（D0–D5）</h2>
-      <p class="lead">目标：部署不再是“把服务跑起来”的最小闭环，而是每个架构层都有配置、健康检查、指标、日志、安全、失败降级、备份回滚和验收证据。当前已真实验收：MySQL 状态后端/20 并发、Qdrant Server、备份恢复演练、Nginx/Compose 配置实测、Prometheus 规则与抓取、Grafana 容器实跑、MySQL 共享检查点；50 并发端到端、真实 GPU/vLLM/Xinference、Alertmanager、整栈 Compose 仍待完成，不冒充已验证。</p>
+      <p class="lead">目标：部署不再是“把服务跑起来”的最小闭环，而是每个架构层都有配置、健康检查、指标、日志、安全、失败降级、备份回滚和验收证据。当前已真实验收：MySQL 状态后端/20 并发、Qdrant Server、备份恢复演练、Nginx/Compose 配置实测、Prometheus 规则与抓取、Grafana 容器实跑、MySQL 共享检查点，以及真实 vLLM（WSL + torch cu130 + vLLM 0.35，RTX 5070 Ti 12GB，Qwen3-4B-AWQ）：quick 冒烟、20 并发 20/20、50 并发 50/50、多 Agent 冒烟并触发人工确认；真实 Qwen3-8B、Xinference bge-m3、MySQL 多 worker+vLLM 联合并发、多 Agent 20/50 并发、Alertmanager、整栈 GPU Compose 仍待完成，不冒充已验证。</p>
       <table class="tbl">
         <tr><th>部署层</th><th>目标组件</th><th>职责 / 关键能力</th><th>当前状态（2026-12-22）</th></tr>
         <tr><td>L1 接入层</td><td>Nginx</td><td>TLS、反代、静态资源、限流、认证前置、<code>/metrics</code> 仅内网、访问/错误日志</td><td>容器实测通过：<code>nginx -t</code> 退出 0、反代/头透传/413、<code>/metrics</code> 非内网 403 内网 200、安全头、限流；默认模板 <code>/review</code> 未受网关鉴权，上线前须启用 Basic Auth+白名单</td></tr>
         <tr><td>L2 应用网关</td><td>FastAPI 无状态 API 多 worker</td><td>任务提交/轮询、审核 API、认证/RBAC、request_id 日志、健康/指标</td><td>单进程 13 端点可用；MySQL 共享检查点 <code>CHATBI_CHECKPOINT_BACKEND=mysql</code> 真实跨进程验证通过；未实起 2 API 副本压测</td></tr>
-        <tr><td>L3 任务编排</td><td>MySQL 任务队列 + 独立 Worker 池（Redis 可选）</td><td><code>FOR UPDATE SKIP LOCKED</code> 认领、幂等、超时/重试/死信、队列上限可配、优雅停机</td><td>真实 MySQL 通过：2/4 worker、租约/心跳/重启回收；20 并发 20/20 done；50 并发提交 50/50 接受、孤儿 0，但 300s 内仅 5/50 done（Ollama 吞吐瓶颈，未通过）</td></tr>
-        <tr><td>L4 模型推理</td><td>vLLM Qwen3-8B / Qwen3-4B、Xinference bge-m3、DeepSeek Flash 1214、Ollama 回退</td><td>主回答、双 executor 复核、规划/审查、embedding；并发/超时/重试/降级/费用</td><td>vLLM 适配 + 多 Agent <code>vllm/qwen3-8b|4b</code> 已实现并单测通过；真实 GPU/vLLM/Xinference 未联调</td></tr>
+        <tr><td>L3 任务编排</td><td>MySQL 任务队列 + 独立 Worker 池（Redis 可选）</td><td><code>FOR UPDATE SKIP LOCKED</code> 认领、幂等、超时/重试/死信、队列上限可配、优雅停机</td><td>真实 MySQL 通过：2/4 worker、租约/心跳/重启回收；20 并发 20/20 done；Ollama 基线 50 并发提交 50/50 接受、孤儿 0 但 300s 仅 5/50 done（未通过）；<b>vLLM Qwen3-4B-AWQ + SQLite 单 worker 下 20/20 与 50/50 均 done</b>（e2e P50 27.0s/47.3s）；MySQL 多 worker + vLLM 联合并发未测</td></tr>
+        <tr><td>L4 模型推理</td><td>vLLM Qwen3-8B / 4B-AWQ、Xinference bge-m3、DeepSeek Flash 1214、Ollama 回退</td><td>主回答、双 executor 复核、规划/审查、embedding；并发/超时/重试/降级/费用</td><td><b>真实 vLLM Qwen3-4B-AWQ 已验证</b>（WSL + torch cu130 + vLLM 0.35，TRITON_ATTN + TritonW4A16）：<code>LLM_PROVIDER=vllm</code> quick 冒烟通过、20/50 并发通过；多 Agent（DeepSeek Flash Planner/Supervisor + vLLM 执行/复核）真实冒烟通过并 <code>requires_human=true</code>、<code>review_id=1</code>；修复 Qwen3 thinking 与显存争抢；<b>Qwen3-8B、Xinference bge-m3 服务与重建未完成</b></td></tr>
         <tr><td>L5 向量检索</td><td>Qdrant Server</td><td>131 块索引、Server 连接、集合快照、重建/探针/回滚</td><td>真实 Docker Qdrant Server v1.21.0 通过：131 块/1024 维/payload 131 一致/检索 6/6 一致/Hit@1 19-20 MRR 0.975/noop；快照 1.56MB 在全新容器/新卷恢复 131/131 点通过</td></tr>
-        <tr><td>L6 数据持久</td><td>MySQL 业务 + ADS 5 表 + schema v2 + 状态/审核/检查点</td><td>只读账号、migration、备份；任务/审核/审计/检查点共享</td><td>业务/ADS/schema v2 已入 MySQL；状态 6 表真实 DDL 与连接池修复已验收；LangGraph 检查点仍 SqliteSaver，API 多实例共享待迁移</td></tr>
+        <tr><td>L6 数据持久</td><td>MySQL 业务 + ADS 5 表 + schema v2 + 状态/审核/检查点</td><td>只读账号、migration、备份；任务/审核/审计/检查点共享</td><td>业务/ADS/schema v2 已入 MySQL；状态 6 表真实 DDL 与连接池修复已验收；LangGraph 检查点已支持 <code>CHATBI_CHECKPOINT_BACKEND=mysql</code> 并通过真实跨进程读写（默认仍 sqlite）；最小权限只读 DB 账号待补</td></tr>
         <tr><td>L7 缓存协调</td><td>Redis（可选）</td><td>分布式限流/并发信号量、短期缓存、队列信号、审核通知；不存审计最终结论</td><td>compose profile 模板已写；代码未接入（可选）</td></tr>
         <tr><td>L8 人工确认</td><td>review.html + review API + MySQL review 表</td><td>认证 + RBAC（admin/finance 可决定，auditor 403）+ review_events 审计</td><td>审核台/RBAC/审计 + auth.py 身份绑定真实 17/17 断言通过（防 body 提权、409 重复决定）；Nginx/TLS/强制认证仍运维验收待完成</td></tr>
         <tr><td>L9 可观测</td><td>Prometheus + 日志 + 告警</td><td>队列深度、模型延迟/错误、DeepSeek 失败率、多 Agent 轮次、待审核、资源</td><td>Prometheus 6 条规则 <code>promtool</code> 通过并真实抓取到 <code>up=1</code> 等指标；Grafana 11.3.0 容器实跑通过（health 200、数据源/12 面板/代理 6 规则）；Alertmanager/通知未接</td></tr>
@@ -440,9 +440,9 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
       </div>
       <div class="section-card">
         <h2>当前完成 vs 待完成（诚实边界）</h2>
-        <div class="callout"><b>已真实通过：</b>MySQL 状态后端 6 表 DDL/2·4 worker/租约回收/quick 冒烟/鉴权 RBAC 17 项/20 并发 20-20 done；连接池修复 submit p50 10.4s→2.21s、50 并发提交 50-50 接受且孤儿 0；Docker Qdrant Server 131 块/检索 6-6 一致/MRR 0.975/noop/快照记录与回滚护栏；审核重复决定 409；MySQL 38-38 对象 23283 行、SQLite 8 表 46001 行、Qdrant 快照新容器 131 点恢复演练；Nginx -t/容器反代/指标内网限制/安全头/限流与 compose config；Prometheus promtool 6 规则+真实抓取；MySQL 共享检查点跨进程读写。</div>
-        <div class="callout amber"><b>仍待完成（阻塞生产验收）：</b>50 并发端到端（300s 仅 5-50 done，需 vLLM GPU 连续批处理）；真实 GPU/vLLM Qwen3-8B/4B 与 Xinference bge-m3 联调（WSL torch CPU、缺 libcudart.so.13、无权重）；Alertmanager/通知渠道；整栈 Docker Compose/GPU 实跑；自动定时备份/异地加密/联合恢复/生产回滚；Nginx 生产 TLS/域名/Basic Auth 与 env 按服务拆分；Ollama 自动回退；Redis 可选。</div>
-        <div class="callout red"><b>不宣称：</b>50 并发已通过；真实 GPU/vLLM/Xinference 已联调；整栈/Grafana 生产部署已实跑；自动备份已接入；服务端快照自动恢复；Redis 已接入；真实企业业务数据/SSO 已完成。</div>
+        <div class="callout"><b>已真实通过：</b>MySQL 状态后端 6 表 DDL/2·4 worker/租约回收/quick 冒烟/鉴权 RBAC 17 项/20 并发 20-20 done；连接池修复 submit p50 10.4s→2.21s；Docker Qdrant Server 131 块/检索 6-6 一致/MRR 0.975/noop/快照记录与回滚护栏+新容器 131 点恢复；审核重复决定 409；MySQL 38-38 对象 23283 行、SQLite 8 表 46001 行恢复演练；Nginx -t/容器反代/指标内网限制/安全头/限流与 compose config；Prometheus promtool 6 规则+真实抓取；Grafana 11.3.0 容器实跑；MySQL 共享检查点跨进程读写；<b>真实 vLLM Qwen3-4B-AWQ：quick 冒烟通过、20 并发 20/20（e2e P50 27.0s/P95 44.6s）、50 并发 50/50（e2e P50 47.3s/P95 88.9s）、多 Agent 真实冒烟通过并 requires_human=true/review_id=1</b>；修复 Qwen3 thinking 与显存争抢。</div>
+        <div class="callout amber"><b>仍待完成（阻塞生产验收）：</b>真实 Qwen3-8B 与 Xinference bge-m3 服务及按 Xinference 重建 131 块索引；MySQL 队列+多 worker+vLLM 联合并发；多 Agent 20/50 并发（DeepSeek 配额/限流/熔断/自动回退）；整栈 Docker Compose/GPU 服务实跑；Alertmanager/通知渠道；自动定时备份/异地加密/联合恢复/生产回滚；Nginx 生产 TLS/域名/Basic Auth 与 env 按服务拆分；最小权限 DB 账号；Redis 可选。</div>
+        <div class="callout red"><b>不宣称：</b>Qwen3-8B/双独立模型已验收；Xinference bge-m3 已联调；多 Agent 20/50 并发通过；MySQL+vLLM 联合并发通过；整栈 GPU Compose/Alertmanager 已实跑；自动备份已接入；服务端快照自动恢复；Redis 已接入；真实企业业务数据/SSO 已完成。</div>
       </div>
     </div>
     <div class="section-card">

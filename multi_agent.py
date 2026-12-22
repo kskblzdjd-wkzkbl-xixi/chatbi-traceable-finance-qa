@@ -125,6 +125,7 @@ def build_llm(provider: str, model: str):
             api_key=settings.VLLM_API_KEY,
             temperature=0.0,
             timeout=120.0,
+            extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         )
     from langchain_ollama import ChatOllama
 

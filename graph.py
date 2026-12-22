@@ -137,7 +137,8 @@ def _build_llm():
                           base_url=settings.VLLM_BASE_URL,
                           api_key=settings.VLLM_API_KEY,
                           temperature=0.1,
-                          timeout=180.0)
+                          timeout=180.0,
+                          extra_body={'chat_template_kwargs': {'enable_thinking': False}})
     return ChatOllama(model=MODEL, base_url=OLLAMA, temperature=0.1, client_kwargs={'timeout': 180.0})
 
 
