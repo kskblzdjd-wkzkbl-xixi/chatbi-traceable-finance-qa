@@ -1,0 +1,90 @@
+# CHATBI Prometheus 告警规则（指标名与 server.py _render_prometheus 导出一致）
+# 阈值与 alerting.py THRESHOLDS 对齐：
+#   queue_depth=20 / request_seconds=60.0 / failure_rate=0.20 / min_jobs_for_rate=5
+# 已知差异（不在本文件伪造指标）：
+#   1) 慢请求：alerting.py 用历史最慢单请求 max_request_seconds > 60s；/metrics 只导出 summary 的 _sum/_count，
+#      没有 _max 或 histogram buckets，无法在 PromQL 计算真实 P95，这里用 5 分钟平均耗时 > 60s 近似。
+#   2) 失败率：alerting.py 用累计 jobs_failed/jobs_total；这里用 5 分钟窗口 rate/increase，避免历史失败长期不清零。
+#   3) 5xx、多 Agent 待审核积压：当前 /metrics 未导出 HTTP 状态码计数与 review_pending（review_pending 仅在 /api/metrics JSON），
+#      暂无法直接告警；需先扩展 server.py 指标后再补充规则，见 docs/deploy_observability.md。
+groups:
+  - name: chatbi-app-alerts
+    interval: 15s
+    rules:
+      # 规则 1：队列深度 > 20（warning），与 alerting.py queue_depth 一致
+      - alert: ChatbiQueueDepthHigh
+        expr: chatbi_queue_depth > 20
+        for: 2m
+        labels:
+          severity: warning
+          rule: queue_depth
+        annotations:
+          summary: 'CHATBI 等待队列积压'
+          description: '当前队列深度 {{ $value }} 超过阈值 20（排队任务积压，用户等待时间可能失控）。'
+
+      # 规则 3：失败率 > 20% 且样本数 >= 5（critical），阈值与 alerting.py failure_rate/min_jobs_for_rate 一致
+      - alert: ChatbiTaskFailureRateHigh
+        expr: |
+          (
+            sum(rate(chatbi_jobs_failed_total[5m]))
+            /
+            clamp_min(sum(rate(chatbi_jobs_total[5m])), 1e-9)
+          ) > 0.20
+          and
+          sum(increase(chatbi_jobs_total[5m])) >= 5
+        for: 2m
+        labels:
+          severity: critical
+          rule: failure_rate
+        annotations:
+          summary: 'CHATBI 任务失败率偏高'
+          description: '近 5 分钟任务失败率 {{ $value | humanizePercentage }} 超过 20%，且样本数 ≥ 5（阈值与 alerting.py 一致）。'
+
+      # 规则 2：慢请求 > 60s（warning）；summary 无 buckets，用平均耗时近似
+      - alert: ChatbiSlowRequestAverageHigh
+        expr: |
+          (
+            sum(rate(chatbi_request_duration_seconds_sum[5m]))
+            /
+            clamp_min(sum(rate(chatbi_request_duration_seconds_count[5m])), 1e-9)
+          ) > 60
+        for: 2m
+        labels:
+          severity: warning
+          rule: slow_request
+        annotations:
+          summary: 'CHATBI 平均单任务耗时超过 60s'
+          description: '由 chatbi_request_duration_seconds_sum/_count 计算的 5 分钟平均耗时 {{ $value | humanizeDuration }} 超过 60s（alerting.py 按最慢单请求 >60s，此处为近似）。'
+
+      # 目标不可达：Prometheus 内置 up 指标（抓取失败或 /metrics 返回非 2xx，例如 token 不匹配 401）
+      - alert: ChatbiTargetDown
+        expr: up{job="chatbi-app"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          rule: target_down
+        annotations:
+          summary: 'CHATBI /metrics 抓取目标不可用'
+          description: 'Prometheus 无法抓取 {{ $labels.instance }} 的 /metrics（up=0）。请检查 app 容器、内网网络、端口 8000 及 X-Access-Token 配置。'
+
+      # 应用内 alerting.py 活跃告警数（gauge）持续 > 0
+      - alert: ChatbiInternalAlertsActive
+        expr: chatbi_alerts_active > 0
+        for: 5m
+        labels:
+          severity: warning
+          rule: alerts_active
+        annotations:
+          summary: 'CHATBI 应用内告警持续活跃'
+          description: 'chatbi_alerts_active={{ $value }}，应用内至少一条阈值规则持续命中 5 分钟；请查看 /api/metrics 的 alerts 字段定位。'
+
+      # 请求/任务量异常升高（经验阈值，需按生产基线调整）
+      - alert: ChatbiJobVolumeSpike
+        expr: sum(increase(chatbi_jobs_total[5m])) > 100
+        for: 2m
+        labels:
+          severity: warning
+          rule: job_volume_spike
+        annotations:
+          summary: 'CHATBI 任务提交量异常升高'
+          description: '近 5 分钟新增提交任务 {{ $value }} 个，超过经验阈值 100；若属预期压测/活动请忽略或调整阈值。'

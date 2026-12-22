@@ -1163,7 +1163,18 @@ def build_graph():
 
 
 def _make_checkpointer():
-    # 会话检查点持久化：SqliteSaver（重启不丢多轮记忆）；不可用时退回 MemorySaver
+    # 会话检查点后端：默认 sqlite（旧行为不变）；CHATBI_CHECKPOINT_BACKEND=mysql 时多实例共享 MySQL
+    backend = str(getattr(settings, 'CHECKPOINT_BACKEND', 'sqlite') or 'sqlite').strip().lower()
+    if backend == 'mysql':
+        # 初始化/建表失败直接抛错，不静默降级 MemorySaver（否则多副本会话状态不一致且重启丢会话）
+        from checkpoint_store import MySQLCheckpointSaver
+        try:
+            return MySQLCheckpointSaver()
+        except Exception as exc:
+            raise RuntimeError(f'CHATBI_CHECKPOINT_BACKEND=mysql 检查点初始化失败: {exc}') from exc
+    if backend != 'sqlite':
+        raise ValueError(f'未知 CHATBI_CHECKPOINT_BACKEND: {backend!r}（仅支持 sqlite / mysql）')
+    # 默认：SqliteSaver（重启不丢多轮记忆）；不可用时退回 MemorySaver（保持旧行为）
     try:
         import os, sqlite3
         from langgraph.checkpoint.sqlite import SqliteSaver

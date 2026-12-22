@@ -1,0 +1,32 @@
+{
+  "removed_after_drill": [
+    {
+      "name": "chatbi_backup.sqlite",
+      "size_bytes": 34521088
+    },
+    {
+      "name": "chatbi_backup.sqlite.meta.json",
+      "size_bytes": 940
+    },
+    {
+      "name": "chatbi_restore_check.sqlite",
+      "size_bytes": 34521088
+    }
+  ],
+  "reason": "backup 34.5MB / restored 34.5MB 属于大二进制证据，仅保留 JSON 摘要（含 sha256/size/行数/完整性结果），删除临时大文件避免污染仓库",
+  "source_files_after_drill": {
+    "chatbi.sqlite": {
+      "size_bytes": 34140160,
+      "mtime": "2026-12-22 14:53:36"
+    },
+    "chatbi.sqlite-wal": {
+      "size_bytes": 4148872,
+      "mtime": "2026-12-22 15:09:39"
+    },
+    "chatbi.sqlite-shm": {
+      "size_bytes": 32768,
+      "mtime": "2026-12-22 12:14:19"
+    }
+  },
+  "work_dir_removed": true
+}

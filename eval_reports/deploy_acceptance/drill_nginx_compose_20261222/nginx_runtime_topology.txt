@@ -1,0 +1,16 @@
+﻿=== containers ===
+chatbi-nginx-acc-auth | nginx:1.27-alpine | Up 3 minutes | 127.0.0.1:18081->80/tcp
+chatbi-nginx-acc-tls | nginx:1.27-alpine | Up 4 minutes | 127.0.0.1:18443->443/tcp
+chatbi-nginx-acc-nginx | nginx:1.27-alpine | Up 5 minutes | 127.0.0.1:18080->80/tcp
+chatbi-nginx-acc-app | nginx:1.27-alpine | Up 5 minutes | 80/tcp
+=== networks ===
+chatbi-nginx-acc-prom | bridge | 992552bab2f4
+chatbi-nginx-acc-pub | bridge | 732404d55e38
+=== chatbi-nginx-acc-nginx networks ===
+chatbi-nginx-acc-prom=10.250.77.2 chatbi-nginx-acc-pub=172.23.0.3 
+=== chatbi-nginx-acc-app networks ===
+chatbi-nginx-acc-pub=172.23.0.2 
+=== chatbi-nginx-acc-auth networks ===
+chatbi-nginx-acc-prom=10.250.77.3 chatbi-nginx-acc-pub=172.23.0.4 
+=== chatbi-nginx-acc-tls networks ===
+chatbi-nginx-acc-pub=172.23.0.5 

@@ -1,0 +1,3 @@
+﻿command=restore-mysql --source-db finance_chatbi --target-db chatbi_restore_drill_20261222_152206 (existing, no --recreate)
+exit_code=2
+output=ERROR(guard): 目标库 chatbi_restore_drill_20261222_152206 已存在；为避免覆盖已有数据，需显式追加 --recreate（将 DROP DATABASE 后按备份重建）

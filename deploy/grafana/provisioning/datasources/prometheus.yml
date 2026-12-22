@@ -1,0 +1,15 @@
+# Grafana 数据源 provisioning（容器内挂载到 /etc/grafana/provisioning/datasources/prometheus.yml）
+# 数据源地址为 compose 内网服务名 prometheus:9090；不包含任何真实密钥。
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: chatbi-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      httpMethod: POST
+      timeInterval: 15s

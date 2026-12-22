@@ -1,0 +1,1 @@
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"chatbi_alerts_active","component":"api","instance":"app:8000","job":"chatbi-app","service":"chatbi"},"value":[1797924252.670,"1"]}]}}

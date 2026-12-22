@@ -1,0 +1,1733 @@
+{
+  "generated_at": "2026-12-22T15:22:52",
+  "docker_compose_version": "Docker Compose version v5.1.1",
+  "commands": [
+    {
+      "scenario": "repo_root_without_env_prod_file",
+      "cmd": "docker compose --env-file <TEMP>/.env.prod -f docker-compose.prod.yml config",
+      "cwd": "C:\\Users\\26647\\Desktop\\CHATBI-github",
+      "returncode": 1,
+      "stderr_excerpt": "env file C:\\Users\\26647\\Desktop\\CHATBI-github\\.env.prod not found: GetFileAttributesEx C:\\Users\\26647\\Desktop\\CHATBI-github\\.env.prod: The system cannot find the file specified.",
+      "stdout_len": 0
+    },
+    {
+      "scenario": "temp_project_default_profiles",
+      "cmd": "docker compose --env-file .env.prod -f docker-compose.prod.yml config --format json",
+      "cwd": "<TEMP>/compose_accept",
+      "returncode": 0,
+      "stderr_excerpt": "",
+      "stdout_len": 24407
+    },
+    {
+      "scenario": "temp_project_profiles_vllm_4b_redis",
+      "cmd": "docker compose --profile vllm-4b --profile redis --env-file .env.prod -f docker-compose.prod.yml config --format json",
+      "cwd": "<TEMP>/compose_accept",
+      "returncode": 0,
+      "stderr_excerpt": "",
+      "stdout_len": 30428
+    },
+    {
+      "scenario": "services_default",
+      "cmd": "docker compose  --env-file .env.prod -f docker-compose.prod.yml config --services",
+      "cwd": "<TEMP>/compose_accept",
+      "returncode": 0,
+      "stdout": [
+        "mysql",
+        "qdrant",
+        "app",
+        "nginx",
+        "vllm-qwen3-8b",
+        "xinference"
+      ],
+      "stderr_excerpt": ""
+    },
+    {
+      "scenario": "services_all_profiles",
+      "cmd": "docker compose --profile vllm-4b --profile redis --env-file .env.prod -f docker-compose.prod.yml config --services",
+      "cwd": "<TEMP>/compose_accept",
+      "returncode": 0,
+      "stdout": [
+        "mysql",
+        "qdrant",
+        "app",
+        "nginx",
+        "redis",
+        "vllm-qwen3-4b",
+        "vllm-qwen3-8b",
+        "xinference"
+      ],
+      "stderr_excerpt": ""
+    }
+  ],
+  "default_profiles": {
+    "name": "chatbi-prod",
+    "services": {
+      "app": {
+        "image": "chatbi-app:prod-20261222",
+        "build": {
+          "context": "C:\\Users\\26647\\AppData\\Local\\Temp\\chatbi_nginx_accept\\compose_accept",
+          "dockerfile": "Dockerfile"
+        },
+        "profiles": null,
+        "ports": [
+          "127.0.0.1:8000->8000/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_backend",
+          "chatbi_edge"
+        ],
+        "depends_on": {
+          "mysql": {
+            "condition": "service_healthy",
+            "required": true
+          },
+          "qdrant": {
+            "condition": "service_healthy",
+            "required": true
+          }
+        },
+        "healthcheck": {
+          "test": [
+            "CMD",
+            "python",
+            "-c",
+            "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=10)"
+          ],
+          "timeout": "15s",
+          "interval": "30s",
+          "retries": 5,
+          "start_period": "1m30s"
+        },
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "volume",
+            "source": "app_data",
+            "target": "/app/data",
+            "volume": {}
+          },
+          {
+            "type": "bind",
+            "source": "C:\\Users\\26647\\AppData\\Local\\Temp\\chatbi_nginx_accept\\compose_accept\\rag_index",
+            "target": "/app/rag_index",
+            "read_only": true,
+            "bind": {}
+          },
+          {
+            "type": "bind",
+            "source": "C:\\Users\\26647\\AppData\\Local\\Temp\\chatbi_nginx_accept\\compose_accept\\rag_index_qdrant",
+            "target": "/app/rag_index_qdrant",
+            "read_only": true,
+            "bind": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [
+          "APP_PORT",
+          "CHATBI_ACCESS_TOKEN",
+          "CHATBI_ACCESS_TOKEN_ROLE",
+          "CHATBI_AGENT_LLM",
+          "CHATBI_AUTH_ENABLED",
+          "CHATBI_AUTH_SECRET",
+          "CHATBI_HOST",
+          "CHATBI_IMAGE_TAG",
+          "CHATBI_JOB_LEASE",
+          "CHATBI_JOB_TTL",
+          "CHATBI_LOG_LEVEL",
+          "CHATBI_MAX_QUEUE",
+          "CHATBI_MAX_SESSIONS",
+          "CHATBI_MULTI_AGENT",
+          "CHATBI_MULTI_AGENT_MAX_ROUNDS",
+          "CHATBI_MULTI_AGENT_PLANNER_LLM",
+          "CHATBI_OLLAMA_POOL",
+          "CHATBI_QDRANT_DIR",
+          "CHATBI_RAG_INDEX_DIR",
+          "CHATBI_RAG_TOP_K",
+          "CHATBI_RBAC_ENABLED",
+          "CHATBI_ROLE_TOKENS",
+          "CHATBI_STATE_BACKEND",
+          "CHATBI_STATE_DB",
+          "CHATBI_TRUST_PROXY_AUTH",
+          "CHATBI_VECTOR_BACKEND",
+          "CHATBI_WORKERS",
+          "DB_HOST",
+          "DB_NAME",
+          "DB_PASSWORD",
+          "DB_PORT",
+          "DB_USER",
+          "EMBED_API_KEY",
+          "EMBED_BASE_URL",
+          "EMBED_MODEL",
+          "EMBED_PROVIDER",
+          "ENABLE_SCHEDULER",
+          "HF_TOKEN",
+          "LLM_MODEL",
+          "LLM_PROVIDER",
+          "MULTI_AGENT_EXECUTORS",
+          "MULTI_AGENT_PLANNER_MODEL",
+          "MULTI_AGENT_REVIEWERS",
+          "MULTI_AGENT_REVIEWER_MODEL",
+          "MYSQL_PORT",
+          "MYSQL_ROOT_PASSWORD",
+          "NGINX_HTTPS_PORT",
+          "NGINX_HTTP_PORT",
+          "OLLAMA_URL",
+          "OPENAI_API_KEY",
+          "OPENAI_BASE_URL",
+          "OPENAI_MODEL",
+          "PORT",
+          "PROMETHEUS_SCRAPE_PATH",
+          "QDRANT_API_KEY",
+          "QDRANT_GRPC_PORT",
+          "QDRANT_PORT",
+          "QDRANT_READ_ONLY_API_KEY",
+          "QDRANT_URL",
+          "REDIS_PASSWORD",
+          "REDIS_PORT",
+          "SCHEDULE_INTERVAL_SECONDS",
+          "VLLM_4B_PORT",
+          "VLLM_8B_PORT",
+          "VLLM_API_KEY",
+          "VLLM_BASE_URL",
+          "VLLM_BASE_URL_4B",
+          "VLLM_BASE_URL_8B",
+          "VLLM_MODEL_4B",
+          "VLLM_MODEL_8B",
+          "XINFERENCE_PORT"
+        ],
+        "command": [
+          "python",
+          "server.py"
+        ],
+        "extra_hosts": [
+          "host.docker.internal=host-gateway"
+        ],
+        "deploy": null
+      },
+      "mysql": {
+        "image": "mysql:8.4",
+        "build": null,
+        "profiles": null,
+        "ports": [
+          "127.0.0.1:3306->3306/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_backend"
+        ],
+        "depends_on": null,
+        "healthcheck": {
+          "test": [
+            "CMD-SHELL",
+            "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"
+          ],
+          "timeout": "5s",
+          "interval": "10s",
+          "retries": 30,
+          "start_period": "30s"
+        },
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "volume",
+            "source": "mysql_data",
+            "target": "/var/lib/mysql",
+            "volume": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [
+          "APP_PORT",
+          "CHATBI_ACCESS_TOKEN",
+          "CHATBI_ACCESS_TOKEN_ROLE",
+          "CHATBI_AGENT_LLM",
+          "CHATBI_AUTH_ENABLED",
+          "CHATBI_AUTH_SECRET",
+          "CHATBI_HOST",
+          "CHATBI_IMAGE_TAG",
+          "CHATBI_JOB_LEASE",
+          "CHATBI_JOB_TTL",
+          "CHATBI_LOG_LEVEL",
+          "CHATBI_MAX_QUEUE",
+          "CHATBI_MAX_SESSIONS",
+          "CHATBI_MULTI_AGENT",
+          "CHATBI_MULTI_AGENT_MAX_ROUNDS",
+          "CHATBI_MULTI_AGENT_PLANNER_LLM",
+          "CHATBI_OLLAMA_POOL",
+          "CHATBI_QDRANT_DIR",
+          "CHATBI_RAG_INDEX_DIR",
+          "CHATBI_RAG_TOP_K",
+          "CHATBI_RBAC_ENABLED",
+          "CHATBI_ROLE_TOKENS",
+          "CHATBI_STATE_BACKEND",
+          "CHATBI_STATE_DB",
+          "CHATBI_TRUST_PROXY_AUTH",
+          "CHATBI_VECTOR_BACKEND",
+          "CHATBI_WORKERS",
+          "DB_HOST",
+          "DB_NAME",
+          "DB_PASSWORD",
+          "DB_PORT",
+          "DB_USER",
+          "EMBED_API_KEY",
+          "EMBED_BASE_URL",
+          "EMBED_MODEL",
+          "EMBED_PROVIDER",
+          "ENABLE_SCHEDULER",
+          "HF_TOKEN",
+          "LLM_MODEL",
+          "LLM_PROVIDER",
+          "MULTI_AGENT_EXECUTORS",
+          "MULTI_AGENT_PLANNER_MODEL",
+          "MULTI_AGENT_REVIEWERS",
+          "MULTI_AGENT_REVIEWER_MODEL",
+          "MYSQL_DATABASE",
+          "MYSQL_PORT",
+          "MYSQL_ROOT_PASSWORD",
+          "NGINX_HTTPS_PORT",
+          "NGINX_HTTP_PORT",
+          "OLLAMA_URL",
+          "OPENAI_API_KEY",
+          "OPENAI_BASE_URL",
+          "OPENAI_MODEL",
+          "PORT",
+          "PROMETHEUS_SCRAPE_PATH",
+          "QDRANT_API_KEY",
+          "QDRANT_GRPC_PORT",
+          "QDRANT_PORT",
+          "QDRANT_READ_ONLY_API_KEY",
+          "QDRANT_URL",
+          "REDIS_PASSWORD",
+          "REDIS_PORT",
+          "SCHEDULE_INTERVAL_SECONDS",
+          "TZ",
+          "VLLM_4B_PORT",
+          "VLLM_8B_PORT",
+          "VLLM_API_KEY",
+          "VLLM_BASE_URL",
+          "VLLM_BASE_URL_4B",
+          "VLLM_BASE_URL_8B",
+          "VLLM_MODEL_4B",
+          "VLLM_MODEL_8B",
+          "XINFERENCE_PORT"
+        ],
+        "command": [
+          "--character-set-server=utf8mb4",
+          "--collation-server=utf8mb4_0900_as_cs",
+          "--default-time-zone=+08:00"
+        ],
+        "extra_hosts": null,
+        "deploy": null
+      },
+      "nginx": {
+        "image": "nginx:1.27-alpine",
+        "build": null,
+        "profiles": null,
+        "ports": [
+          ":80->80/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_edge"
+        ],
+        "depends_on": {
+          "app": {
+            "condition": "service_healthy",
+            "required": true
+          }
+        },
+        "healthcheck": null,
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "bind",
+            "source": "C:\\Users\\26647\\AppData\\Local\\Temp\\chatbi_nginx_accept\\compose_accept\\deploy\\nginx.conf",
+            "target": "/etc/nginx/conf.d/default.conf",
+            "read_only": true,
+            "bind": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [],
+        "command": null,
+        "extra_hosts": null,
+        "deploy": null
+      },
+      "qdrant": {
+        "image": "qdrant/qdrant:latest",
+        "build": null,
+        "profiles": null,
+        "ports": [
+          "127.0.0.1:6333->6333/tcp",
+          "127.0.0.1:6334->6334/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_backend"
+        ],
+        "depends_on": null,
+        "healthcheck": {
+          "test": [
+            "CMD-SHELL",
+            "bash -c '</dev/tcp/127.0.0.1/6333' || exit 1"
+          ],
+          "timeout": "5s",
+          "interval": "10s",
+          "retries": 12,
+          "start_period": "20s"
+        },
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "volume",
+            "source": "qdrant_data",
+            "target": "/qdrant/storage",
+            "volume": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [
+          "APP_PORT",
+          "CHATBI_ACCESS_TOKEN",
+          "CHATBI_ACCESS_TOKEN_ROLE",
+          "CHATBI_AGENT_LLM",
+          "CHATBI_AUTH_ENABLED",
+          "CHATBI_AUTH_SECRET",
+          "CHATBI_HOST",
+          "CHATBI_IMAGE_TAG",
+          "CHATBI_JOB_LEASE",
+          "CHATBI_JOB_TTL",
+          "CHATBI_LOG_LEVEL",
+          "CHATBI_MAX_QUEUE",
+          "CHATBI_MAX_SESSIONS",
+          "CHATBI_MULTI_AGENT",
+          "CHATBI_MULTI_AGENT_MAX_ROUNDS",
+          "CHATBI_MULTI_AGENT_PLANNER_LLM",
+          "CHATBI_OLLAMA_POOL",
+          "CHATBI_QDRANT_DIR",
+          "CHATBI_RAG_INDEX_DIR",
+          "CHATBI_RAG_TOP_K",
+          "CHATBI_RBAC_ENABLED",
+          "CHATBI_ROLE_TOKENS",
+          "CHATBI_STATE_BACKEND",
+          "CHATBI_STATE_DB",
+          "CHATBI_TRUST_PROXY_AUTH",
+          "CHATBI_VECTOR_BACKEND",
+          "CHATBI_WORKERS",
+          "DB_HOST",
+          "DB_NAME",
+          "DB_PASSWORD",
+          "DB_PORT",
+          "DB_USER",
+          "EMBED_API_KEY",
+          "EMBED_BASE_URL",
+          "EMBED_MODEL",
+          "EMBED_PROVIDER",
+          "ENABLE_SCHEDULER",
+          "HF_TOKEN",
+          "LLM_MODEL",
+          "LLM_PROVIDER",
+          "MULTI_AGENT_EXECUTORS",
+          "MULTI_AGENT_PLANNER_MODEL",
+          "MULTI_AGENT_REVIEWERS",
+          "MULTI_AGENT_REVIEWER_MODEL",
+          "MYSQL_PORT",
+          "MYSQL_ROOT_PASSWORD",
+          "NGINX_HTTPS_PORT",
+          "NGINX_HTTP_PORT",
+          "OLLAMA_URL",
+          "OPENAI_API_KEY",
+          "OPENAI_BASE_URL",
+          "OPENAI_MODEL",
+          "PORT",
+          "PROMETHEUS_SCRAPE_PATH",
+          "QDRANT_API_KEY",
+          "QDRANT_GRPC_PORT",
+          "QDRANT_PORT",
+          "QDRANT_READ_ONLY_API_KEY",
+          "QDRANT_URL",
+          "QDRANT__LOG_LEVEL",
+          "QDRANT__SERVICE__API_KEY",
+          "QDRANT__SERVICE__READ_ONLY_API_KEY",
+          "REDIS_PASSWORD",
+          "REDIS_PORT",
+          "SCHEDULE_INTERVAL_SECONDS",
+          "VLLM_4B_PORT",
+          "VLLM_8B_PORT",
+          "VLLM_API_KEY",
+          "VLLM_BASE_URL",
+          "VLLM_BASE_URL_4B",
+          "VLLM_BASE_URL_8B",
+          "VLLM_MODEL_4B",
+          "VLLM_MODEL_8B",
+          "XINFERENCE_PORT"
+        ],
+        "command": null,
+        "extra_hosts": null,
+        "deploy": null
+      },
+      "vllm-qwen3-8b": {
+        "image": "vllm/vllm-openai:latest",
+        "build": null,
+        "profiles": null,
+        "ports": [
+          "127.0.0.1:8001->8000/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_backend"
+        ],
+        "depends_on": null,
+        "healthcheck": {
+          "test": [
+            "CMD-SHELL",
+            "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)\""
+          ],
+          "timeout": "10s",
+          "interval": "30s",
+          "retries": 20,
+          "start_period": "5m0s"
+        },
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "volume",
+            "source": "hf_cache",
+            "target": "/root/.cache/huggingface",
+            "volume": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [
+          "APP_PORT",
+          "CHATBI_ACCESS_TOKEN",
+          "CHATBI_ACCESS_TOKEN_ROLE",
+          "CHATBI_AGENT_LLM",
+          "CHATBI_AUTH_ENABLED",
+          "CHATBI_AUTH_SECRET",
+          "CHATBI_HOST",
+          "CHATBI_IMAGE_TAG",
+          "CHATBI_JOB_LEASE",
+          "CHATBI_JOB_TTL",
+          "CHATBI_LOG_LEVEL",
+          "CHATBI_MAX_QUEUE",
+          "CHATBI_MAX_SESSIONS",
+          "CHATBI_MULTI_AGENT",
+          "CHATBI_MULTI_AGENT_MAX_ROUNDS",
+          "CHATBI_MULTI_AGENT_PLANNER_LLM",
+          "CHATBI_OLLAMA_POOL",
+          "CHATBI_QDRANT_DIR",
+          "CHATBI_RAG_INDEX_DIR",
+          "CHATBI_RAG_TOP_K",
+          "CHATBI_RBAC_ENABLED",
+          "CHATBI_ROLE_TOKENS",
+          "CHATBI_STATE_BACKEND",
+          "CHATBI_STATE_DB",
+          "CHATBI_TRUST_PROXY_AUTH",
+          "CHATBI_VECTOR_BACKEND",
+          "CHATBI_WORKERS",
+          "DB_HOST",
+          "DB_NAME",
+          "DB_PASSWORD",
+          "DB_PORT",
+          "DB_USER",
+          "EMBED_API_KEY",
+          "EMBED_BASE_URL",
+          "EMBED_MODEL",
+          "EMBED_PROVIDER",
+          "ENABLE_SCHEDULER",
+          "HF_TOKEN",
+          "LLM_MODEL",
+          "LLM_PROVIDER",
+          "MULTI_AGENT_EXECUTORS",
+          "MULTI_AGENT_PLANNER_MODEL",
+          "MULTI_AGENT_REVIEWERS",
+          "MULTI_AGENT_REVIEWER_MODEL",
+          "MYSQL_PORT",
+          "MYSQL_ROOT_PASSWORD",
+          "NGINX_HTTPS_PORT",
+          "NGINX_HTTP_PORT",
+          "OLLAMA_URL",
+          "OPENAI_API_KEY",
+          "OPENAI_BASE_URL",
+          "OPENAI_MODEL",
+          "PORT",
+          "PROMETHEUS_SCRAPE_PATH",
+          "QDRANT_API_KEY",
+          "QDRANT_GRPC_PORT",
+          "QDRANT_PORT",
+          "QDRANT_READ_ONLY_API_KEY",
+          "QDRANT_URL",
+          "REDIS_PASSWORD",
+          "REDIS_PORT",
+          "SCHEDULE_INTERVAL_SECONDS",
+          "VLLM_4B_PORT",
+          "VLLM_8B_PORT",
+          "VLLM_API_KEY",
+          "VLLM_BASE_URL",
+          "VLLM_BASE_URL_4B",
+          "VLLM_BASE_URL_8B",
+          "VLLM_MODEL_4B",
+          "VLLM_MODEL_8B",
+          "XINFERENCE_PORT"
+        ],
+        "command": [
+          "--model",
+          "Qwen/Qwen3-8B",
+          "--served-model-name",
+          "qwen3-8b",
+          "--host",
+          "0.0.0.0",
+          "--port",
+          "8000",
+          "--api-key",
+          "***REDACTED***",
+          "--max-model-len",
+          "8192"
+        ],
+        "extra_hosts": null,
+        "deploy": {
+          "resources": {
+            "reservations": {
+              "devices": [
+                {
+                  "capabilities": [
+                    "gpu"
+                  ],
+                  "driver": "nvidia",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          "placement": {}
+        }
+      },
+      "xinference": {
+        "image": "xprobe/xinference:latest",
+        "build": null,
+        "profiles": null,
+        "ports": [
+          "127.0.0.1:9997->9997/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_backend"
+        ],
+        "depends_on": null,
+        "healthcheck": {
+          "test": [
+            "CMD-SHELL",
+            "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:9997/v1/models', timeout=5)\""
+          ],
+          "timeout": "10s",
+          "interval": "20s",
+          "retries": 15,
+          "start_period": "1m0s"
+        },
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "volume",
+            "source": "xinference_data",
+            "target": "/root/.xinference",
+            "volume": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [
+          "APP_PORT",
+          "CHATBI_ACCESS_TOKEN",
+          "CHATBI_ACCESS_TOKEN_ROLE",
+          "CHATBI_AGENT_LLM",
+          "CHATBI_AUTH_ENABLED",
+          "CHATBI_AUTH_SECRET",
+          "CHATBI_HOST",
+          "CHATBI_IMAGE_TAG",
+          "CHATBI_JOB_LEASE",
+          "CHATBI_JOB_TTL",
+          "CHATBI_LOG_LEVEL",
+          "CHATBI_MAX_QUEUE",
+          "CHATBI_MAX_SESSIONS",
+          "CHATBI_MULTI_AGENT",
+          "CHATBI_MULTI_AGENT_MAX_ROUNDS",
+          "CHATBI_MULTI_AGENT_PLANNER_LLM",
+          "CHATBI_OLLAMA_POOL",
+          "CHATBI_QDRANT_DIR",
+          "CHATBI_RAG_INDEX_DIR",
+          "CHATBI_RAG_TOP_K",
+          "CHATBI_RBAC_ENABLED",
+          "CHATBI_ROLE_TOKENS",
+          "CHATBI_STATE_BACKEND",
+          "CHATBI_STATE_DB",
+          "CHATBI_TRUST_PROXY_AUTH",
+          "CHATBI_VECTOR_BACKEND",
+          "CHATBI_WORKERS",
+          "DB_HOST",
+          "DB_NAME",
+          "DB_PASSWORD",
+          "DB_PORT",
+          "DB_USER",
+          "EMBED_API_KEY",
+          "EMBED_BASE_URL",
+          "EMBED_MODEL",
+          "EMBED_PROVIDER",
+          "ENABLE_SCHEDULER",
+          "HF_TOKEN",
+          "LLM_MODEL",
+          "LLM_PROVIDER",
+          "MULTI_AGENT_EXECUTORS",
+          "MULTI_AGENT_PLANNER_MODEL",
+          "MULTI_AGENT_REVIEWERS",
+          "MULTI_AGENT_REVIEWER_MODEL",
+          "MYSQL_PORT",
+          "MYSQL_ROOT_PASSWORD",
+          "NGINX_HTTPS_PORT",
+          "NGINX_HTTP_PORT",
+          "OLLAMA_URL",
+          "OPENAI_API_KEY",
+          "OPENAI_BASE_URL",
+          "OPENAI_MODEL",
+          "PORT",
+          "PROMETHEUS_SCRAPE_PATH",
+          "QDRANT_API_KEY",
+          "QDRANT_GRPC_PORT",
+          "QDRANT_PORT",
+          "QDRANT_READ_ONLY_API_KEY",
+          "QDRANT_URL",
+          "REDIS_PASSWORD",
+          "REDIS_PORT",
+          "SCHEDULE_INTERVAL_SECONDS",
+          "VLLM_4B_PORT",
+          "VLLM_8B_PORT",
+          "VLLM_API_KEY",
+          "VLLM_BASE_URL",
+          "VLLM_BASE_URL_4B",
+          "VLLM_BASE_URL_8B",
+          "VLLM_MODEL_4B",
+          "VLLM_MODEL_8B",
+          "XINFERENCE_PORT"
+        ],
+        "command": [
+          "xinference-local",
+          "--host",
+          "0.0.0.0",
+          "--port",
+          "9997"
+        ],
+        "extra_hosts": null,
+        "deploy": null
+      }
+    },
+    "networks": {
+      "chatbi_backend": {
+        "name": "chatbi-prod_chatbi_backend",
+        "driver": "bridge",
+        "ipam": {},
+        "internal": true
+      },
+      "chatbi_edge": {
+        "name": "chatbi-prod_chatbi_edge",
+        "driver": "bridge",
+        "ipam": {}
+      }
+    },
+    "volumes": {
+      "app_data": {
+        "name": "chatbi-prod_app_data"
+      },
+      "hf_cache": {
+        "name": "chatbi-prod_hf_cache"
+      },
+      "mysql_data": {
+        "name": "chatbi-prod_mysql_data"
+      },
+      "qdrant_data": {
+        "name": "chatbi-prod_qdrant_data"
+      },
+      "xinference_data": {
+        "name": "chatbi-prod_xinference_data"
+      }
+    },
+    "config_files": null
+  },
+  "all_profiles": {
+    "name": "chatbi-prod",
+    "services": {
+      "app": {
+        "image": "chatbi-app:prod-20261222",
+        "build": {
+          "context": "C:\\Users\\26647\\AppData\\Local\\Temp\\chatbi_nginx_accept\\compose_accept",
+          "dockerfile": "Dockerfile"
+        },
+        "profiles": null,
+        "ports": [
+          "127.0.0.1:8000->8000/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_backend",
+          "chatbi_edge"
+        ],
+        "depends_on": {
+          "mysql": {
+            "condition": "service_healthy",
+            "required": true
+          },
+          "qdrant": {
+            "condition": "service_healthy",
+            "required": true
+          }
+        },
+        "healthcheck": {
+          "test": [
+            "CMD",
+            "python",
+            "-c",
+            "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=10)"
+          ],
+          "timeout": "15s",
+          "interval": "30s",
+          "retries": 5,
+          "start_period": "1m30s"
+        },
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "volume",
+            "source": "app_data",
+            "target": "/app/data",
+            "volume": {}
+          },
+          {
+            "type": "bind",
+            "source": "C:\\Users\\26647\\AppData\\Local\\Temp\\chatbi_nginx_accept\\compose_accept\\rag_index",
+            "target": "/app/rag_index",
+            "read_only": true,
+            "bind": {}
+          },
+          {
+            "type": "bind",
+            "source": "C:\\Users\\26647\\AppData\\Local\\Temp\\chatbi_nginx_accept\\compose_accept\\rag_index_qdrant",
+            "target": "/app/rag_index_qdrant",
+            "read_only": true,
+            "bind": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [
+          "APP_PORT",
+          "CHATBI_ACCESS_TOKEN",
+          "CHATBI_ACCESS_TOKEN_ROLE",
+          "CHATBI_AGENT_LLM",
+          "CHATBI_AUTH_ENABLED",
+          "CHATBI_AUTH_SECRET",
+          "CHATBI_HOST",
+          "CHATBI_IMAGE_TAG",
+          "CHATBI_JOB_LEASE",
+          "CHATBI_JOB_TTL",
+          "CHATBI_LOG_LEVEL",
+          "CHATBI_MAX_QUEUE",
+          "CHATBI_MAX_SESSIONS",
+          "CHATBI_MULTI_AGENT",
+          "CHATBI_MULTI_AGENT_MAX_ROUNDS",
+          "CHATBI_MULTI_AGENT_PLANNER_LLM",
+          "CHATBI_OLLAMA_POOL",
+          "CHATBI_QDRANT_DIR",
+          "CHATBI_RAG_INDEX_DIR",
+          "CHATBI_RAG_TOP_K",
+          "CHATBI_RBAC_ENABLED",
+          "CHATBI_ROLE_TOKENS",
+          "CHATBI_STATE_BACKEND",
+          "CHATBI_STATE_DB",
+          "CHATBI_TRUST_PROXY_AUTH",
+          "CHATBI_VECTOR_BACKEND",
+          "CHATBI_WORKERS",
+          "DB_HOST",
+          "DB_NAME",
+          "DB_PASSWORD",
+          "DB_PORT",
+          "DB_USER",
+          "EMBED_API_KEY",
+          "EMBED_BASE_URL",
+          "EMBED_MODEL",
+          "EMBED_PROVIDER",
+          "ENABLE_SCHEDULER",
+          "HF_TOKEN",
+          "LLM_MODEL",
+          "LLM_PROVIDER",
+          "MULTI_AGENT_EXECUTORS",
+          "MULTI_AGENT_PLANNER_MODEL",
+          "MULTI_AGENT_REVIEWERS",
+          "MULTI_AGENT_REVIEWER_MODEL",
+          "MYSQL_PORT",
+          "MYSQL_ROOT_PASSWORD",
+          "NGINX_HTTPS_PORT",
+          "NGINX_HTTP_PORT",
+          "OLLAMA_URL",
+          "OPENAI_API_KEY",
+          "OPENAI_BASE_URL",
+          "OPENAI_MODEL",
+          "PORT",
+          "PROMETHEUS_SCRAPE_PATH",
+          "QDRANT_API_KEY",
+          "QDRANT_GRPC_PORT",
+          "QDRANT_PORT",
+          "QDRANT_READ_ONLY_API_KEY",
+          "QDRANT_URL",
+          "REDIS_PASSWORD",
+          "REDIS_PORT",
+          "SCHEDULE_INTERVAL_SECONDS",
+          "VLLM_4B_PORT",
+          "VLLM_8B_PORT",
+          "VLLM_API_KEY",
+          "VLLM_BASE_URL",
+          "VLLM_BASE_URL_4B",
+          "VLLM_BASE_URL_8B",
+          "VLLM_MODEL_4B",
+          "VLLM_MODEL_8B",
+          "XINFERENCE_PORT"
+        ],
+        "command": [
+          "python",
+          "server.py"
+        ],
+        "extra_hosts": [
+          "host.docker.internal=host-gateway"
+        ],
+        "deploy": null
+      },
+      "mysql": {
+        "image": "mysql:8.4",
+        "build": null,
+        "profiles": null,
+        "ports": [
+          "127.0.0.1:3306->3306/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_backend"
+        ],
+        "depends_on": null,
+        "healthcheck": {
+          "test": [
+            "CMD-SHELL",
+            "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"
+          ],
+          "timeout": "5s",
+          "interval": "10s",
+          "retries": 30,
+          "start_period": "30s"
+        },
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "volume",
+            "source": "mysql_data",
+            "target": "/var/lib/mysql",
+            "volume": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [
+          "APP_PORT",
+          "CHATBI_ACCESS_TOKEN",
+          "CHATBI_ACCESS_TOKEN_ROLE",
+          "CHATBI_AGENT_LLM",
+          "CHATBI_AUTH_ENABLED",
+          "CHATBI_AUTH_SECRET",
+          "CHATBI_HOST",
+          "CHATBI_IMAGE_TAG",
+          "CHATBI_JOB_LEASE",
+          "CHATBI_JOB_TTL",
+          "CHATBI_LOG_LEVEL",
+          "CHATBI_MAX_QUEUE",
+          "CHATBI_MAX_SESSIONS",
+          "CHATBI_MULTI_AGENT",
+          "CHATBI_MULTI_AGENT_MAX_ROUNDS",
+          "CHATBI_MULTI_AGENT_PLANNER_LLM",
+          "CHATBI_OLLAMA_POOL",
+          "CHATBI_QDRANT_DIR",
+          "CHATBI_RAG_INDEX_DIR",
+          "CHATBI_RAG_TOP_K",
+          "CHATBI_RBAC_ENABLED",
+          "CHATBI_ROLE_TOKENS",
+          "CHATBI_STATE_BACKEND",
+          "CHATBI_STATE_DB",
+          "CHATBI_TRUST_PROXY_AUTH",
+          "CHATBI_VECTOR_BACKEND",
+          "CHATBI_WORKERS",
+          "DB_HOST",
+          "DB_NAME",
+          "DB_PASSWORD",
+          "DB_PORT",
+          "DB_USER",
+          "EMBED_API_KEY",
+          "EMBED_BASE_URL",
+          "EMBED_MODEL",
+          "EMBED_PROVIDER",
+          "ENABLE_SCHEDULER",
+          "HF_TOKEN",
+          "LLM_MODEL",
+          "LLM_PROVIDER",
+          "MULTI_AGENT_EXECUTORS",
+          "MULTI_AGENT_PLANNER_MODEL",
+          "MULTI_AGENT_REVIEWERS",
+          "MULTI_AGENT_REVIEWER_MODEL",
+          "MYSQL_DATABASE",
+          "MYSQL_PORT",
+          "MYSQL_ROOT_PASSWORD",
+          "NGINX_HTTPS_PORT",
+          "NGINX_HTTP_PORT",
+          "OLLAMA_URL",
+          "OPENAI_API_KEY",
+          "OPENAI_BASE_URL",
+          "OPENAI_MODEL",
+          "PORT",
+          "PROMETHEUS_SCRAPE_PATH",
+          "QDRANT_API_KEY",
+          "QDRANT_GRPC_PORT",
+          "QDRANT_PORT",
+          "QDRANT_READ_ONLY_API_KEY",
+          "QDRANT_URL",
+          "REDIS_PASSWORD",
+          "REDIS_PORT",
+          "SCHEDULE_INTERVAL_SECONDS",
+          "TZ",
+          "VLLM_4B_PORT",
+          "VLLM_8B_PORT",
+          "VLLM_API_KEY",
+          "VLLM_BASE_URL",
+          "VLLM_BASE_URL_4B",
+          "VLLM_BASE_URL_8B",
+          "VLLM_MODEL_4B",
+          "VLLM_MODEL_8B",
+          "XINFERENCE_PORT"
+        ],
+        "command": [
+          "--character-set-server=utf8mb4",
+          "--collation-server=utf8mb4_0900_as_cs",
+          "--default-time-zone=+08:00"
+        ],
+        "extra_hosts": null,
+        "deploy": null
+      },
+      "nginx": {
+        "image": "nginx:1.27-alpine",
+        "build": null,
+        "profiles": null,
+        "ports": [
+          ":80->80/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_edge"
+        ],
+        "depends_on": {
+          "app": {
+            "condition": "service_healthy",
+            "required": true
+          }
+        },
+        "healthcheck": null,
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "bind",
+            "source": "C:\\Users\\26647\\AppData\\Local\\Temp\\chatbi_nginx_accept\\compose_accept\\deploy\\nginx.conf",
+            "target": "/etc/nginx/conf.d/default.conf",
+            "read_only": true,
+            "bind": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [],
+        "command": null,
+        "extra_hosts": null,
+        "deploy": null
+      },
+      "qdrant": {
+        "image": "qdrant/qdrant:latest",
+        "build": null,
+        "profiles": null,
+        "ports": [
+          "127.0.0.1:6333->6333/tcp",
+          "127.0.0.1:6334->6334/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_backend"
+        ],
+        "depends_on": null,
+        "healthcheck": {
+          "test": [
+            "CMD-SHELL",
+            "bash -c '</dev/tcp/127.0.0.1/6333' || exit 1"
+          ],
+          "timeout": "5s",
+          "interval": "10s",
+          "retries": 12,
+          "start_period": "20s"
+        },
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "volume",
+            "source": "qdrant_data",
+            "target": "/qdrant/storage",
+            "volume": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [
+          "APP_PORT",
+          "CHATBI_ACCESS_TOKEN",
+          "CHATBI_ACCESS_TOKEN_ROLE",
+          "CHATBI_AGENT_LLM",
+          "CHATBI_AUTH_ENABLED",
+          "CHATBI_AUTH_SECRET",
+          "CHATBI_HOST",
+          "CHATBI_IMAGE_TAG",
+          "CHATBI_JOB_LEASE",
+          "CHATBI_JOB_TTL",
+          "CHATBI_LOG_LEVEL",
+          "CHATBI_MAX_QUEUE",
+          "CHATBI_MAX_SESSIONS",
+          "CHATBI_MULTI_AGENT",
+          "CHATBI_MULTI_AGENT_MAX_ROUNDS",
+          "CHATBI_MULTI_AGENT_PLANNER_LLM",
+          "CHATBI_OLLAMA_POOL",
+          "CHATBI_QDRANT_DIR",
+          "CHATBI_RAG_INDEX_DIR",
+          "CHATBI_RAG_TOP_K",
+          "CHATBI_RBAC_ENABLED",
+          "CHATBI_ROLE_TOKENS",
+          "CHATBI_STATE_BACKEND",
+          "CHATBI_STATE_DB",
+          "CHATBI_TRUST_PROXY_AUTH",
+          "CHATBI_VECTOR_BACKEND",
+          "CHATBI_WORKERS",
+          "DB_HOST",
+          "DB_NAME",
+          "DB_PASSWORD",
+          "DB_PORT",
+          "DB_USER",
+          "EMBED_API_KEY",
+          "EMBED_BASE_URL",
+          "EMBED_MODEL",
+          "EMBED_PROVIDER",
+          "ENABLE_SCHEDULER",
+          "HF_TOKEN",
+          "LLM_MODEL",
+          "LLM_PROVIDER",
+          "MULTI_AGENT_EXECUTORS",
+          "MULTI_AGENT_PLANNER_MODEL",
+          "MULTI_AGENT_REVIEWERS",
+          "MULTI_AGENT_REVIEWER_MODEL",
+          "MYSQL_PORT",
+          "MYSQL_ROOT_PASSWORD",
+          "NGINX_HTTPS_PORT",
+          "NGINX_HTTP_PORT",
+          "OLLAMA_URL",
+          "OPENAI_API_KEY",
+          "OPENAI_BASE_URL",
+          "OPENAI_MODEL",
+          "PORT",
+          "PROMETHEUS_SCRAPE_PATH",
+          "QDRANT_API_KEY",
+          "QDRANT_GRPC_PORT",
+          "QDRANT_PORT",
+          "QDRANT_READ_ONLY_API_KEY",
+          "QDRANT_URL",
+          "QDRANT__LOG_LEVEL",
+          "QDRANT__SERVICE__API_KEY",
+          "QDRANT__SERVICE__READ_ONLY_API_KEY",
+          "REDIS_PASSWORD",
+          "REDIS_PORT",
+          "SCHEDULE_INTERVAL_SECONDS",
+          "VLLM_4B_PORT",
+          "VLLM_8B_PORT",
+          "VLLM_API_KEY",
+          "VLLM_BASE_URL",
+          "VLLM_BASE_URL_4B",
+          "VLLM_BASE_URL_8B",
+          "VLLM_MODEL_4B",
+          "VLLM_MODEL_8B",
+          "XINFERENCE_PORT"
+        ],
+        "command": null,
+        "extra_hosts": null,
+        "deploy": null
+      },
+      "redis": {
+        "image": "redis:7-alpine",
+        "build": null,
+        "profiles": [
+          "redis"
+        ],
+        "ports": [
+          "127.0.0.1:6379->6379/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_backend"
+        ],
+        "depends_on": null,
+        "healthcheck": {
+          "test": [
+            "CMD-SHELL",
+            "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"
+          ],
+          "timeout": "5s",
+          "interval": "10s",
+          "retries": 10,
+          "start_period": "10s"
+        },
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "volume",
+            "source": "redis_data",
+            "target": "/data",
+            "volume": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [
+          "REDIS_PASSWORD"
+        ],
+        "command": [
+          "sh",
+          "-c",
+          "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""
+        ],
+        "extra_hosts": null,
+        "deploy": null
+      },
+      "vllm-qwen3-4b": {
+        "image": "vllm/vllm-openai:latest",
+        "build": null,
+        "profiles": [
+          "vllm-4b"
+        ],
+        "ports": [
+          "127.0.0.1:8002->8000/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_backend"
+        ],
+        "depends_on": null,
+        "healthcheck": {
+          "test": [
+            "CMD-SHELL",
+            "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)\""
+          ],
+          "timeout": "10s",
+          "interval": "30s",
+          "retries": 20,
+          "start_period": "5m0s"
+        },
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "volume",
+            "source": "hf_cache",
+            "target": "/root/.cache/huggingface",
+            "volume": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [
+          "APP_PORT",
+          "CHATBI_ACCESS_TOKEN",
+          "CHATBI_ACCESS_TOKEN_ROLE",
+          "CHATBI_AGENT_LLM",
+          "CHATBI_AUTH_ENABLED",
+          "CHATBI_AUTH_SECRET",
+          "CHATBI_HOST",
+          "CHATBI_IMAGE_TAG",
+          "CHATBI_JOB_LEASE",
+          "CHATBI_JOB_TTL",
+          "CHATBI_LOG_LEVEL",
+          "CHATBI_MAX_QUEUE",
+          "CHATBI_MAX_SESSIONS",
+          "CHATBI_MULTI_AGENT",
+          "CHATBI_MULTI_AGENT_MAX_ROUNDS",
+          "CHATBI_MULTI_AGENT_PLANNER_LLM",
+          "CHATBI_OLLAMA_POOL",
+          "CHATBI_QDRANT_DIR",
+          "CHATBI_RAG_INDEX_DIR",
+          "CHATBI_RAG_TOP_K",
+          "CHATBI_RBAC_ENABLED",
+          "CHATBI_ROLE_TOKENS",
+          "CHATBI_STATE_BACKEND",
+          "CHATBI_STATE_DB",
+          "CHATBI_TRUST_PROXY_AUTH",
+          "CHATBI_VECTOR_BACKEND",
+          "CHATBI_WORKERS",
+          "DB_HOST",
+          "DB_NAME",
+          "DB_PASSWORD",
+          "DB_PORT",
+          "DB_USER",
+          "EMBED_API_KEY",
+          "EMBED_BASE_URL",
+          "EMBED_MODEL",
+          "EMBED_PROVIDER",
+          "ENABLE_SCHEDULER",
+          "HF_TOKEN",
+          "LLM_MODEL",
+          "LLM_PROVIDER",
+          "MULTI_AGENT_EXECUTORS",
+          "MULTI_AGENT_PLANNER_MODEL",
+          "MULTI_AGENT_REVIEWERS",
+          "MULTI_AGENT_REVIEWER_MODEL",
+          "MYSQL_PORT",
+          "MYSQL_ROOT_PASSWORD",
+          "NGINX_HTTPS_PORT",
+          "NGINX_HTTP_PORT",
+          "OLLAMA_URL",
+          "OPENAI_API_KEY",
+          "OPENAI_BASE_URL",
+          "OPENAI_MODEL",
+          "PORT",
+          "PROMETHEUS_SCRAPE_PATH",
+          "QDRANT_API_KEY",
+          "QDRANT_GRPC_PORT",
+          "QDRANT_PORT",
+          "QDRANT_READ_ONLY_API_KEY",
+          "QDRANT_URL",
+          "REDIS_PASSWORD",
+          "REDIS_PORT",
+          "SCHEDULE_INTERVAL_SECONDS",
+          "VLLM_4B_PORT",
+          "VLLM_8B_PORT",
+          "VLLM_API_KEY",
+          "VLLM_BASE_URL",
+          "VLLM_BASE_URL_4B",
+          "VLLM_BASE_URL_8B",
+          "VLLM_MODEL_4B",
+          "VLLM_MODEL_8B",
+          "XINFERENCE_PORT"
+        ],
+        "command": [
+          "--model",
+          "Qwen/Qwen3-4B",
+          "--served-model-name",
+          "qwen3-4b",
+          "--host",
+          "0.0.0.0",
+          "--port",
+          "8000",
+          "--api-key",
+          "***REDACTED***",
+          "--max-model-len",
+          "8192"
+        ],
+        "extra_hosts": null,
+        "deploy": {
+          "resources": {
+            "reservations": {
+              "devices": [
+                {
+                  "capabilities": [
+                    "gpu"
+                  ],
+                  "driver": "nvidia",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          "placement": {}
+        }
+      },
+      "vllm-qwen3-8b": {
+        "image": "vllm/vllm-openai:latest",
+        "build": null,
+        "profiles": null,
+        "ports": [
+          "127.0.0.1:8001->8000/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_backend"
+        ],
+        "depends_on": null,
+        "healthcheck": {
+          "test": [
+            "CMD-SHELL",
+            "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)\""
+          ],
+          "timeout": "10s",
+          "interval": "30s",
+          "retries": 20,
+          "start_period": "5m0s"
+        },
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "volume",
+            "source": "hf_cache",
+            "target": "/root/.cache/huggingface",
+            "volume": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [
+          "APP_PORT",
+          "CHATBI_ACCESS_TOKEN",
+          "CHATBI_ACCESS_TOKEN_ROLE",
+          "CHATBI_AGENT_LLM",
+          "CHATBI_AUTH_ENABLED",
+          "CHATBI_AUTH_SECRET",
+          "CHATBI_HOST",
+          "CHATBI_IMAGE_TAG",
+          "CHATBI_JOB_LEASE",
+          "CHATBI_JOB_TTL",
+          "CHATBI_LOG_LEVEL",
+          "CHATBI_MAX_QUEUE",
+          "CHATBI_MAX_SESSIONS",
+          "CHATBI_MULTI_AGENT",
+          "CHATBI_MULTI_AGENT_MAX_ROUNDS",
+          "CHATBI_MULTI_AGENT_PLANNER_LLM",
+          "CHATBI_OLLAMA_POOL",
+          "CHATBI_QDRANT_DIR",
+          "CHATBI_RAG_INDEX_DIR",
+          "CHATBI_RAG_TOP_K",
+          "CHATBI_RBAC_ENABLED",
+          "CHATBI_ROLE_TOKENS",
+          "CHATBI_STATE_BACKEND",
+          "CHATBI_STATE_DB",
+          "CHATBI_TRUST_PROXY_AUTH",
+          "CHATBI_VECTOR_BACKEND",
+          "CHATBI_WORKERS",
+          "DB_HOST",
+          "DB_NAME",
+          "DB_PASSWORD",
+          "DB_PORT",
+          "DB_USER",
+          "EMBED_API_KEY",
+          "EMBED_BASE_URL",
+          "EMBED_MODEL",
+          "EMBED_PROVIDER",
+          "ENABLE_SCHEDULER",
+          "HF_TOKEN",
+          "LLM_MODEL",
+          "LLM_PROVIDER",
+          "MULTI_AGENT_EXECUTORS",
+          "MULTI_AGENT_PLANNER_MODEL",
+          "MULTI_AGENT_REVIEWERS",
+          "MULTI_AGENT_REVIEWER_MODEL",
+          "MYSQL_PORT",
+          "MYSQL_ROOT_PASSWORD",
+          "NGINX_HTTPS_PORT",
+          "NGINX_HTTP_PORT",
+          "OLLAMA_URL",
+          "OPENAI_API_KEY",
+          "OPENAI_BASE_URL",
+          "OPENAI_MODEL",
+          "PORT",
+          "PROMETHEUS_SCRAPE_PATH",
+          "QDRANT_API_KEY",
+          "QDRANT_GRPC_PORT",
+          "QDRANT_PORT",
+          "QDRANT_READ_ONLY_API_KEY",
+          "QDRANT_URL",
+          "REDIS_PASSWORD",
+          "REDIS_PORT",
+          "SCHEDULE_INTERVAL_SECONDS",
+          "VLLM_4B_PORT",
+          "VLLM_8B_PORT",
+          "VLLM_API_KEY",
+          "VLLM_BASE_URL",
+          "VLLM_BASE_URL_4B",
+          "VLLM_BASE_URL_8B",
+          "VLLM_MODEL_4B",
+          "VLLM_MODEL_8B",
+          "XINFERENCE_PORT"
+        ],
+        "command": [
+          "--model",
+          "Qwen/Qwen3-8B",
+          "--served-model-name",
+          "qwen3-8b",
+          "--host",
+          "0.0.0.0",
+          "--port",
+          "8000",
+          "--api-key",
+          "***REDACTED***",
+          "--max-model-len",
+          "8192"
+        ],
+        "extra_hosts": null,
+        "deploy": {
+          "resources": {
+            "reservations": {
+              "devices": [
+                {
+                  "capabilities": [
+                    "gpu"
+                  ],
+                  "driver": "nvidia",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          "placement": {}
+        }
+      },
+      "xinference": {
+        "image": "xprobe/xinference:latest",
+        "build": null,
+        "profiles": null,
+        "ports": [
+          "127.0.0.1:9997->9997/tcp"
+        ],
+        "expose": null,
+        "networks": [
+          "chatbi_backend"
+        ],
+        "depends_on": null,
+        "healthcheck": {
+          "test": [
+            "CMD-SHELL",
+            "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:9997/v1/models', timeout=5)\""
+          ],
+          "timeout": "10s",
+          "interval": "20s",
+          "retries": 15,
+          "start_period": "1m0s"
+        },
+        "logging": {
+          "driver": "json-file",
+          "options": {
+            "max-file": "5",
+            "max-size": "20m"
+          }
+        },
+        "restart": "unless-stopped",
+        "volumes": [
+          {
+            "type": "volume",
+            "source": "xinference_data",
+            "target": "/root/.xinference",
+            "volume": {}
+          }
+        ],
+        "env_file": null,
+        "environment_keys": [
+          "APP_PORT",
+          "CHATBI_ACCESS_TOKEN",
+          "CHATBI_ACCESS_TOKEN_ROLE",
+          "CHATBI_AGENT_LLM",
+          "CHATBI_AUTH_ENABLED",
+          "CHATBI_AUTH_SECRET",
+          "CHATBI_HOST",
+          "CHATBI_IMAGE_TAG",
+          "CHATBI_JOB_LEASE",
+          "CHATBI_JOB_TTL",
+          "CHATBI_LOG_LEVEL",
+          "CHATBI_MAX_QUEUE",
+          "CHATBI_MAX_SESSIONS",
+          "CHATBI_MULTI_AGENT",
+          "CHATBI_MULTI_AGENT_MAX_ROUNDS",
+          "CHATBI_MULTI_AGENT_PLANNER_LLM",
+          "CHATBI_OLLAMA_POOL",
+          "CHATBI_QDRANT_DIR",
+          "CHATBI_RAG_INDEX_DIR",
+          "CHATBI_RAG_TOP_K",
+          "CHATBI_RBAC_ENABLED",
+          "CHATBI_ROLE_TOKENS",
+          "CHATBI_STATE_BACKEND",
+          "CHATBI_STATE_DB",
+          "CHATBI_TRUST_PROXY_AUTH",
+          "CHATBI_VECTOR_BACKEND",
+          "CHATBI_WORKERS",
+          "DB_HOST",
+          "DB_NAME",
+          "DB_PASSWORD",
+          "DB_PORT",
+          "DB_USER",
+          "EMBED_API_KEY",
+          "EMBED_BASE_URL",
+          "EMBED_MODEL",
+          "EMBED_PROVIDER",
+          "ENABLE_SCHEDULER",
+          "HF_TOKEN",
+          "LLM_MODEL",
+          "LLM_PROVIDER",
+          "MULTI_AGENT_EXECUTORS",
+          "MULTI_AGENT_PLANNER_MODEL",
+          "MULTI_AGENT_REVIEWERS",
+          "MULTI_AGENT_REVIEWER_MODEL",
+          "MYSQL_PORT",
+          "MYSQL_ROOT_PASSWORD",
+          "NGINX_HTTPS_PORT",
+          "NGINX_HTTP_PORT",
+          "OLLAMA_URL",
+          "OPENAI_API_KEY",
+          "OPENAI_BASE_URL",
+          "OPENAI_MODEL",
+          "PORT",
+          "PROMETHEUS_SCRAPE_PATH",
+          "QDRANT_API_KEY",
+          "QDRANT_GRPC_PORT",
+          "QDRANT_PORT",
+          "QDRANT_READ_ONLY_API_KEY",
+          "QDRANT_URL",
+          "REDIS_PASSWORD",
+          "REDIS_PORT",
+          "SCHEDULE_INTERVAL_SECONDS",
+          "VLLM_4B_PORT",
+          "VLLM_8B_PORT",
+          "VLLM_API_KEY",
+          "VLLM_BASE_URL",
+          "VLLM_BASE_URL_4B",
+          "VLLM_BASE_URL_8B",
+          "VLLM_MODEL_4B",
+          "VLLM_MODEL_8B",
+          "XINFERENCE_PORT"
+        ],
+        "command": [
+          "xinference-local",
+          "--host",
+          "0.0.0.0",
+          "--port",
+          "9997"
+        ],
+        "extra_hosts": null,
+        "deploy": null
+      }
+    },
+    "networks": {
+      "chatbi_backend": {
+        "name": "chatbi-prod_chatbi_backend",
+        "driver": "bridge",
+        "ipam": {},
+        "internal": true
+      },
+      "chatbi_edge": {
+        "name": "chatbi-prod_chatbi_edge",
+        "driver": "bridge",
+        "ipam": {}
+      }
+    },
+    "volumes": {
+      "app_data": {
+        "name": "chatbi-prod_app_data"
+      },
+      "hf_cache": {
+        "name": "chatbi-prod_hf_cache"
+      },
+      "mysql_data": {
+        "name": "chatbi-prod_mysql_data"
+      },
+      "qdrant_data": {
+        "name": "chatbi-prod_qdrant_data"
+      },
+      "redis_data": {
+        "name": "chatbi-prod_redis_data"
+      },
+      "xinference_data": {
+        "name": "chatbi-prod_xinference_data"
+      }
+    },
+    "config_files": null
+  }
+}

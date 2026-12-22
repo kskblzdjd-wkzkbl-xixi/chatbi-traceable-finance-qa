@@ -1,0 +1,30 @@
+{
+  "kind": "qdrant_populate",
+  "source": "rag_index_qdrant/qdrant_data (read-only copy, .lock ignored because local index is held by running service)",
+  "manifest": {
+    "collection": "chatbi_kb_475fc34f",
+    "count": 131,
+    "embed_model": "bge-m3",
+    "embed_dim": 1024,
+    "corpus_hash": "d06e8c014f55f4a9",
+    "built_at": "2026-12-22 11:49:41"
+  },
+  "local_points_scrolled": 131,
+  "local_dim": 1024,
+  "local_distance": "Euclid",
+  "target_url": "http://127.0.0.1:16333",
+  "target_collections_before": [],
+  "upserted_points": 131,
+  "target_points_count": 131,
+  "target_vector_dim": 1024,
+  "target_distance": "Euclid",
+  "target_status": "green",
+  "sample_point": {
+    "id": "016c623e-e799-5660-9a11-b77bfca9dd52",
+    "chunk_id": "chk_0f4719a2199ac403",
+    "topic": "项目前期",
+    "source": "外部素材·项目云手册",
+    "vector_dim": 1024
+  },
+  "duration_seconds": 1.184
+}

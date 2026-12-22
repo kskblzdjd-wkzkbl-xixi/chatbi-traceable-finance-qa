@@ -1,0 +1,33 @@
+{
+  "schema": "chatbi.backup.sqlite.v1",
+  "kind": "sqlite_backup",
+  "ok": true,
+  "created_at": "2026-12-22T15:24:19+08:00",
+  "source": "C:\\Users\\26647\\Desktop\\CHATBI-github\\data\\chatbi.sqlite",
+  "source_size_bytes": 34140160,
+  "backup_file": {
+    "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_reports\\deploy_acceptance\\drill_backup_restore_20261222\\_work\\chatbi_backup.sqlite",
+    "name": "chatbi_backup.sqlite",
+    "size_bytes": 34521088,
+    "sha256": "42dff2298373395d5b57189374e81cce20c7df274c1f6fcda0ab3f65546c2324"
+  },
+  "tables": {
+    "audit": 172,
+    "checkpoints": 13461,
+    "feedback": 1,
+    "jobs": 174,
+    "query_log": 88,
+    "review_events": 9,
+    "review_queue": 8,
+    "writes": 32088
+  },
+  "table_count": 8,
+  "rows_total": 46001,
+  "integrity_check": [
+    "ok"
+  ],
+  "sqlite_version": "3.50.4",
+  "method": "sqlite3.Connection.backup (source mode=ro)",
+  "duration_seconds": 0.318,
+  "meta_path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_reports\\deploy_acceptance\\drill_backup_restore_20261222\\_work\\chatbi_backup.sqlite.meta.json"
+}

@@ -1,0 +1,36 @@
+{
+  "target_db": "chatbi_restore_drill_20261222_152206",
+  "target_existed_before_drop": true,
+  "target_exists_after_drop": false,
+  "databases_after_cleanup": [
+    "finance_chatbi",
+    "hrs",
+    "information_schema",
+    "my_test",
+    "mysql",
+    "performance_schema",
+    "sys"
+  ],
+  "source_db": "finance_chatbi",
+  "source_table_count": 38,
+  "source_key_table_counts": {
+    "contract_tb": 100,
+    "pub_contract_agency_year_tb": 951,
+    "jobs": 73,
+    "review_queue": 1,
+    "audit": 39,
+    "query_log": 73,
+    "review_events": 1
+  },
+  "checked_at": "2026-12-22T15:22:30+0800",
+  "pymysql_fallback_targets_dropped": [
+    "chatbi_restore_drill_py_20261222_152317",
+    "chatbi_restore_drill_py_20261222_152356"
+  ],
+  "temporary_drill_dbs_remaining": [],
+  "fallback_temp_artifacts_removed": [
+    "_fallback_backup.sql",
+    "_fallback_backup.sql.meta.json",
+    "mysql_restore_py_target.txt"
+  ]
+}

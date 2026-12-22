@@ -1,0 +1,3 @@
+﻿command=restore-qdrant --url http://127.0.0.1:16333 --snapshot <snapshot> (target collection exists, no --overwrite)
+exit_code=2
+output=ERROR(guard): 目标 Qdrant 已存在 collection chatbi_kb_475fc34f；为避免覆盖需显式追加 --overwrite

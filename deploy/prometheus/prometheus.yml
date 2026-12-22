@@ -1,0 +1,41 @@
+# CHATBI Prometheus 抓取与告警规则配置（模板，随 deploy/observability.compose.yml 挂载到容器 /etc/prometheus）
+# 说明：
+#   - 抓取目标为 docker-compose.prod.yml 中 app 服务的内网地址 app:8000，指标路径 /metrics（server.py 手写文本格式）。
+#   - 当前 /metrics 是指标族无自定义标签（仅 Prometheus 自动附加 job/instance），所有聚合按单目标或 sum()/max() 处理。
+#   - 本文件不包含任何真实密钥；启用 CHATBI_ACCESS_TOKEN 时按下方注释通过只读文件注入 X-Access-Token。
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    service: chatbi
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: chatbi-app
+    metrics_path: /metrics
+    scheme: http
+    scrape_interval: 15s
+    scrape_timeout: 10s
+    static_configs:
+      - targets:
+          - app:8000
+        labels:
+          service: chatbi
+          component: api
+    # 启用访问口令（CHATBI_ACCESS_TOKEN）时：
+    #   1) 把口令写入仓库外的只读文件（例如 .secrets/chatbi_token，权限 600，勿提交 Git）；
+    #   2) 取消下面 http_headers 注释，并在 deploy/observability.compose.yml 的 prometheus.volumes 取消对应只读挂载注释；
+    #   3) Prometheus 不直接展开 YAML 中的环境变量，因此用 files 引用文件，避免把真实口令写进配置。
+    # 注意：server.py 的 _check_token 只认请求头 X-Access-Token（或 ?token=），
+    #       因此用 http_headers 传 X-Access-Token，而不是 authorization（Authorization: Bearer 不会被当前服务识别）。
+    # http_headers:
+    #   X-Access-Token:
+    #     files:
+    #       - /etc/prometheus/secrets/chatbi_token
+    #
+    # 仅在额外部署了会转换请求头的鉴权代理时，才考虑用 authorization 传凭证：
+    # authorization:
+    #   type: Bearer
+    #   credentials_file: /etc/prometheus/secrets/chatbi_token

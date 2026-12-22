@@ -1,0 +1,36 @@
+﻿=== remove temporary containers (only chatbi-nginx-acc-*) ===
+chatbi-nginx-acc-nginx
+chatbi-nginx-acc-app
+chatbi-nginx-acc-auth
+chatbi-nginx-acc-tls
+=== remove temporary networks ===
+chatbi-nginx-acc-prom
+chatbi-nginx-acc-pub
+=== verify no chatbi-nginx-acc containers/networks remain ===
+
+
+=== ports 18080/18081/18443 after container cleanup ===
+high_ports_listening=0
+=== port 8000 listener still untouched (read-only check) ===
+port_8000_listening=True pid=54808
+=== remaining containers (not mine) ===
+chatbi-obs-prom-verify
+rag-milvus
+rag-etcd
+rag-minio
+docker-api-1
+docker-worker-1
+docker-agent_backend-1
+docker-plugin_daemon-1
+docker-api_websocket-1
+docker-worker_beat-1
+docker-sandbox-1
+docker-web-1
+docker-db_postgres-1
+docker-local_sandbox-1
+docker-redis-1
+docker-weaviate-1
+
+=== remove temp working directory ===
+temp_dir_exists_after_cleanup=False
+note: 保留镜像缓存 nginx:1.27-alpine（digest sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10）；临时证书/htpasswd/变体配置均只在系统临时目录并已删除，未入库。

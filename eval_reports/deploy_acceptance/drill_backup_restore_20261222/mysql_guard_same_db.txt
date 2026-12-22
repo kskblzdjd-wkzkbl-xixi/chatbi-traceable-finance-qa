@@ -1,0 +1,3 @@
+﻿command=restore-mysql --source-db finance_chatbi --target-db finance_chatbi (no --allow-same-db)
+exit_code=2
+output=ERROR(guard): 拒绝恢复到与源库同名的数据库 finance_chatbi（源库=finance_chatbi）；如确认要在原库回滚，请显式追加 --allow-same-db --recreate

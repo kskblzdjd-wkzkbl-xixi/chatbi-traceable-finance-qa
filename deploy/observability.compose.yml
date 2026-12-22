@@ -1,0 +1,66 @@
+# CHATBI 可观测性叠加编排（Prometheus + Grafana）
+# 用法（在仓库根目录执行；项目名 name=chatbi-prod 与网络 chatbi_backend 沿用 docker-compose.prod.yml）：
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml -f deploy/observability.compose.yml config
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml -f deploy/observability.compose.yml up -d prometheus grafana
+# 安全与边界：
+#   - 调试端口只绑定 127.0.0.1（19090 / 13000），不暴露公网；生产公网入口仍只有 nginx 80/443。
+#   - prometheus / grafana 只加入 chatbi_backend 内网，与 app 同网抓取 app:8000/metrics；不需要出网。
+#   - Grafana admin 口令从环境变量 GRAFANA_ADMIN_PASSWORD 读取；未设置时使用占位值，生产必须在 .env.prod 设置强口令。
+#   - 本文件不含真实密钥/口令；启用 CHATBI_ACCESS_TOKEN 时按 deploy/prometheus/prometheus.yml 注释挂载只读 token 文件。
+
+services:
+  prometheus:
+    image: prom/prometheus:${PROMETHEUS_IMAGE_TAG:-v2.55.1}
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
+      - --web.listen-address=0.0.0.0:9090
+      - --web.enable-lifecycle
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+      # 启用 CHATBI_ACCESS_TOKEN 时取消注释（token 文件放仓库外，权限 600，勿入库）：
+      # - ./.secrets/chatbi_token:/etc/prometheus/secrets/chatbi_token:ro
+    ports:
+      - "127.0.0.1:${PROMETHEUS_HOST_PORT:-19090}:9090"
+    networks:
+      - chatbi_backend
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  grafana:
+    image: grafana/grafana:${GRAFANA_IMAGE_TAG:-11.3.0}
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-CHANGE_ME_GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      TZ: Asia/Shanghai
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-13000}:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - chatbi_backend
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  prometheus_data:
+  grafana_data:

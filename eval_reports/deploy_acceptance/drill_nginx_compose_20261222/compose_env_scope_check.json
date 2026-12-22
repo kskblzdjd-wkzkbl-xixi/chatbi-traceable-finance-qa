@@ -1,0 +1,79 @@
+{
+  "generated_at": "2026-12-22T15:23:00",
+  "services": {
+    "app": {
+      "env_key_count": 71,
+      "sensitive_keys_present": [
+        "CHATBI_ACCESS_TOKEN",
+        "CHATBI_AUTH_SECRET",
+        "CHATBI_ROLE_TOKENS",
+        "DB_PASSWORD",
+        "MYSQL_ROOT_PASSWORD",
+        "OPENAI_API_KEY",
+        "QDRANT_API_KEY",
+        "REDIS_PASSWORD",
+        "VLLM_API_KEY"
+      ]
+    },
+    "mysql": {
+      "env_key_count": 73,
+      "sensitive_keys_present": [
+        "CHATBI_ACCESS_TOKEN",
+        "CHATBI_AUTH_SECRET",
+        "CHATBI_ROLE_TOKENS",
+        "DB_PASSWORD",
+        "MYSQL_ROOT_PASSWORD",
+        "OPENAI_API_KEY",
+        "QDRANT_API_KEY",
+        "REDIS_PASSWORD",
+        "VLLM_API_KEY"
+      ]
+    },
+    "nginx": {
+      "env_key_count": 0,
+      "sensitive_keys_present": []
+    },
+    "qdrant": {
+      "env_key_count": 74,
+      "sensitive_keys_present": [
+        "CHATBI_ACCESS_TOKEN",
+        "CHATBI_AUTH_SECRET",
+        "CHATBI_ROLE_TOKENS",
+        "DB_PASSWORD",
+        "MYSQL_ROOT_PASSWORD",
+        "OPENAI_API_KEY",
+        "QDRANT_API_KEY",
+        "REDIS_PASSWORD",
+        "VLLM_API_KEY"
+      ]
+    },
+    "vllm-qwen3-8b": {
+      "env_key_count": 71,
+      "sensitive_keys_present": [
+        "CHATBI_ACCESS_TOKEN",
+        "CHATBI_AUTH_SECRET",
+        "CHATBI_ROLE_TOKENS",
+        "DB_PASSWORD",
+        "MYSQL_ROOT_PASSWORD",
+        "OPENAI_API_KEY",
+        "QDRANT_API_KEY",
+        "REDIS_PASSWORD",
+        "VLLM_API_KEY"
+      ]
+    },
+    "xinference": {
+      "env_key_count": 71,
+      "sensitive_keys_present": [
+        "CHATBI_ACCESS_TOKEN",
+        "CHATBI_AUTH_SECRET",
+        "CHATBI_ROLE_TOKENS",
+        "DB_PASSWORD",
+        "MYSQL_ROOT_PASSWORD",
+        "OPENAI_API_KEY",
+        "QDRANT_API_KEY",
+        "REDIS_PASSWORD",
+        "VLLM_API_KEY"
+      ]
+    }
+  }
+}

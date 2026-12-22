@@ -1,5 +1,6 @@
-# 密钥类：.env 不入库，模板 .env.example 入库
+# 密钥类：.env / .env.prod 不入库，模板 .env.example / .env.prod.example 入库
 .env
+.env.prod
 
 # Python 缓存与编译产物
 __pycache__/

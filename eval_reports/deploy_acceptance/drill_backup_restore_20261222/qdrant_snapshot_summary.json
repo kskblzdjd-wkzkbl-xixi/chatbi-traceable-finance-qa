@@ -1,0 +1,81 @@
+{
+  "schema": "chatbi.qdrant.snapshot.v1",
+  "kind": "qdrant_snapshot",
+  "ok": true,
+  "created_at": "2026-12-22T15:25:25+08:00",
+  "qdrant_url": "http://127.0.0.1:16333",
+  "collection": "chatbi_kb_475fc34f",
+  "snapshot_name": "chatbi_kb_475fc34f-4196750434108981-2026-12-22-07-25-25-0.snapshot",
+  "snapshot_creation_time": "2026-12-22T07:25:25",
+  "snapshot_size_from_server": 1564672,
+  "snapshot_checksum_from_server": "bf2a4843da21f6baf1248367c903b6b615cc80b875f387fe11eddfd0eb2f70c5",
+  "points_count": 131,
+  "vector_dim": 1024,
+  "distance": "Euclid",
+  "collection_status": "green",
+  "sample_points": [
+    {
+      "id": "016c623e-e799-5660-9a11-b77bfca9dd52",
+      "payload": {
+        "chunk_id": "chk_0f4719a2199ac403",
+        "content_hash": "2dcf604c255b77eb6c22dfd5174a9f918f527d895467cbe1317be889f12a971c",
+        "text": "Ø支持对投资项目过程文档进行个性化的配置。Ø支持自定义投资项目流程。Ø支持维护项目状态规则，满足业务控制及状态进展管理。2、完善的投资项目管理流程Ø支持通过项目信息查询“储备”项目，项目信息可用于企业项目库管理，支持按状态过滤。Ø支持项目登记创建备案状态的项目。",
+        "source": "外部素材·项目云手册",
+        "topic": "项目前期",
+        "domain": "项目云手册"
+      }
+    },
+    {
+      "id": "03973c1f-7823-5740-b9c7-78f561516a3d",
+      "payload": {
+        "chunk_id": "chk_9ef2ddabdf433d2f",
+        "content_hash": "21958258fefd20e2319d0053007eed9bdbb60a3760afa6309ea7557354340fca",
+        "text": "3.确保项目质量：跟踪整体质量数量、状态和问题类型情况，确保项目质量和目标达成。4.辅助客户决策：提供如偏差度、指标统计等关键数据和分析，作为客户决策的基础。5.增强合规与可审计：提供项目执行过程的关键记录、决策依据和状态快照，形成可追溯的项目资料。",
+        "source": "外部素材·项目云手册",
+        "topic": "项目智能助理",
+        "domain": "项目云手册"
+      }
+    },
+    {
+      "id": "03b6a306-43de-59bd-ba53-22ae9eef899d",
+      "payload": {
+        "chunk_id": "chk_c251d5ae04c174c1",
+        "content_hash": "d635f64afe876716d1f90837a7d073229be839c6b41acfe44964c296c5ea2c70",
+        "text": "收款关联只能从合同正向发起（合同→收款单→对账单）；系统只能基于金额+供应商做模糊匹配，做不到100%自动关联。",
+        "source": "50号调研",
+        "topic": "收款",
+        "domain": "财务制度"
+      }
+    },
+    {
+      "id": "088343f1-9a62-5fca-9eb5-c1f3668d926f",
+      "payload": {
+        "chunk_id": "chk_6ea7f8744dea2e56",
+        "content_hash": "00934c3ac39b104ffc0c112177060a17eaf376c25a111708641ae78b107cf0f1",
+        "text": "22、项目立项单（立项申请、商机立项、合同立项）交易类型支持设置立项审核通过后的项目状态。23、商机立项支持交易类型中设置商机立项单关联销售订单是否限制仅商机立项时填写的客户下的销售订单。24、商机立项支持拉取商机的方式进行立项。25、商机立项、立项申请支持销售清单列从EXCEL复制。",
+        "source": "外部素材·项目云手册",
+        "topic": "项目立项",
+        "domain": "项目云手册"
+      }
+    },
+    {
+      "id": "089e4772-2063-5c61-bb6a-e6109ce9d55c",
+      "payload": {
+        "chunk_id": "chk_27dd5c4aa3977f5e",
+        "content_hash": "ebaa6335a3e1541339727663243976c75d1861db798f8a9282c0639db9c7b64d",
+        "text": "项目立项分三类：收入类项目立项（基于销售合同/销售订单/商机做合同立项或商机立项）；支出类项目立项（内部活动、产品研发、固定资产维修等按项目化管理）；投资项目立项（先项目登记备案，再做投资决策，决策通过后走立项申请）。立项时明确项目目标、团队成员、任务计划与支出预算。",
+        "source": "外部素材·项目云手册",
+        "topic": "项目立项",
+        "domain": "项目云手册"
+      }
+    }
+  ],
+  "snapshot_file": {
+    "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_reports\\deploy_acceptance\\drill_backup_restore_20261222\\qdrant_snapshot_chatbi_kb_475fc34f_20261222.snapshot",
+    "name": "qdrant_snapshot_chatbi_kb_475fc34f_20261222.snapshot",
+    "size_bytes": 1564672,
+    "sha256": "bf2a4843da21f6baf1248367c903b6b615cc80b875f387fe11eddfd0eb2f70c5"
+  },
+  "duration_seconds": 0.322,
+  "meta_path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_reports\\deploy_acceptance\\drill_backup_restore_20261222\\qdrant_snapshot_chatbi_kb_475fc34f_20261222.snapshot.meta.json"
+}
