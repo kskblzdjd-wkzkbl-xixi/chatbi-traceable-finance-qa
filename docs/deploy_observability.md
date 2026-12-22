@@ -1,6 +1,6 @@
 # CHATBI 可观测性部署资产与校验（Prometheus + Grafana）
 
-> 状态（2026-12-22）：新增 Prometheus/Grafana 部署资产与离线单测；`promtool` 配置/规则校验、叠加 compose 解析、临时 Prometheus 容器启动并真实抓取本机 8000 服务均已通过（见第 7 节证据）。**未接入 Alertmanager/企业微信/邮件通知渠道，未部署到真实生产环境，未接入 GPU/模型服务监控**；Grafana 容器实跑情况以第 7 节记录为准。
+> 状态（2026-12-22）：新增 Prometheus/Grafana 部署资产与离线单测；`promtool` 配置/规则校验、叠加 compose 解析、临时 Prometheus 容器启动并真实抓取本机 8000 服务、Grafana 11.3.0 容器实跑（provisioning 数据源/12 面板看板加载、数据源代理读取 6 条规则）均已通过（见第 7 节证据）。**未接入 Alertmanager/企业微信/邮件通知渠道，未部署到真实生产环境，未接入 GPU/模型服务监控**。
 
 ## 1. 产物清单
 
@@ -137,7 +137,7 @@ curl -s http://127.0.0.1:19090/api/v1/rules
 ### 7.1 镜像拉取
 
 - `docker pull prom/prometheus:v2.55.1`：成功，Digest `sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`。
-- `docker pull grafana/grafana:11.3.0`：**未完成/阻塞**。命令在 240s 超时后转后台继续，等待后本地镜像列表仍无 `grafana/grafana:11.3.0`，随即停止后台拉取（未拿到明确错误码，仅超时）。因此 Grafana 仅完成配置静态校验与离线单测，**未做 Grafana 容器实跑与数据源连通性验证**；不影响 Prometheus 真实验证。
+- `docker pull grafana/grafana:11.3.0`：首轮 240s 超时；Supervisor 后续重试成功（`Image is up to date`，Digest `sha256:a0f881232a6fb71a0554a47d0fe2203b6888fe77f4cefb7ea62bed7eb54e13c3`），并完成 Grafana 容器实跑与 provisioning/数据源代理验证（见 7.5 节）。
 
 ### 7.2 promtool 校验（真实容器执行）
 
@@ -209,7 +209,16 @@ docker run -d --name chatbi-obs-prom-verify --add-host app:host-gateway \
 - 本机 `http://127.0.0.1:8000/metrics` 直接返回 HTTP 200（当前本地未启用访问口令），样本保存于 `app_metrics_sample.txt`；`app_health_sample.json` 为 `/api/health` 样本。
 - 临时容器验证结束已 `docker rm -f chatbi-obs-prom-verify` 清理；未创建持久卷/未修改仓库外业务数据。`--add-host app:host-gateway` 仅用于临时验证让 `app:8000` 指向宿主机现有服务；在 `observability.compose.yml` 中 `app:8000` 由 `chatbi_backend` 内网服务名解析。
 
-### 7.5 离线单测
+### 7.5 Grafana 容器实跑（Supervisor 补充，2026-12-22）
+
+- 临时网络 `chatbi-obs-verify` 上启动 Prometheus（网络别名 `prometheus`）与 Grafana 11.3.0（`127.0.0.1:13001:3000`，临时 admin 口令不入库），挂载 `deploy/grafana/provisioning` 与 `deploy/grafana/dashboards` 只读。
+- `GET /api/health`：HTTP 200，`database=ok`、`version=11.3.0`。
+- `GET /api/datasources`：`Prometheus / chatbi-prometheus / http://prometheus:9090`，与 provisioning 一致。
+- `GET /api/search?type=dash-db`：`CHATBI` 文件夹下加载 `chatbi-overview`（CHATBI 可观测总览）；`GET /api/dashboards/uid/chatbi-overview`：12 个面板。
+- Grafana 数据源代理 `GET /api/datasources/proxy/uid/chatbi-prometheus/api/v1/rules`：1 个规则组、6 条规则（Grafana → Prometheus 连通）。
+- 验证完成已删除两个临时容器与临时网络；证据 `grafana_runtime_verify.txt`。
+
+### 7.6 离线单测
 
 ```text
 python -m pytest tests/test_observability_deploy.py -q -p no:warnings
@@ -222,7 +231,7 @@ python -m pytest tests/test_observability_deploy.py -q -p no:warnings
 
 1. **未接告警通知渠道**：未部署 Alertmanager，未接企业微信/飞书/邮件/电话；告警目前仅存于 Prometheus 规则与 Grafana。
 2. **未部署到真实生产环境**：验证使用临时容器与本机现有 8000 服务；`docker-compose.prod.yml` 中 MySQL/Qdrant/vLLM/Xinference/nginx 未在本轮启动验证。
-3. **Grafana 容器实跑未完成**：`grafana/grafana:11.3.0` 镜像拉取超时/未落到本地镜像列表，Grafana provisioning 与看板仅通过静态/离线单测，未走真实 Grafana 启动与数据源连通性验证（真实生产镜像拉取成功后应按第 6 节执行 `curl 127.0.0.1:13000/api/health` 与看板加载确认）。
+3. **Grafana 仅临时容器验证**：11.3.0 容器实跑、provisioning 加载、数据源代理读取规则已通过（7.5 节），但未与生产 `docker-compose.prod.yml` 整栈一起启动、未使用生产持久卷/强口令、未验证看板在真实多 Agent 负载下的展示效果。
 4. **指标缺口（需改 `server.py` 才能补齐）**：真实 P95（summary 无 buckets）、5xx 比例、多 Agent 待审核积压 `review_pending`、HTTP 请求状态码、`/api/metrics` 中 JSON-only 字段均未导出到 `/metrics`。
 5. **未接 GPU/模型服务监控**：vLLM/Xinference/Qdrant/DeepSeek 依赖探活、GPU 显存/利用率、Nginx 5xx/429/503、MySQL/磁盘监控均未纳入。
 6. **未做多实例指标聚合**：当前为单进程计数器；多副本/多 worker 后需在 Prometheus 侧聚合或实现共享指标。
