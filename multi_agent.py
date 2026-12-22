@@ -357,6 +357,17 @@ def _evidence_block(payload: dict) -> str:
     ]
     if intent == "sql" or intent not in ("rag", "rule", "agent"):
         lines.append(_format_db_rows(payload))
+        if intent == "sql":
+            lines.append(
+                "- 演示库口径说明：contract_tb 是收款合同台账（全表记录同属演示公司“天晟”），"
+                "字段仅含 contract_no/contract_name/contract_amount/net_amount/contract_type/"
+                "tax_rate/tax_amount/remark/source_month；问题中的“收款合同”就是 contract_tb 全表，"
+                "表内没有“收款”标识列，不需要也不能追加收款类型过滤；"
+                "问题中的“天晟”等演示公司名不应追加为 WHERE 条件，未出现公司过滤不是缺失主体过滤；"
+                "合同类型取 contract_type（取值：服务/施工/租赁/购销/承揽/融资/借款），"
+                "税额取 tax_amount；source_month 季度取值形如 2026Q2，不是 2026-04。"
+                "若路由到 contract_main_tb 等含项目/主体列的表，再按对应列检查过滤条件。"
+            )
     if intent == "rag" or intent not in ("sql", "rule", "agent"):
         lines.append(_format_sources(payload))
     report_line = _format_agent_report(payload)

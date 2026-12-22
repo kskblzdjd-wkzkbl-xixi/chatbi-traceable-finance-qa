@@ -561,13 +561,48 @@ def _extract_slots(q: str, prev: dict) -> dict:
 def _is_followup(q: str) -> bool:
     # 追问/省略句才继承槽位，完整新问题不继承（避免无关槽位污染）
     return ('那' in q) or q.rstrip('？?').endswith('呢') or ('还有' in q) or ('换成' in q)
-def _slots_block(state: FinanceState) -> str:
-    s = state.get('slots') or {}
-    if not s or not _is_followup(state.get('question','')):
+def _effective_slots(state: FinanceState) -> dict:
+    """当前问题真正生效的槽位：只有追问才继承上一轮，完整新问题只取本题显式提到的槽位。"""
+    q = state.get('question','')
+    base = (state.get('slots') or {}) if _is_followup(q) else {}
+    return _extract_slots(q, base)
+
+
+def _slots_block(state: FinanceState, tables: list | None = None) -> str:
+    q = state.get('question','')
+    if _is_followup(q):
+        s = _effective_slots(state)
+        if not s:
+            return ''
+        parts = [f"{_SLOT_LABEL.get(k,k)}={v}" for k,v in s.items()]
+        return ('上下文槽位（前几轮继承，当前问题已提到的以当前为准）：' + '，'.join(parts) +
+                '\n这是追问/省略句，请继承上述槽位补全过滤条件，只替换当前问题明确改动的部分。\n')
+    # 完整新问题也给出确定性槽位提示：季度/合同类型只在问题落到 contract_tb 时提示，
+    # 避免 model 把“2026年二季度”自由翻译成 2026-04 之类不存在的月份值。
+    tables = list(tables or [])
+    if 'contract_tb' not in tables:
         return ''
-    parts = [f"{_SLOT_LABEL.get(k,k)}={v}" for k,v in s.items()]
-    return ('上下文槽位（前几轮继承，当前问题已提到的以当前为准）：' + '，'.join(parts) +
-            '\n这是追问/省略句，请继承上述槽位补全过滤条件，只替换当前问题明确改动的部分。\n')
+    s = _effective_slots(state)
+    keys = [k for k in ('quarter','contract_type') if s.get(k)]
+    if not keys:
+        return ''
+    parts = [f"{_SLOT_LABEL.get(k,k)}={s[k]}" for k in keys]
+    return ('本题确定性槽位（必须落实为过滤条件，source_month 取值形如 2026Q2，不要写成 2026-04）：'
+            + '，'.join(parts) + '\n')
+
+
+def _normalize_quarter_sql(sql: str, slots: dict) -> str:
+    """确定性修正季度过滤：模型偶发把 2026Q2 写成 2026-04 或月份 IN 列表，统一改回 Q 值。"""
+    quarter = (slots or {}).get('quarter')
+    if not sql or not quarter:
+        return sql
+    if not re.search(r'\bcontract_tb\b', sql, re.I):
+        return sql
+    sql = re.sub(r"(?i)\bsource_month\s*=\s*'[^']*'",
+                 lambda _m: f"source_month = '{quarter}'", sql)
+    sql = re.sub(r"(?i)\bsource_month\s+IN\s*\([^)]*\)",
+                 lambda _m: f"source_month = '{quarter}'", sql)
+    return sql
 def _turn_record(state: FinanceState, answer) -> dict:
     # 每轮在终点节点落一条完整记录（问题+意图+答案摘要），供下一轮指代消解
     return {'history':[{'q':state.get('question',''),'intent':state.get('intent',''),
@@ -904,13 +939,14 @@ def gen_sql(state:FinanceState) -> dict:
     retry_note = ''
     if prev_err and prev_err not in ('ok','') and state.get('retry_count',0) > 0:
         retry_note = f'上次校验失败，错误：{prev_err}。重新输出正确的 SQL。\n'
+    selected_tables = schema_index.select_tables(q)
     try:
         sql = gen_sql_chain.invoke({
             'history_block': _history_block(state),
-            'slots_block': _slots_block(state),
+            'slots_block': _slots_block(state, selected_tables),
             'question':q,
             'retry_note': retry_note,
-            'scope_block': schema_index.tables_block(schema_index.select_tables(q)),
+            'scope_block': schema_index.tables_block(selected_tables),
         }).strip()
         sql = re.sub(r'<think>.*?</think>','',sql,flags=re.S)
         if '```' in sql:
@@ -920,6 +956,7 @@ def gen_sql(state:FinanceState) -> dict:
         low = sql.lower()
         if 'select' in low:
             sql = sql[low.index('select'):]
+        sql = _normalize_quarter_sql(sql, _effective_slots(state))
     except Exception as e:
         return {'sql':'','validation': f'LLM异常（请确认 Ollama 已启动）: {e}',
                 'retry_count':state.get('retry_count',0) + 1}
@@ -949,6 +986,12 @@ def validate_sql(state:FinanceState) -> dict:
     allowed = set(schema_index.select_tables(state.get('question', '')))
     if used and not (used & allowed):
         return {'validation': f'选表超出检索层候选范围:{sorted(used)};本题应优先用{sorted(allowed)},请重写SQL'}
+    eff_slots = _effective_slots(state)
+    quarter = eff_slots.get('quarter')
+    if quarter and 'contract_tb' in used:
+        expected = f"source_month = '{quarter}'"
+        if not re.search(r"(?i)\bsource_month\s*=\s*'" + re.escape(quarter) + r"'", sql):
+            return {'validation': f"季度过滤校验失败:本题要求 {expected}，请按 source_month 季度值重写SQL"}
     try:
         if 'limit' not in low:
             sql += ' LIMIT 50'
