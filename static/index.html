@@ -202,6 +202,30 @@
   .prov-link { color: #7fd3ff; text-decoration: none; border-bottom: 1px dashed rgba(127,211,255,.5); }
   .prov-link:hover { color: #bfe9ff; }
 
+  /* 多 Agent 监督结果卡片 */
+  .ma-card { background: rgba(155,107,255,.07); border-color: rgba(179,136,255,.28); }
+  .ma-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+  .ma-head .prov-title { margin: 0; color: #d9c5ff; }
+  .ma-badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 10.5px;
+    font-weight: 600; border: 1px solid; letter-spacing: .02em; }
+  .ma-pass { background: rgba(94,234,212,.15); color: #8ff0df; border-color: rgba(94,234,212,.45); }
+  .ma-flag { background: rgba(255,107,129,.16); color: #ffa3b0; border-color: rgba(255,107,129,.45); }
+  .ma-uncertain { background: rgba(255,184,107,.16); color: #ffd2a6; border-color: rgba(255,184,107,.45); }
+  .ma-degraded { background: rgba(255,255,255,.09); color: #cfd6ea; border-color: rgba(255,255,255,.22); }
+  .ma-human { background: rgba(255,184,107,.16); color: #ffd2a6; border-color: rgba(255,184,107,.45); }
+  .ma-auto { background: rgba(94,234,212,.13); color: #93f2e2; border-color: rgba(94,234,212,.4); }
+  .ma-card .ma-row { display: flex; gap: 8px; margin-top: 2px; }
+  .ma-card .ma-key { flex: none; width: 68px; color: #a99cc6; }
+  .ma-card .ma-val { flex: 1; word-break: break-word; }
+  .ma-card .ma-sub { margin-top: 6px; padding: 6px 9px; border-radius: 9px; background: rgba(255,255,255,.04);
+    border: 1px solid rgba(255,255,255,.07); font-size: 11.5px; }
+  .ma-card .ma-round { padding: 3px 0; border-bottom: 1px dashed rgba(255,255,255,.08); }
+  .ma-card .ma-round:last-child { border-bottom: none; }
+  .ma-card .ma-muted { color: #8794b0; font-size: 11px; }
+  .ma-card .ma-review-link { color: #ffd2a6; font-weight: 600; text-decoration: none; border-bottom: 1px dashed rgba(255,210,166,.6); }
+  .ma-card .ma-review-link:hover { color: #fff; }
+  .ma-card .ma-arrow { color: #9fb0cc; margin: 0 4px; }
+
   /* 源表样本弹层：点「查看样本」看原始记录 */
   .sample-mask { position: fixed; inset: 0; z-index: 99; display: flex; align-items: center; justify-content: center;
     padding: 24px; background: rgba(4,10,20,.72); backdrop-filter: blur(6px); }
@@ -343,12 +367,13 @@
       <div class="brand-text">
         <h1>CHATBI <span class="brand-sub">可追溯财务问答</span></h1>
         <p style="font-size:12px;line-height:1.6;color:rgba(154,166,204,.85);margin:8px 0 0;letter-spacing:.2px;">试用版 · 数据为合成数据，非真实企业数据 · 回答仅供体验，不作为财务依据</p>
-        <p>LangGraph · 混合检索 RAG · 合同审查 Agent</p>
+        <p>LangGraph · 混合检索 RAG · 多 Agent 监督（DeepSeek Flash + qwen3 8B/4B）· 合同审查 Agent</p>
       </div>
     </div>
     <div class="top-right">
       <span class="feature-pill">Workflow</span>
-      <span class="feature-pill">Agent</span>
+      <span class="feature-pill">Multi-Agent</span>
+      <a class="feature-pill" href="/review.html" target="_blank" style="text-decoration:none;color:inherit;">人工确认台</a>
       <span class="status"><span class="dot" id="statusDot"></span><span id="statusText">连接中…</span></span>
     </div>
   </header>
@@ -527,6 +552,79 @@
     scrollBottom();
   }
 
+  // 多 Agent 监督结果：规划(DeepSeek Flash) → 执行复核(qwen3:8b/4b) → 最终审查 → 人工确认
+  function addMultiAgent(ma) {
+    if (!ma || !ma.enabled) return;
+    const row = document.createElement('div');
+    row.className = 'msg bot';
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.textContent = 'M';
+    const body = document.createElement('div');
+    body.className = 'body';
+    const card = document.createElement('div');
+    card.className = 'prov-card ma-card';
+    const verdict = ma.verdict || 'degraded';
+    const badgeCls = verdict === 'pass' ? 'ma-pass' :
+      (verdict === 'flag' ? 'ma-flag' : (verdict === 'uncertain' ? 'ma-uncertain' : 'ma-degraded'));
+    const verdictLabel = verdict === 'pass' ? '通过' :
+      (verdict === 'flag' ? '标记问题' : (verdict === 'uncertain' ? '不确定' : '降级'));
+    let h = '<div class="ma-head"><span class="prov-title">多 Agent 监督结果</span>' +
+      '<span class="ma-badge ' + badgeCls + '">' + esc(verdictLabel) + '</span>' +
+      (ma.requires_human ? '<span class="ma-badge ma-human">需人工确认</span>'
+                         : '<span class="ma-badge ma-auto">自动通过</span>') +
+      '<span class="ma-muted">consensus=' + esc(ma.consensus || '-') + '</span></div>';
+    if (ma.reason) h += '<div class="ma-row"><span class="ma-key">结论</span><span class="ma-val">' + esc(ma.reason) + '</span></div>';
+    const models = ma.models || {};
+    if (models.planner) h += '<div class="ma-row"><span class="ma-key">Planner</span><span class="ma-val">' + esc(models.planner) + '</span></div>';
+    if (models.executors && models.executors.length) h += '<div class="ma-row"><span class="ma-key">Executors</span><span class="ma-val">' + esc(models.executors.join(' / ')) + '</span></div>';
+    if (models.supervisor) h += '<div class="ma-row"><span class="ma-key">Reviewer</span><span class="ma-val">' + esc(models.supervisor) + '</span></div>';
+    const rounds = ma.rounds || [];
+    if (rounds.length) {
+      h += '<div class="ma-sub"><b>复核轮次（' + rounds.length + (ma.max_rounds ? ' / 最多 ' + ma.max_rounds : '') + ' 轮）</b>';
+      rounds.forEach(r => {
+        h += '<div class="ma-round">第 ' + esc(r.round) + ' 轮：<b>' + esc(r.verdict || '-') + '</b> — ' + esc(r.reason || '') + '</div>';
+      });
+      h += '</div>';
+    }
+    const execs = ma.reviewers || [];
+    if (execs.length) {
+      h += '<div class="ma-sub"><b>执行模型复核</b>';
+      execs.forEach(r => {
+        const reasons = (r.reasons || []).join('；');
+        h += '<div class="ma-round">' + esc(r.model || 'executor') + '：<b>' + esc(r.verdict || '-') + '</b>' +
+          (r.numeric_issue ? '（numeric_issue）' : '') + (reasons ? ' — ' + esc(reasons) : '') + '</div>';
+      });
+      h += '</div>';
+    }
+    if (ma.supervisor) {
+      const s = ma.supervisor;
+      const sreasons = (s.reasons || []).join('；');
+      h += '<div class="ma-sub"><b>最终审查（' + esc(s.model || 'supervisor') + '）</b>：<b>' + esc(s.verdict || '-') + '</b>' +
+        (sreasons ? '<div class="ma-muted">' + esc(sreasons) + '</div>' : '') +
+        (s.suggested_fix ? '<div class="ma-muted">建议：' + esc(s.suggested_fix) + '</div>' : '') + '</div>';
+    }
+    if (ma.plan && (ma.plan.steps || []).length) {
+      const steps = (ma.plan.steps || []).map(st => esc(st.agent || '') + '：' + esc(st.purpose || '')).join('；');
+      const checks = (ma.plan.required_checks || []).join('、');
+      h += '<div class="ma-sub"><b>规划</b><div class="ma-muted">' + steps + (checks ? '<br>检查点：' + esc(checks) : '') + '</div></div>';
+    }
+    if (ma.requires_human) {
+      const rid = ma.review_id || '';
+      h += '<div class="ma-sub">人工确认：<b>pending</b>' + (rid ? ' · review_id <span style="font-family:var(--font-mono)">' + esc(rid) + '</span>' : '') +
+        ' <a class="ma-review-link" href="/review.html" target="_blank">前往人工确认台处理 →</a></div>';
+    } else {
+      h += '<div class="ma-sub ma-muted">人工确认：not_required（模型一致且非高风险）</div>';
+    }
+    if (ma.note) h += '<div class="ma-muted" style="margin-top:6px">' + esc(ma.note) + '</div>';
+    card.innerHTML = h;
+    body.appendChild(card);
+    row.appendChild(avatar);
+    row.appendChild(body);
+    chat.appendChild(row);
+    scrollBottom();
+  }
+
   // 本次查询命中行：把答案 SQL 的 WHERE 条件还原成明细行，看「答案用到的是哪几行」
   async function openQueryRows(sql) {
     const mask = document.createElement('div');
@@ -639,6 +737,7 @@
         '<div class="feat"><b>制度问答</b><span>向量 + BM25 混合检索 · 领域加权 · 轻量重排 · 参考来源</span></div>' +
         '<div class="feat"><b>审批规则</b><span>确定性规则引擎 · 审批链查询 · 区间分档</span></div>' +
         '<div class="feat"><b>合同审查 Agent</b><span>多步工具 · 10 条规则 · 三阶段审批流 · 证据与 trace</span></div>' +
+        '<div class="feat"><b>多 Agent 监督</b><span>DeepSeek Flash 规划/审查 · qwen3:8b/4b 执行复核 · 分歧/高风险进人工确认</span></div>' +
       '</div>';
     body.appendChild(meta);
     body.appendChild(bubble);
@@ -765,6 +864,8 @@
     row.appendChild(avatar);
     row.appendChild(body);
     chat.appendChild(row);
+    if (d.provenance && (d.provenance.definition || d.provenance.source_table)) addProvenance(d.provenance, d.sql);
+    if (d.multi_agent && d.multi_agent.enabled) addMultiAgent(d.multi_agent);
     attachFeedback(row, jobId);
     scrollBottom();
   }
@@ -818,7 +919,7 @@
           await sleep(1800);   // 排队时降低轮询频率（约 3s 一次），20 人并发也省带宽/连接
           continue;
         }
-        if (j.status === 'running') { setTyping('Agent 执行中：定位合同 → 拉数据 → 审批流 → 规则体检 → 制度取证…'); continue; }
+        if (j.status === 'running') { setTyping('Agent 执行中 / 多 Agent 监督复核：定位合同 → 拉数据 → 审批流 → 规则体检 → 制度取证…'); continue; }
         typing.remove();
         if (j.status === 'done') { renderAgentReport(j.result || {}, jobId); return; }
         addError('出错了：' + (j.error || '未知错误'), q);
@@ -886,7 +987,7 @@
           await sleep(1800);   // 排队时降低轮询频率（约 3s 一次），20 人并发也省带宽/连接
           continue;
         }
-        if (j.status === 'running') { setTyping('思考中…'); continue; }
+        if (j.status === 'running') { setTyping('思考 / 多 Agent 监督复核中…'); continue; }
         typing.remove();
         if (j.status === 'done') {
           const d = j.result || {};
@@ -896,6 +997,7 @@
           if (d.provenance && (d.provenance.definition || d.provenance.source_table)) addProvenance(d.provenance, d.sql);
           if (d.intent === 'rag' && d.sources && d.sources.length) addSources(d.sources);
           if (d.intent === 'sql' && d.sql) addMsg('bot', d.sql, '<span class="tag">执行 SQL</span>', true);
+          if (d.multi_agent && d.multi_agent.enabled) addMultiAgent(d.multi_agent);
           return;
         }
         addError('出错了：' + (j.error || '未知错误'), q);
