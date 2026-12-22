@@ -1,0 +1,2 @@
+﻿qdrant_client_version n/a
+Python 3.13.14

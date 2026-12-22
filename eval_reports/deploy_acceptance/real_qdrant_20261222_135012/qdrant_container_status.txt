@@ -1,0 +1,1 @@
+﻿3babc4a95db3|chatbi-qdrant-acceptance|qdrant/qdrant:latest|Up 20 minutes|127.0.0.1:6333-6334->6333-6334/tcp

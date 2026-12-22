@@ -1,0 +1,42 @@
+{
+  "index_dir": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_reports\\deploy_acceptance\\real_qdrant_20261222_135012\\server_qdrant_index",
+  "backup_dir": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_reports\\deploy_acceptance\\real_qdrant_20261222_135012\\server_qdrant_index\\_backups\\20261222_142337_qdrant",
+  "backup_files": [
+    "backup_meta.json",
+    "index_manifest.json",
+    "index_meta.json"
+  ],
+  "backup_meta": {
+    "ts": "2026-12-22 14:23:37",
+    "backend": "qdrant",
+    "reason": "acceptance_direct_helper",
+    "server_mode": true,
+    "local_data_backed_up": false,
+    "qdrant_snapshot": {
+      "collection": "chatbi_kb_475fc34f",
+      "name": "chatbi_kb_475fc34f-5932727877087515-2026-12-22-06-23-38-1.snapshot"
+    }
+  },
+  "has_local_qdrant_data_dir": false,
+  "server_mode": true,
+  "local_data_backed_up": false,
+  "restore_refused": true,
+  "restore_error": "RuntimeError: Qdrant Server 模式不支持本地目录回滚：备份未包含远程集合数据（不会用本地 qdrant_data 覆盖或假装恢复服务端）。请使用 Qdrant 服务端快照恢复（例如 POST /collections/<collection>/snapshots/recover 或 qdrant 服务端快照工具）；backup_meta.json 的 qdrant_snapshot 字段记录了备份时创建的快照名供参考。",
+  "manifest_unchanged": true,
+  "collection_points_after_refusal": 131,
+  "server_snapshots": [
+    {
+      "name": "chatbi_kb_475fc34f-5932727877087515-2026-12-22-06-23-38-1.snapshot",
+      "creation_time": "2026-12-22T06:23:38",
+      "size": 2836480,
+      "checksum": "21aacf776964101e60383378a232b43b07c311d628840c3eefa38fa617a8e4e9"
+    },
+    {
+      "name": "chatbi_kb_475fc34f-5932727877087515-2026-12-22-06-21-38-0.snapshot",
+      "creation_time": "2026-12-22T06:21:38",
+      "size": 1413120,
+      "checksum": "92367c283b7a838fad02d3dd176b6a84b0d34b85a63540822f746fbb066936df"
+    }
+  ],
+  "snapshot_listed_on_server": true
+}

@@ -1,0 +1,28 @@
+{
+  "running_before": [
+    {
+      "job_id": "9a971dfcb344",
+      "session_id": "load-dbc2aa39-30-72ef7bdb51",
+      "status": "running",
+      "started": 1797919305.9,
+      "worker_id": "61808-d791382f-w1",
+      "lease_until": 1797920191.5
+    },
+    {
+      "job_id": "2c14a579d0b1",
+      "session_id": "load-dbc2aa39-44-467d4ebf71",
+      "status": "running",
+      "started": 1797919871.6,
+      "worker_id": "61808-6f623351-w0",
+      "lease_until": 1797920191.5
+    }
+  ],
+  "expired_job_id": "9a971dfcb344",
+  "target_after_expire": {
+    "job_id": "9a971dfcb344",
+    "status": "running",
+    "started": 1797919305.9,
+    "worker_id": "61808-d791382f-w1",
+    "lease_until": 1797920413.7
+  }
+}

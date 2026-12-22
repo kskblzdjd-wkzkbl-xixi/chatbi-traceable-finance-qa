@@ -1,0 +1,31 @@
+{
+  "ts": 1797922458.1282861,
+  "created_since": null,
+  "jobs_count": 23,
+  "audit_count": 23,
+  "feedback_count": 0,
+  "query_log_count": 23,
+  "review_queue_count": 0,
+  "review_events_count": 0,
+  "jobs_by_status": {
+    "done": 23
+  },
+  "done_jobs_without_result": 0,
+  "done_jobs_without_audit": 0,
+  "jobs_without_query_log": 0,
+  "query_log_without_job": 0,
+  "query_log_by_status": {
+    "done": 23
+  },
+  "audit_by_intent": {
+    "sql": 22,
+    "rag": 1
+  },
+  "audit_without_job": 0,
+  "jobs_with_multiple_audit": 0,
+  "jobs_with_worker_id_nonnull": 0,
+  "distinct_worker_ids_nonnull_now": [],
+  "sessions_with_multiple_active_jobs": [],
+  "review_queue_rows": [],
+  "review_events_rows": []
+}

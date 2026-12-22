@@ -1,0 +1,76 @@
+{
+  "ts": 1797923363.384284,
+  "cleanup_prior_rerun_seeds": {
+    "deleted_ids": [],
+    "events_after_cleanup": 0
+  },
+  "seed_id": 2,
+  "events_before": 0,
+  "approve_http_status": 200,
+  "approve_body": {
+    "ok": true,
+    "item": {
+      "id": 2,
+      "ts": 1797923363.5817368,
+      "job_id": "[RERUN-ACCEPTANCE-SEED-409-1797923363]",
+      "session_id": "rerun-acceptance",
+      "question": "[RERUN-ACCEPTANCE-SEED-409-1797923363] 请确认由 admin 批准，再以 rejected 重复决定应返回 409",
+      "intent": "sql",
+      "answer": "seed answer",
+      "sql": "SELECT 1",
+      "meta": {},
+      "status": "approved",
+      "reviewer": "token:admin",
+      "decision_note": "rerun approve",
+      "decided_ts": 1797923363.7877278
+    },
+    "review_pending": 0,
+    "review_approved": 1,
+    "review_rejected": 0,
+    "review_total": 1
+  },
+  "events_after_approve": 1,
+  "row_after_approve": {
+    "status": "approved",
+    "reviewer": "token:admin",
+    "decision_note": "rerun approve",
+    "decided_ts": 1797923363.7877278
+  },
+  "duplicate_http_status": 409,
+  "duplicate_body": {
+    "detail": "该审核项已处理，不能重复决定"
+  },
+  "events_after_duplicate": 1,
+  "row_after_duplicate": {
+    "status": "approved",
+    "reviewer": "token:admin",
+    "decision_note": "rerun approve",
+    "decided_ts": 1797923363.7877278
+  },
+  "missing_id_http_status": 404,
+  "missing_id_body": {
+    "detail": "人工确认记录不存在"
+  },
+  "events_for_seed": [
+    {
+      "id": 2,
+      "review_id": 2,
+      "job_id": "[RERUN-ACCEPTANCE-SEED-409-1797923363]",
+      "action": "approved",
+      "reviewer": "token:admin",
+      "role": "admin",
+      "note": "rerun approve"
+    }
+  ],
+  "checks": {
+    "approve_200": true,
+    "approve_wrote_one_event": true,
+    "duplicate_409": true,
+    "duplicate_no_new_event": true,
+    "duplicate_keeps_approved": true,
+    "duplicate_keeps_reviewer": true,
+    "missing_404": true,
+    "only_approve_event_for_seed": true
+  },
+  "all_pass": true
+}

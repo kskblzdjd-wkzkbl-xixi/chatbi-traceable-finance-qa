@@ -806,7 +806,9 @@ def decide_review(review_id: int, req: ReviewDecisionRequest, request: Request):
     row = state_store.decide_review_item(
         review_id, decision, reviewer, (req.note or '').strip(), role)
     if row is None:
-        raise HTTPException(status_code=404, detail='人工确认记录不存在')
+        if state_store.get_review_item(review_id) is None:
+            raise HTTPException(status_code=404, detail='人工确认记录不存在')
+        raise HTTPException(status_code=409, detail='该审核项已处理，不能重复决定')
     _log('INFO', 'review_decided', review_id=review_id, decision=decision,
          reviewer=row.get('reviewer', ''))
     return {'ok': True, 'item': row, **state_store.review_stats()}

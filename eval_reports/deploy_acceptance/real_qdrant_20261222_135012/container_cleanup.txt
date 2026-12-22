@@ -1,0 +1,4 @@
+﻿REMOVE: chatbi-qdrant-acceptance
+--- remaining qdrant containers ---
+--- ports after cleanup ---
+no listeners on 6333/6334

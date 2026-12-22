@@ -1,0 +1,149 @@
+{
+  "schema": "chatbi.load_test.v1",
+  "label": "rerun-20",
+  "base_url": "http://127.0.0.1:8010",
+  "started_at": "2026-12-22T14:50:53",
+  "finished_at": "2026-12-22T14:53:45",
+  "duration_s": 172.435,
+  "config": {
+    "concurrency": 20,
+    "total": 20,
+    "timeout_s": 300.0,
+    "poll_interval_s": 0.5
+  },
+  "questions": [
+    {
+      "question": "2026年二季度服务类收款合同税额合计多少？",
+      "category": "sql"
+    },
+    {
+      "question": "2024财年联邦合同金额最高的授予机构是谁？",
+      "category": "public_ads"
+    }
+  ],
+  "counts": {
+    "total": 20,
+    "submit_accepted": 20,
+    "submit_rejected": 0,
+    "submit_error": 0,
+    "done": 20,
+    "job_error": 0,
+    "timeout": 0,
+    "poll_error": 0,
+    "internal_error": 0,
+    "success": 20,
+    "failed": 0
+  },
+  "submit_http_status_counts": {
+    "200": 20
+  },
+  "rejected_by_status": {},
+  "job_status_counts": {
+    "done": 20
+  },
+  "success_rate": 1.0,
+  "latency_s": {
+    "submit": {
+      "count": 20,
+      "min": 0.807,
+      "p50": 2.208,
+      "p95": 2.27,
+      "p99": 2.295,
+      "max": 2.301,
+      "mean": 1.855
+    },
+    "queue_wait": {
+      "count": 20,
+      "min": 0.088,
+      "p50": 55.658,
+      "p95": 124.065,
+      "p99": 131.144,
+      "max": 132.913,
+      "mean": 55.877
+    },
+    "e2e": {
+      "count": 20,
+      "min": 7.7,
+      "p50": 87.35,
+      "p95": 163.395,
+      "p99": 170.601,
+      "max": 172.403,
+      "mean": 88.756
+    }
+  },
+  "intent_counts": {
+    "sql": 20
+  },
+  "multi_agent": {
+    "present": 0,
+    "enabled": 0
+  },
+  "per_question": [
+    {
+      "question": "2026年二季度服务类收款合同税额合计多少？",
+      "category": "sql",
+      "attempted": 10,
+      "accepted": 10,
+      "done": 10,
+      "rejected": 0,
+      "submit_error": 0,
+      "job_error": 0,
+      "timeout": 0,
+      "poll_error": 0,
+      "submit": {
+        "count": 10,
+        "min": 0.807,
+        "p50": 2.208,
+        "p95": 2.254,
+        "p99": 2.26,
+        "max": 2.262,
+        "mean": 1.867
+      },
+      "e2e": {
+        "count": 10,
+        "min": 7.7,
+        "p50": 80.901,
+        "p95": 135.245,
+        "p99": 148.346,
+        "max": 151.621,
+        "mean": 73.371
+      }
+    },
+    {
+      "question": "2024财年联邦合同金额最高的授予机构是谁？",
+      "category": "public_ads",
+      "attempted": 10,
+      "accepted": 10,
+      "done": 10,
+      "rejected": 0,
+      "submit_error": 0,
+      "job_error": 0,
+      "timeout": 0,
+      "poll_error": 0,
+      "submit": {
+        "count": 10,
+        "min": 0.814,
+        "p50": 2.211,
+        "p95": 2.286,
+        "p99": 2.298,
+        "max": 2.301,
+        "mean": 1.843
+      },
+      "e2e": {
+        "count": 10,
+        "min": 32.372,
+        "p50": 113.193,
+        "p95": 168.136,
+        "p99": 171.55,
+        "max": 172.403,
+        "mean": 104.142
+      }
+    }
+  ],
+  "error_samples": [],
+  "notes": [
+    "queue_wait 为提交成功到首次观测到 running（或直接观测到 done）的估算，精度受 poll-interval 影响",
+    "e2e 仅统计 status=done 的任务，从提交请求开始到轮询观测到终态",
+    "429/503 记为 rejected（受控拒绝），不自动重试；未加 --fail-on-error 时不影响退出码"
+  ]
+}

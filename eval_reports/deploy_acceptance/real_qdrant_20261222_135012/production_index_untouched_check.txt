@@ -1,0 +1,6 @@
+﻿prod_manifest_built_at 2026-12-22 11:49:41 count 131 collection chatbi_kb_475fc34f corpus_hash d06e8c014f55f4a9
+prod_manifest_sha256 443a36e6f79918417300a557a378ba56f587d4341ad1aebd1df09f62f2455575
+prod_meta {   "count": 131,   "corpus_hash": "d06e8c014f55f4a9",   "embed_model": "bge-m3",   "built_at": "2026-12-22 11:49:41",   "domains": {     "财务制度": 46,     "项目云手册": 85   },   "backend": "qdrant" }
+prod_history_records 2
+prod_history_last_ts 2026-12-22 11:49:12
+prod_files ['_backups', 'index_manifest.json', 'index_meta.json', 'qdrant_data', 'update_history.jsonl']

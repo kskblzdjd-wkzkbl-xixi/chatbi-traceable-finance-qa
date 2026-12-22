@@ -2,6 +2,7 @@
 # state_store.py — 状态持久层：任务(job) / 审计(audit) / 反馈 / 提问日志 / 人工确认
 # 设计：默认 SQLite（stdlib sqlite3, WAL，单机零依赖）；CHATBI_STATE_BACKEND=mysql 时切 MySQL
 # （多 worker 共享状态 + 租约任务队列）。接口隔离在此层，业务代码无需感知后端差异。
+import functools
 import json
 import os
 import sqlite3
@@ -131,9 +132,106 @@ def _use_mysql() -> bool:
     return str(STATE_BACKEND or 'sqlite').strip().lower() == 'mysql'
 
 
-def _mysql_connect():
-    # 不在 import 时连接；仅 MySQL 后端函数调用时按需建连（每次操作独立连接，不跨线程复用）
+_MYSQL_CONN_ERRORS = (pymysql.err.OperationalError, pymysql.err.InterfaceError)
+_mysql_tls = threading.local()
+
+
+class _PooledConn:
+    """线程本地复用连接的借出包装：close() 归还底层连接，destroy() 真正关闭并丢弃。"""
+
+    def __init__(self, raw):
+        self._raw = raw
+        self._cursors = []
+        self._released = False
+        self._destroyed = False
+
+    def __getattr__(self, name):
+        return getattr(self._raw, name)
+
+    def cursor(self, *args, **kwargs):
+        cur = self._raw.cursor(*args, **kwargs)
+        self._cursors.append(cur)
+        return cur
+
+    def commit(self):
+        self._raw.commit()
+
+    def rollback(self):
+        self._raw.rollback()
+
+    def ping(self, reconnect=True):
+        return self._raw.ping(reconnect=reconnect)
+
+    def _close_cursors(self):
+        cursors, self._cursors = self._cursors, []
+        for cur in cursors:
+            try:
+                cur.close()
+            except Exception:
+                pass
+
+    def close(self):
+        if self._released:
+            return
+        self._released = True
+        self._close_cursors()
+        _mysql_tls.conn = self._raw
+
+    def destroy(self):
+        if self._destroyed:
+            return
+        self._destroyed = True
+        self._released = True
+        self._close_cursors()
+        _mysql_drop_raw(self._raw)
+
+
+def _new_mysql_conn():
     return pymysql.connect(**dict(settings.DB))
+
+
+def _mysql_drop_raw(raw):
+    if getattr(_mysql_tls, 'conn', None) is raw:
+        _mysql_tls.conn = None
+    try:
+        raw.close()
+    except Exception:
+        pass
+
+
+def _mysql_connect():
+    # 不在 import 时连接；每个线程复用一条 pymysql 连接，每次取用前 ping 保活，失联则重建
+    raw = getattr(_mysql_tls, 'conn', None)
+    if raw is not None:
+        try:
+            raw.ping(reconnect=True)
+            return _PooledConn(raw)
+        except Exception:
+            _mysql_drop_raw(raw)
+    raw = _new_mysql_conn()
+    _mysql_tls.conn = raw
+    return _PooledConn(raw)
+
+
+def _mysql_rollback_quiet(conn):
+    try:
+        conn.rollback()
+    except Exception:
+        pass
+
+
+def _mysql_invalidate(conn):
+    destroy = getattr(conn, 'destroy', None)
+    if callable(destroy):
+        try:
+            destroy()
+            return
+        except Exception:
+            pass
+    try:
+        conn.close()
+    except Exception:
+        pass
 
 
 @contextmanager
@@ -142,17 +240,29 @@ def _mysql_tx():
     try:
         yield conn
         conn.commit()
+    except _MYSQL_CONN_ERRORS:
+        _mysql_rollback_quiet(conn)
+        _mysql_invalidate(conn)
+        raise
     except Exception:
-        try:
-            conn.rollback()
-        except Exception:
-            pass
+        _mysql_rollback_quiet(conn)
         raise
     finally:
         try:
             conn.close()
         except Exception:
             pass
+
+
+def _mysql_retry(fn):
+    """连接级异常：连接已在 _mysql_tx 中失效，重建后最多重试一次。"""
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except _MYSQL_CONN_ERRORS:
+            return fn(*args, **kwargs)
+    return wrapper
 
 
 def _get_conn():
@@ -255,6 +365,7 @@ def _get_conn():
 
 # ---------------- MySQL 后端实现 ----------------
 
+@_mysql_retry
 def _mysql_init_db():
     with _mysql_tx() as conn:
         cur = conn.cursor()
@@ -262,6 +373,7 @@ def _mysql_init_db():
             cur.execute(stmt)
 
 
+@_mysql_retry
 def _mysql_ensure_job_columns():
     """兼容旧 MySQL jobs 表：按 information_schema 幂等补列（独立于 init_db 的固定 DDL 次数）"""
     with _mysql_tx() as conn:
@@ -285,6 +397,7 @@ def ensure_job_columns():
     return True
 
 
+@_mysql_retry
 def _mysql_log_query(job_id, session_id, question, ua=''):
     with _mysql_tx() as conn:
         cur = conn.cursor()
@@ -294,6 +407,7 @@ def _mysql_log_query(job_id, session_id, question, ua=''):
         return cur.lastrowid
 
 
+@_mysql_retry
 def _mysql_finish_query(log_id, intent='', source='', status='', elapsed_ms=None):
     if not log_id:
         return
@@ -304,6 +418,7 @@ def _mysql_finish_query(log_id, intent='', source='', status='', elapsed_ms=None
             (intent, source, status, elapsed_ms, log_id))
 
 
+@_mysql_retry
 def _mysql_save_job(job_id, session_id, question, status, created=None, started=None,
                     finished=None, result=None, error=None, role=None, dept=None,
                     kind=None, request_id=None, log_id=None):
@@ -346,6 +461,7 @@ def _job_dict(row, with_lease: bool = False):
     return data
 
 
+@_mysql_retry
 def _mysql_get_job(job_id):
     with _mysql_tx() as conn:
         cur = conn.cursor()
@@ -355,6 +471,7 @@ def _mysql_get_job(job_id):
     return _job_dict(row)
 
 
+@_mysql_retry
 def _mysql_mark_interrupted():
     with _mysql_tx() as conn:
         cur = conn.cursor()
@@ -364,6 +481,7 @@ def _mysql_mark_interrupted():
         return cur.rowcount
 
 
+@_mysql_retry
 def _mysql_save_audit(record: dict):
     with _mysql_tx() as conn:
         cur = conn.cursor()
@@ -377,6 +495,7 @@ def _mysql_save_audit(record: dict):
              int(record.get('answer_len', 0)), float(record.get('latency_ms', 0))))
 
 
+@_mysql_retry
 def _mysql_add_feedback(job_id, session_id, rating, comment='', question='', intent='', source=''):
     with _mysql_tx() as conn:
         cur = conn.cursor()
@@ -410,6 +529,7 @@ def _review_meta_keep(meta: dict) -> dict:
         'supervisor', 'rounds', 'models', 'framework', 'plan') if k in meta}
 
 
+@_mysql_retry
 def _mysql_add_review_item(job_id, session_id, question, result, meta=None):
     keep = _review_meta_keep(meta)
     with _mysql_tx() as conn:
@@ -432,6 +552,7 @@ def _mysql_add_review_item(job_id, session_id, question, result, meta=None):
         return review_id
 
 
+@_mysql_retry
 def _mysql_list_review_items(status, limit):
     sql = 'SELECT ' + _REVIEW_COLS + ' FROM review_queue '
     with _mysql_tx() as conn:
@@ -444,12 +565,22 @@ def _mysql_list_review_items(status, limit):
     return [_review_row(r) for r in rows]
 
 
+@_mysql_retry
+def _mysql_get_review_item(review_id):
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute('SELECT ' + _REVIEW_COLS + ' FROM review_queue WHERE id=%s', (review_id,))
+        row = cur.fetchone()
+    return _review_row(row) if row else None
+
+
+@_mysql_retry
 def _mysql_decide_review_item(review_id, decision, reviewer='human', note='', role=''):
     with _mysql_tx() as conn:
         cur = conn.cursor()
         cur.execute(
             '''UPDATE review_queue SET status=%s, reviewer=%s, decision_note=%s, decided_ts=%s
-               WHERE id=%s''',
+               WHERE id=%s AND status='pending' ''',
             (decision, (reviewer or 'human')[:100], (note or '')[:1000],
              time.time(), review_id))
         if cur.rowcount == 0:
@@ -461,6 +592,7 @@ def _mysql_decide_review_item(review_id, decision, reviewer='human', note='', ro
     return _review_row(row) if row else None
 
 
+@_mysql_retry
 def _mysql_list_review_events(limit):
     with _mysql_tx() as conn:
         cur = conn.cursor()
@@ -472,6 +604,7 @@ def _mysql_list_review_events(limit):
              'action': r[4], 'reviewer': r[5], 'role': r[6], 'note': r[7]} for r in rows]
 
 
+@_mysql_retry
 def _mysql_claim_next_job(worker_id, lease_seconds=120):
     now = time.time()
     lease_until = now + max(1, int(lease_seconds or 120))
@@ -498,6 +631,7 @@ def _mysql_claim_next_job(worker_id, lease_seconds=120):
     return _job_dict(job_row, with_lease=True)
 
 
+@_mysql_retry
 def _mysql_queue_size():
     with _mysql_tx() as conn:
         cur = conn.cursor()
@@ -506,6 +640,7 @@ def _mysql_queue_size():
     return int(row[0]) if row else 0
 
 
+@_mysql_retry
 def _mysql_queue_position(job_id):
     with _mysql_tx() as conn:
         cur = conn.cursor()
@@ -521,6 +656,7 @@ def _mysql_queue_position(job_id):
     return int(ahead[0]) if ahead else 0
 
 
+@_mysql_retry
 def _mysql_session_active_job(session_id):
     with _mysql_tx() as conn:
         cur = conn.cursor()
@@ -531,6 +667,7 @@ def _mysql_session_active_job(session_id):
     return row[0] if row else None
 
 
+@_mysql_retry
 def _mysql_heartbeat_job(job_id, worker_id, lease_seconds=120):
     lease_until = time.time() + max(1, int(lease_seconds or 120))
     wid = (worker_id or '')[:128]
@@ -542,6 +679,7 @@ def _mysql_heartbeat_job(job_id, worker_id, lease_seconds=120):
         return cur.rowcount > 0
 
 
+@_mysql_retry
 def _mysql_reclaim_expired_jobs(now=None):
     now = time.time() if now is None else float(now)
     with _mysql_tx() as conn:
@@ -660,13 +798,34 @@ def save_audit(record: dict):
         conn.commit()
 
 
+@_mysql_retry
+def _mysql_count_audit() -> int:
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute('SELECT COUNT(*) FROM audit')
+        row = cur.fetchone()
+    return int(row[0]) if row else 0
+
+
+@_mysql_retry
+def _mysql_feedback_stats_rows():
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute('SELECT rating, COUNT(*) FROM feedback GROUP BY rating')
+        return cur.fetchall()
+
+
+@_mysql_retry
+def _mysql_review_stats_rows():
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute('SELECT status, COUNT(*) FROM review_queue GROUP BY status')
+        return cur.fetchall()
+
+
 def count_audit() -> int:
     if _use_mysql():
-        with _mysql_tx() as conn:
-            cur = conn.cursor()
-            cur.execute('SELECT COUNT(*) FROM audit')
-            row = cur.fetchone()
-        return int(row[0]) if row else 0
+        return _mysql_count_audit()
     with _lock:
         conn = _get_conn()
         return conn.execute('SELECT COUNT(*) FROM audit').fetchone()[0]
@@ -696,10 +855,7 @@ def add_feedback(job_id: str, session_id: str, rating: int, comment: str = '',
 
 def feedback_stats() -> dict:
     if _use_mysql():
-        with _mysql_tx() as conn:
-            cur = conn.cursor()
-            cur.execute('SELECT rating, COUNT(*) FROM feedback GROUP BY rating')
-            rows = cur.fetchall()
+        rows = _mysql_feedback_stats_rows()
     else:
         with _lock:
             conn = _get_conn()
@@ -780,9 +936,23 @@ def list_review_items(status: str = None, limit: int = 50) -> list[dict]:
     return [_review_row(r) for r in rows]
 
 
+def get_review_item(review_id: int):
+    """按 id 查询单条人工确认记录；不存在返回 None。"""
+    if _use_mysql():
+        return _mysql_get_review_item(review_id)
+    with _lock:
+        conn = _get_conn()
+        row = conn.execute(
+            '''SELECT id,ts,job_id,session_id,question,intent,answer,sql_text,meta_json,
+                      status,reviewer,decision_note,decided_ts
+               FROM review_queue WHERE id=?''', (review_id,)).fetchone()
+    return _review_row(row) if row else None
+
+
 def decide_review_item(review_id: int, decision: str, reviewer: str = 'human',
                        note: str = '', role: str = ''):
-    """人工确认：approved / rejected；返回更新后的记录，不存在返回 None。"""
+    """人工确认：仅 pending 记录可被 approved / rejected；返回更新后的记录，
+    记录不存在或已处理（非 pending）返回 None（不写 review_events）。"""
     if decision not in ('approved', 'rejected'):
         raise ValueError('decision 只能为 approved 或 rejected')
     if _use_mysql():
@@ -791,7 +961,7 @@ def decide_review_item(review_id: int, decision: str, reviewer: str = 'human',
         conn = _get_conn()
         cur = conn.execute(
             '''UPDATE review_queue SET status=?, reviewer=?, decision_note=?, decided_ts=?
-               WHERE id=?''',
+               WHERE id=? AND status='pending' ''',
             (decision, (reviewer or 'human')[:100], (note or '')[:1000],
              time.time(), review_id))
         if cur.rowcount == 0:
@@ -823,10 +993,7 @@ def list_review_events(limit: int = 20) -> list[dict]:
 
 def review_stats() -> dict:
     if _use_mysql():
-        with _mysql_tx() as conn:
-            cur = conn.cursor()
-            cur.execute('SELECT status, COUNT(*) FROM review_queue GROUP BY status')
-            rows = cur.fetchall()
+        rows = _mysql_review_stats_rows()
     else:
         with _lock:
             conn = _get_conn()

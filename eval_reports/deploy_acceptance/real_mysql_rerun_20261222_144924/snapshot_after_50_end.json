@@ -1,0 +1,498 @@
+{
+  "ts": 1797922944.8423388,
+  "created_since": 1797922497.351,
+  "jobs_count": 73,
+  "audit_count": 28,
+  "feedback_count": 0,
+  "query_log_count": 73,
+  "review_queue_count": 0,
+  "review_events_count": 0,
+  "jobs_by_status": {
+    "done": 28,
+    "queued": 41,
+    "running": 4
+  },
+  "done_jobs_without_result": 0,
+  "done_jobs_without_audit": 0,
+  "jobs_without_query_log": 0,
+  "query_log_without_job": 0,
+  "query_log_by_status": {
+    "done": 28,
+    "None": 45
+  },
+  "audit_by_intent": {
+    "sql": 27,
+    "rag": 1
+  },
+  "audit_without_job": 0,
+  "jobs_with_multiple_audit": 0,
+  "jobs_with_worker_id_nonnull": 4,
+  "distinct_worker_ids_nonnull_now": [
+    "61988-2ee8109c-w3",
+    "61988-8096d544-w1",
+    "61988-e0d809c2-w2",
+    "61988-c483e441-w0"
+  ],
+  "sessions_with_multiple_active_jobs": [],
+  "jobs_created_since": 50,
+  "jobs_created_since_by_status": {
+    "done": 5,
+    "queued": 41,
+    "running": 4
+  },
+  "jobs_created_since_load_sessions": 50,
+  "jobs_created_since_list": [
+    {
+      "job_id": "39fa10d728fa",
+      "session_id": "load-6e01cd9b-49-c077f7fc90",
+      "status": "done",
+      "created": 1797922508.56,
+      "started": 1797922510.09,
+      "finished": 1797922535.72,
+      "worker_id": null
+    },
+    {
+      "job_id": "9ff6fe25ed3a",
+      "session_id": "load-6e01cd9b-3-22dd3a6af2",
+      "status": "done",
+      "created": 1797922510.57,
+      "started": 1797922511.69,
+      "finished": 1797922551.66,
+      "worker_id": null
+    },
+    {
+      "job_id": "1d2c80a45bd1",
+      "session_id": "load-6e01cd9b-18-12935fd0cd",
+      "status": "done",
+      "created": 1797922510.57,
+      "started": 1797922511.01,
+      "finished": 1797922522.97,
+      "worker_id": null
+    },
+    {
+      "job_id": "527372cdfa0f",
+      "session_id": "load-6e01cd9b-37-2c8cdbed83",
+      "status": "done",
+      "created": 1797922510.57,
+      "started": 1797922511.27,
+      "finished": 1797922578.14,
+      "worker_id": null
+    },
+    {
+      "job_id": "ced12d0ae790",
+      "session_id": "load-6e01cd9b-42-aea028952f",
+      "status": "done",
+      "created": 1797922510.57,
+      "started": 1797922523.24,
+      "finished": 1797922564.79,
+      "worker_id": null
+    },
+    {
+      "job_id": "dfb1ed452eb8",
+      "session_id": "load-6e01cd9b-35-f627baeec1",
+      "status": "running",
+      "created": 1797922510.57,
+      "started": 1797922536.78,
+      "finished": null,
+      "worker_id": "61988-e0d809c2-w2"
+    },
+    {
+      "job_id": "8994d09cc375",
+      "session_id": "load-6e01cd9b-26-3f26d34222",
+      "status": "running",
+      "created": 1797922511.21,
+      "started": 1797922551.94,
+      "finished": null,
+      "worker_id": "61988-2ee8109c-w3"
+    },
+    {
+      "job_id": "9cf50679a198",
+      "session_id": "load-6e01cd9b-27-e2aef9fa36",
+      "status": "running",
+      "created": 1797922511.92,
+      "started": 1797922564.98,
+      "finished": null,
+      "worker_id": "61988-8096d544-w1"
+    },
+    {
+      "job_id": "ee6e446c1b61",
+      "session_id": "load-6e01cd9b-33-6632b92349",
+      "status": "running",
+      "created": 1797922512.13,
+      "started": 1797922579.4,
+      "finished": null,
+      "worker_id": "61988-c483e441-w0"
+    },
+    {
+      "job_id": "96c3c1ea8b8b",
+      "session_id": "load-6e01cd9b-34-d310dc4c06",
+      "status": "queued",
+      "created": 1797922512.13,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "c9d91586031e",
+      "session_id": "load-6e01cd9b-48-7b642d9798",
+      "status": "queued",
+      "created": 1797922512.19,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "3b60dc168a12",
+      "session_id": "load-6e01cd9b-32-7bacb70ee4",
+      "status": "queued",
+      "created": 1797922512.28,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "41717f4a543e",
+      "session_id": "load-6e01cd9b-23-b79bc1b253",
+      "status": "queued",
+      "created": 1797922512.52,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "7b92394172ee",
+      "session_id": "load-6e01cd9b-7-635ee70c3f",
+      "status": "queued",
+      "created": 1797922512.52,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "2b181fc699c2",
+      "session_id": "load-6e01cd9b-43-ae9a4ba901",
+      "status": "queued",
+      "created": 1797922512.52,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "fb2e9d0e34ab",
+      "session_id": "load-6e01cd9b-13-adc96c8950",
+      "status": "queued",
+      "created": 1797922512.52,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "c4b38ff55079",
+      "session_id": "load-6e01cd9b-0-eaed74f22e",
+      "status": "queued",
+      "created": 1797922512.52,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "3445908db657",
+      "session_id": "load-6e01cd9b-2-d46bcec062",
+      "status": "queued",
+      "created": 1797922512.52,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "73cb46c53e94",
+      "session_id": "load-6e01cd9b-45-6f360e74a3",
+      "status": "queued",
+      "created": 1797922512.54,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "87713630a9ff",
+      "session_id": "load-6e01cd9b-17-1da7c061d0",
+      "status": "queued",
+      "created": 1797922512.54,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "fbcd76f33f6d",
+      "session_id": "load-6e01cd9b-19-860660134d",
+      "status": "queued",
+      "created": 1797922513.27,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "6964a6ae1d31",
+      "session_id": "load-6e01cd9b-11-3e86e7323a",
+      "status": "queued",
+      "created": 1797922513.84,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "4695e9fd2535",
+      "session_id": "load-6e01cd9b-47-175752550f",
+      "status": "queued",
+      "created": 1797922513.84,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "e4bec6c595fb",
+      "session_id": "load-6e01cd9b-38-1721865c00",
+      "status": "queued",
+      "created": 1797922513.84,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "9b90b43db6e4",
+      "session_id": "load-6e01cd9b-30-0ba7ed1b0f",
+      "status": "queued",
+      "created": 1797922513.84,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "e00e3ff1ac18",
+      "session_id": "load-6e01cd9b-29-53a31551e3",
+      "status": "queued",
+      "created": 1797922513.87,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "5b75156ea02c",
+      "session_id": "load-6e01cd9b-39-053e615b98",
+      "status": "queued",
+      "created": 1797922513.91,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "7a3b1b9c6f1f",
+      "session_id": "load-6e01cd9b-12-76d2d3a04d",
+      "status": "queued",
+      "created": 1797922513.94,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "e03bfa8852a7",
+      "session_id": "load-6e01cd9b-41-bb655d7b78",
+      "status": "queued",
+      "created": 1797922513.97,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "ed180ea6df95",
+      "session_id": "load-6e01cd9b-9-93e49170ff",
+      "status": "queued",
+      "created": 1797922513.97,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "9e52f88c2d03",
+      "session_id": "load-6e01cd9b-1-7a1fd20f25",
+      "status": "queued",
+      "created": 1797922513.98,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "fd18d750b773",
+      "session_id": "load-6e01cd9b-10-5417c77bb4",
+      "status": "queued",
+      "created": 1797922513.98,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "920ee457a78c",
+      "session_id": "load-6e01cd9b-6-70ac5ea2a0",
+      "status": "queued",
+      "created": 1797922513.99,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "ef963b04e477",
+      "session_id": "load-6e01cd9b-22-315a415ded",
+      "status": "queued",
+      "created": 1797922513.99,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "da682e95df3d",
+      "session_id": "load-6e01cd9b-21-18292e2e59",
+      "status": "queued",
+      "created": 1797922513.99,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "0dcd6f44fe81",
+      "session_id": "load-6e01cd9b-46-d9efa2d447",
+      "status": "queued",
+      "created": 1797922514.0,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "51ca42d23a4e",
+      "session_id": "load-6e01cd9b-16-6d720a1951",
+      "status": "queued",
+      "created": 1797922514.0,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "b1a8eaa21487",
+      "session_id": "load-6e01cd9b-14-c438db0f49",
+      "status": "queued",
+      "created": 1797922514.01,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "a5208fe96bc0",
+      "session_id": "load-6e01cd9b-36-10d62ac589",
+      "status": "queued",
+      "created": 1797922514.01,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "333bc58d3e3b",
+      "session_id": "load-6e01cd9b-25-3b9dd7d669",
+      "status": "queued",
+      "created": 1797922514.01,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "2d84284d9825",
+      "session_id": "load-6e01cd9b-5-d46a499fef",
+      "status": "queued",
+      "created": 1797922514.01,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "03bdc3c55cb8",
+      "session_id": "load-6e01cd9b-24-9ef926daf0",
+      "status": "queued",
+      "created": 1797922514.02,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "99bd8f77161e",
+      "session_id": "load-6e01cd9b-20-34594df6bf",
+      "status": "queued",
+      "created": 1797922514.06,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "2b7e17836c41",
+      "session_id": "load-6e01cd9b-4-52feba0a70",
+      "status": "queued",
+      "created": 1797922514.07,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "7488e28eccef",
+      "session_id": "load-6e01cd9b-44-63d332261f",
+      "status": "queued",
+      "created": 1797922514.07,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "2890c3224877",
+      "session_id": "load-6e01cd9b-31-54bd2d0488",
+      "status": "queued",
+      "created": 1797922514.08,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "d91412d60c4f",
+      "session_id": "load-6e01cd9b-28-fa7aa5f0c4",
+      "status": "queued",
+      "created": 1797922514.08,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "556c392aac89",
+      "session_id": "load-6e01cd9b-8-489fcd1eeb",
+      "status": "queued",
+      "created": 1797922514.09,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "82a286d9171d",
+      "session_id": "load-6e01cd9b-15-2a6c15a8d5",
+      "status": "queued",
+      "created": 1797922514.09,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    },
+    {
+      "job_id": "81e591e16145",
+      "session_id": "load-6e01cd9b-40-ab6bd7b436",
+      "status": "queued",
+      "created": 1797922514.09,
+      "started": null,
+      "finished": null,
+      "worker_id": null
+    }
+  ],
+  "review_queue_rows": [],
+  "review_events_rows": []
+}

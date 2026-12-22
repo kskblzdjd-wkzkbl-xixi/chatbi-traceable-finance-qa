@@ -1,0 +1,11 @@
+{
+  "count": 131,
+  "corpus_hash": "d06e8c014f55f4a9",
+  "embed_model": "bge-m3",
+  "built_at": "2026-12-22 14:21:47",
+  "domains": {
+    "财务制度": 46,
+    "项目云手册": 85
+  },
+  "backend": "qdrant"
+}

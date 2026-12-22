@@ -1,0 +1,11 @@
+{
+  "ts": "2026-12-22 14:21:37",
+  "backend": "qdrant",
+  "reason": "pre_update",
+  "server_mode": true,
+  "local_data_backed_up": false,
+  "qdrant_snapshot": {
+    "collection": "chatbi_kb_475fc34f",
+    "name": "chatbi_kb_475fc34f-5932727877087515-2026-12-22-06-21-38-0.snapshot"
+  }
+}

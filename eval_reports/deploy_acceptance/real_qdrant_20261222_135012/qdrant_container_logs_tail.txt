@@ -1,0 +1,15 @@
+﻿2026-12-22T06:30:02.871464Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chatbi_kb_475fc34f/points/query HTTP/1.1" 200 5015 "-" "python-client/1.21.0 python/3.13.14" 23.107986
+2026-12-22T06:30:07.731132Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chatbi_kb_475fc34f/points/query HTTP/1.1" 200 6450 "-" "python-client/1.21.0 python/3.13.14" 10.000584
+2026-12-22T06:30:09.464795Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chatbi_kb_475fc34f/points/query HTTP/1.1" 200 6346 "-" "python-client/1.21.0 python/3.13.14" 5.902519
+2026-12-22T06:30:14.639870Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chatbi_kb_475fc34f/points/query HTTP/1.1" 200 5856 "-" "python-client/1.21.0 python/3.13.14" 2.749642
+2026-12-22T06:30:29.222955Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chatbi_kb_475fc34f/points/query HTTP/1.1" 200 5700 "-" "python-client/1.21.0 python/3.13.14" 3.039696
+2026-12-22T06:30:37.825816Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chatbi_kb_475fc34f/points/query HTTP/1.1" 200 6141 "-" "python-client/1.21.0 python/3.13.14" 2.272352
+2026-12-22T06:30:44.113362Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chatbi_kb_475fc34f/points/query HTTP/1.1" 200 5119 "-" "python-client/1.21.0 python/3.13.14" 1.661176
+2026-12-22T06:30:56.144308Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chatbi_kb_475fc34f/points/query HTTP/1.1" 200 6336 "-" "python-client/1.21.0 python/3.13.14" 3.494044
+2026-12-22T06:31:07.864399Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chatbi_kb_475fc34f/points/query HTTP/1.1" 200 5736 "-" "python-client/1.21.0 python/3.13.14" 4.736229
+2026-12-22T06:31:14.098956Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chatbi_kb_475fc34f/points/query HTTP/1.1" 200 6144 "-" "python-client/1.21.0 python/3.13.14" 2.745864
+2026-12-22T06:31:23.888913Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chatbi_kb_475fc34f/points/query HTTP/1.1" 200 5774 "-" "python-client/1.21.0 python/3.13.14" 4.899162
+2026-12-22T06:31:48.218646Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chatbi_kb_475fc34f/points/query HTTP/1.1" 200 6324 "-" "python-client/1.21.0 python/3.13.14" 2.822474
+2026-12-22T06:31:57.981681Z  INFO actix_web::middleware::logger: 172.17.0.1 "POST /collections/chatbi_kb_475fc34f/points/query HTTP/1.1" 200 5853 "-" "python-client/1.21.0 python/3.13.14" 2.594820
+2026-12-22T06:40:33.503332Z  INFO actix_web::middleware::logger: 172.17.0.1 "GET /collections HTTP/1.1" 200 91 "-" "curl/8.23.0" 0.021574
+2026-12-22T06:40:33.626569Z  INFO actix_web::middleware::logger: 172.17.0.1 "GET /collections/chatbi_kb_475fc34f HTTP/1.1" 200 876 "-" "curl/8.23.0" 0.064893

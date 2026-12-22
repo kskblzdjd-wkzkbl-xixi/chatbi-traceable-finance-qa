@@ -1,0 +1,16 @@
+{
+  "pid": "5612",
+  "port_8010_before": "OPEN",
+  "port_8000_before": "OPEN",
+  "taskkill_rc": 0,
+  "taskkill_stdout": "SUCCESS: The process with PID 5612 (child process of PID 59756) has been terminated.",
+  "taskkill_stderr": "",
+  "port_8010_after": "CLOSED:TimeoutError",
+  "port_8000_after": "OPEN",
+  "pid_54808_line": "\"python.exe\",\"54808\",\"Console\",\"1\",\"1,840 K\"",
+  "python_processes_after": [
+    "\"python.exe\",\"54808\",\"Console\",\"1\",\"2,328 K\"",
+    "\"python.exe\",\"48312\",\"Console\",\"1\",\"N/A\"",
+    "\"python.exe\",\"57852\",\"Console\",\"1\",\"72 K\""
+  ]
+}

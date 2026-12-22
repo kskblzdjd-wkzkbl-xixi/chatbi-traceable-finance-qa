@@ -1,0 +1,958 @@
+{
+  "backend": "qdrant",
+  "collection": "chatbi_kb_475fc34f",
+  "manifest_version": 1,
+  "config_version": "qdrant-chunk-hash-manifest-v1",
+  "embed_model": "bge-m3",
+  "embed_provider": "ollama",
+  "embed_dim": 1024,
+  "count": 118,
+  "corpus_hash": "5e5c7948d5595485",
+  "built_at": "2026-12-22 14:20:58",
+  "chunks": [
+    {
+      "chunk_id": "chk_010a4189178d7fd6",
+      "content_hash": "f2b95709759c6078a0be481880943f1a91be5e1c7a20181bc77fcf2572bb4da3",
+      "source": "外部素材·项目云手册",
+      "topic": "项目健康度",
+      "domain": "项目云手册",
+      "point_id": "8cd174fd-0011-559a-8ba5-014d5064915a"
+    },
+    {
+      "chunk_id": "chk_01bc1b13de4ba1f1",
+      "content_hash": "e52ace1a27009e5fef45a9275c558b4380672043bbaeb324695b78a8f04c53fc",
+      "source": "外部素材·项目云手册",
+      "topic": "项目收尾",
+      "domain": "项目云手册",
+      "point_id": "a65fc7d1-afab-5bfe-8f8c-5288ac5f2c18"
+    },
+    {
+      "chunk_id": "chk_01ee8372fc403dde",
+      "content_hash": "1306ee9f73a6018b9763f0cf847134efe81b6f0d5db607ac148e8f86c928e578",
+      "source": "外部素材·项目云手册",
+      "topic": "项目收尾",
+      "domain": "项目云手册",
+      "point_id": "c3785b18-6231-50fb-80e2-08a8e8fda2c4"
+    },
+    {
+      "chunk_id": "chk_064f0956ecde6036",
+      "content_hash": "10452176a314b3c5c16152342257d8c62a09efa87bef6d386160dbbb9a1faf2a",
+      "source": "外部素材·项目云手册",
+      "topic": "项目预算",
+      "domain": "项目云手册",
+      "point_id": "7fa225d3-357b-514c-92e1-703a94a031d8"
+    },
+    {
+      "chunk_id": "chk_068e697aaa5c6482",
+      "content_hash": "5ec414a8357e3c3d22dc76d046813a3d1c0cfcf8a23f417feb15f634c29c6b82",
+      "source": "55号底稿",
+      "topic": "背景",
+      "domain": "财务制度",
+      "point_id": "2520124e-96ed-5575-abe1-3938d16e3352"
+    },
+    {
+      "chunk_id": "chk_0c817c4ad9fdb259",
+      "content_hash": "9cdcbcd08238e1666a36719ca2b6d2e0fc1f086ff29b9922d69661f49fbcba1f",
+      "source": "外部素材·项目云手册",
+      "topic": "项目进度",
+      "domain": "项目云手册",
+      "point_id": "be17d506-b29b-5457-804b-330e67941995"
+    },
+    {
+      "chunk_id": "chk_0f4719a2199ac403",
+      "content_hash": "2dcf604c255b77eb6c22dfd5174a9f918f527d895467cbe1317be889f12a971c",
+      "source": "外部素材·项目云手册",
+      "topic": "项目前期",
+      "domain": "项目云手册",
+      "point_id": "016c623e-e799-5660-9a11-b77bfca9dd52"
+    },
+    {
+      "chunk_id": "chk_133e1224e48ffaf7",
+      "content_hash": "27089f1b496344c2a108eeb415762c30c265ae5fe47ea7716cb9642e6b3ce20f",
+      "source": "外部素材·担保台账",
+      "topic": "担保",
+      "domain": "财务制度",
+      "point_id": "5f9218f6-0d47-51f7-9f27-997bbee995bd"
+    },
+    {
+      "chunk_id": "chk_1af770f02efe9399",
+      "content_hash": "a4fe498050bfe82d497b3a0e72780b781dcc6c5918f74a0f440b127739496533",
+      "source": "外部素材·项目云手册",
+      "topic": "项目资源",
+      "domain": "项目云手册",
+      "point_id": "41e3d082-e19b-521f-b83e-833d6daa97ec"
+    },
+    {
+      "chunk_id": "chk_1ccea88697ec75f3",
+      "content_hash": "d57cf101da54e3611efff2a90b379f17395b53b9c624546875ba08e603a9dcee",
+      "source": "50号调研",
+      "topic": "立项",
+      "domain": "财务制度",
+      "point_id": "53ef0381-a935-577a-8240-3994b4db3a2d"
+    },
+    {
+      "chunk_id": "chk_1f00a9bc7199424d",
+      "content_hash": "7ad2392ca66ec89aa8bc25e76111bbc7eda90d4936f2d873fa45ccbbb726b831",
+      "source": "外部素材·项目云手册",
+      "topic": "项目立项",
+      "domain": "项目云手册",
+      "point_id": "3b0870b5-bd02-5a33-972c-bc31e3ec9fa5"
+    },
+    {
+      "chunk_id": "chk_252981a33e4e2e39",
+      "content_hash": "37abbf90225dde5b04a85bb82eeff3adf5636de17a3b9408ec41d1da8e7000a2",
+      "source": "57号口径",
+      "topic": "发票",
+      "domain": "财务制度",
+      "point_id": "0f279ecb-f9b3-51c9-8187-4c9454a9d35a"
+    },
+    {
+      "chunk_id": "chk_2793fa26651e821c",
+      "content_hash": "638259662a83bac1dea25630d91143b84517a58ff6d965439aee4f45402b4b02",
+      "source": "外部素材·审批流",
+      "topic": "审批流",
+      "domain": "财务制度",
+      "point_id": "d28def1f-b28c-5dd3-8b4e-54b4233faeb7"
+    },
+    {
+      "chunk_id": "chk_27dd5c4aa3977f5e",
+      "content_hash": "ebaa6335a3e1541339727663243976c75d1861db798f8a9282c0639db9c7b64d",
+      "source": "外部素材·项目云手册",
+      "topic": "项目立项",
+      "domain": "项目云手册",
+      "point_id": "089e4772-2063-5c61-bb6a-e6109ce9d55c"
+    },
+    {
+      "chunk_id": "chk_2f31b954ed67cc9b",
+      "content_hash": "9f3dcb2ee52626291efec634dabbd76e75bb60a35fb2e035d2c0a565566479d5",
+      "source": "外部素材·项目云手册",
+      "topic": "项目计划",
+      "domain": "项目云手册",
+      "point_id": "c266b6f6-43f9-5f1e-a97c-d510ff7479a4"
+    },
+    {
+      "chunk_id": "chk_30e9d4e0c3dc931c",
+      "content_hash": "d8a7af69f70835f44c7370103deef837c4a938eed04474ed25de2ef30e1c425a",
+      "source": "55号底稿",
+      "topic": "背景",
+      "domain": "财务制度",
+      "point_id": "873cf4a2-bdc6-5a8f-bfa6-26ca9557360e"
+    },
+    {
+      "chunk_id": "chk_3166ddcc97103b72",
+      "content_hash": "bb8b15159c8b46f988d9bc6fca882e15545929a2a59cc8381731ca42ed8a1d48",
+      "source": "外部素材·项目云手册",
+      "topic": "项目风险",
+      "domain": "项目云手册",
+      "point_id": "5c6c73fa-5206-5b3d-8678-c0a46a119b19"
+    },
+    {
+      "chunk_id": "chk_360457f643e87eb7",
+      "content_hash": "f8fb7a6c2182734855eb98e7299a8208699dd4f427e9a15c0f28df58feef2340",
+      "source": "外部素材·报销单据",
+      "topic": "报销单据",
+      "domain": "财务制度",
+      "point_id": "1f9d5523-fd3d-5914-b2bf-20b7be2d90b9"
+    },
+    {
+      "chunk_id": "chk_373859b43fdcd75e",
+      "content_hash": "11bd961cc2c69f024ed8826e77fd4bb679e044fb74414616aef87a4ad8807e52",
+      "source": "外部素材·项目云手册",
+      "topic": "项目收尾",
+      "domain": "项目云手册",
+      "point_id": "d7b580bc-12ed-5dcf-b89c-39dec908756c"
+    },
+    {
+      "chunk_id": "chk_3793b48271785721",
+      "content_hash": "1c540676eaa7af272097b1ce77e6669fe66566387dd123327d8f15eb98d5ec7d",
+      "source": "50号调研",
+      "topic": "收款",
+      "domain": "财务制度",
+      "point_id": "b2af9d0e-06b6-5bd9-ba8c-a4399ea8b4df"
+    },
+    {
+      "chunk_id": "chk_38759530757352ea",
+      "content_hash": "59e2b2d31039af75df68b67a377f75d2bd96b7ead611616ebd1c8ee90cec1719",
+      "source": "外部素材·项目云手册",
+      "topic": "项目预算",
+      "domain": "项目云手册",
+      "point_id": "5d7d4c04-625f-5f54-a93c-def4c260c184"
+    },
+    {
+      "chunk_id": "chk_395ba0128934d9d4",
+      "content_hash": "49d4ec9f55cbaa7031bc3ffa1f7bac9af42c67c3c36f77d8b3ead1d43ba3e590",
+      "source": "外部素材·项目云手册",
+      "topic": "项目智能助理",
+      "domain": "项目云手册",
+      "point_id": "2579b820-f152-53c6-af86-c02eb564fa80"
+    },
+    {
+      "chunk_id": "chk_3c76ac03bdb2ecd8",
+      "content_hash": "95a1bf749a1426c0b2d2a50684a461a1a26154402b6ed677be8dbf09ab92b4bc",
+      "source": "外部素材·审批流",
+      "topic": "审批流",
+      "domain": "财务制度",
+      "point_id": "5ec99d25-c9f2-5695-b9a2-09ec92cc7204"
+    },
+    {
+      "chunk_id": "chk_414d11fc75cb596e",
+      "content_hash": "688f8d941d20261def9cc3122f3b323bddc8efdaf028206dcd7620234c584bdc",
+      "source": "50号调研",
+      "topic": "立项",
+      "domain": "财务制度",
+      "point_id": "f538a743-8644-5f4c-ad82-698efd609f17"
+    },
+    {
+      "chunk_id": "chk_42f4a201d5ef495f",
+      "content_hash": "8c1a646e77fdf799e1bade42be43254c13f70bf15177da150241deaeb1698448",
+      "source": "外部素材·项目云手册",
+      "topic": "项目资源",
+      "domain": "项目云手册",
+      "point_id": "1f885c54-ad2e-541b-8853-cc1ee6e47422"
+    },
+    {
+      "chunk_id": "chk_4444d7d5e3fec5b9",
+      "content_hash": "7a960e09fc3bb458f417298d01f0d65a7c492ee678c94a918851019232bd9240",
+      "source": "外部素材·项目云手册",
+      "topic": "项目前期",
+      "domain": "项目云手册",
+      "point_id": "491a8a01-1699-595a-9ebc-d8ce229ea994"
+    },
+    {
+      "chunk_id": "chk_465f0f4ce7f22e8a",
+      "content_hash": "bbfa6a5f476cf3922c07e62ff1bae998145bdf4aa0657d8d66d341f03ebd42b4",
+      "source": "外部素材·项目云手册",
+      "topic": "项目前期",
+      "domain": "项目云手册",
+      "point_id": "3bff8462-e854-557d-9906-9b2aa743706d"
+    },
+    {
+      "chunk_id": "chk_48a1a431ea03d7e2",
+      "content_hash": "7281e41ae4bc5493d9c2874f2233b98bdf80b2df65d52e61c14742551566c73d",
+      "source": "外部素材·项目云手册",
+      "topic": "项目文档",
+      "domain": "项目云手册",
+      "point_id": "ab2cf485-fe4d-5e70-bef7-0bb31d420c71"
+    },
+    {
+      "chunk_id": "chk_48f229cae1366470",
+      "content_hash": "7d29ac8936c6f1396a72492bd659588e1dcc96f8f2e5dcc8384153b8db4d8bef",
+      "source": "外部素材·项目云手册",
+      "topic": "项目立项",
+      "domain": "项目云手册",
+      "point_id": "d6d7ff14-cecb-59a8-9196-c1362c30cd20"
+    },
+    {
+      "chunk_id": "chk_4c393a7f2bc21d51",
+      "content_hash": "712eab43dc0b3da30559f95ec7f84f0a02a0580591797b2a7d50cd11465afedd",
+      "source": "外部素材·项目云手册",
+      "topic": "项目进度",
+      "domain": "项目云手册",
+      "point_id": "5a2f9099-7f4d-5442-be2b-b5de06e942a3"
+    },
+    {
+      "chunk_id": "chk_5039eae4b2974adb",
+      "content_hash": "e6e448d8d97e7205c52a0d6890a4fcecc1c0d22769ab566f896414743168731d",
+      "source": "50号调研",
+      "topic": "集采",
+      "domain": "财务制度",
+      "point_id": "edd62853-a27f-53e6-a94b-ea0c10adaaf6"
+    },
+    {
+      "chunk_id": "chk_5471ca8be34149f8",
+      "content_hash": "0e7ba6098e2095822fd837e4d19f239ed7404b6980e48698cd3e4031bf9ae619",
+      "source": "外部素材·项目云手册",
+      "topic": "项目立项",
+      "domain": "项目云手册",
+      "point_id": "a050b76c-bdaf-5d5d-a4d6-abbdbe6a5ab8"
+    },
+    {
+      "chunk_id": "chk_5774a80f4183e659",
+      "content_hash": "1c1589fa86f595315fba4e9bf93dde77e7b661e59f1976e9313f17754dfcc23b",
+      "source": "57号口径",
+      "topic": "签证",
+      "domain": "财务制度",
+      "point_id": "d211bc5c-c414-521d-aeaa-19a760f9dc1d"
+    },
+    {
+      "chunk_id": "chk_60310a97fad536a5",
+      "content_hash": "9247c761da9962754b283af608f465772cb97169d061b9e8229ce8f78d0c29a9",
+      "source": "57号口径",
+      "topic": "签证",
+      "domain": "财务制度",
+      "point_id": "4393619b-6078-5d43-8f2e-92d878d46015"
+    },
+    {
+      "chunk_id": "chk_6286a364d0fa84e7",
+      "content_hash": "9a4cb015560381fbb8bcc6f787048e246130352a6d06989072050b90f59c9873",
+      "source": "外部素材·项目云手册",
+      "topic": "项目分析",
+      "domain": "项目云手册",
+      "point_id": "f6336aa7-90cb-5e20-ac2f-f161a04258db"
+    },
+    {
+      "chunk_id": "chk_64ebe4c19beb129e",
+      "content_hash": "a6e7eae1476152e583052525c420fb525e0344a7ea4ce3bf27f48850380ce898",
+      "source": "57号口径",
+      "topic": "税金",
+      "domain": "财务制度",
+      "point_id": "8227b6e7-0505-5226-85e4-6cb8880130f0"
+    },
+    {
+      "chunk_id": "chk_6e65456b93f3572e",
+      "content_hash": "344c7be653fb52430d192104826b309c542f973ac424125f765727d61b30550d",
+      "source": "外部素材·项目云手册",
+      "topic": "项目前期",
+      "domain": "项目云手册",
+      "point_id": "50092d2b-d499-5d44-9623-17c7392ed04e"
+    },
+    {
+      "chunk_id": "chk_6ea7f8744dea2e56",
+      "content_hash": "00934c3ac39b104ffc0c112177060a17eaf376c25a111708641ae78b107cf0f1",
+      "source": "外部素材·项目云手册",
+      "topic": "项目立项",
+      "domain": "项目云手册",
+      "point_id": "088343f1-9a62-5fca-9eb5-c1f3668d926f"
+    },
+    {
+      "chunk_id": "chk_6efade627e854edc",
+      "content_hash": "ee591da970e93916946c119300e920d83e3249c41e468fa7805803d0a98d6fb3",
+      "source": "外部素材·项目云手册",
+      "topic": "项目预算",
+      "domain": "项目云手册",
+      "point_id": "fc7441d1-c825-527c-9fd3-dac60fadc274"
+    },
+    {
+      "chunk_id": "chk_738f30c9fb04ebb9",
+      "content_hash": "bb926f66fde1d46cb757b9f8a9f10810902e3bb60d5cb34df6e7e5b2b71bfe5e",
+      "source": "外部素材·项目云手册",
+      "topic": "项目立项",
+      "domain": "项目云手册",
+      "point_id": "f98ca01a-a36f-57fb-ae45-6263f3651a0a"
+    },
+    {
+      "chunk_id": "chk_779390976aedb52b",
+      "content_hash": "5aca5e19aea9061b81642d8b045bed25f71c19a01bdbe7d117ca496620287c5f",
+      "source": "外部素材·项目云手册",
+      "topic": "项目进度",
+      "domain": "项目云手册",
+      "point_id": "9c92e5f3-a07e-5d12-a500-a4aa63925def"
+    },
+    {
+      "chunk_id": "chk_78b6bd19cf664124",
+      "content_hash": "1fe93d184a7174cfdf2bcb2e6fd972f096f71a51d70eac2f54ae78c6882b3e86",
+      "source": "外部素材·合同数据字典",
+      "topic": "合同台账",
+      "domain": "财务制度",
+      "point_id": "4c4d4c22-169c-5b5e-ad00-4d6c3deada5e"
+    },
+    {
+      "chunk_id": "chk_79f222f67b00eb07",
+      "content_hash": "b6f988fd169cdb8bc38266c054399ce52342b21b2aa580f1200b8d7f3804c28c",
+      "source": "外部素材·项目云手册",
+      "topic": "项目智能助理",
+      "domain": "项目云手册",
+      "point_id": "8723fdc5-729b-574f-ac09-14487b4ac812"
+    },
+    {
+      "chunk_id": "chk_7db5e4a0542e0e54",
+      "content_hash": "138b0acf473f90372d2ccc7be3d0bba8d723e1c92a2660dcb02fbf62249e7376",
+      "source": "外部素材·项目云手册",
+      "topic": "项目文档",
+      "domain": "项目云手册",
+      "point_id": "b0e4806b-a3e0-54c9-8463-44d116325e37"
+    },
+    {
+      "chunk_id": "chk_7ea325b76fc0953b",
+      "content_hash": "a2ce54de82275982b9c4d0784acac3d803ccc88f1f9af56d68ee8a11539231be",
+      "source": "外部素材·项目云手册",
+      "topic": "项目立项",
+      "domain": "项目云手册",
+      "point_id": "a909b981-fd9d-56ff-a350-61871e4c1a7a"
+    },
+    {
+      "chunk_id": "chk_7fe283a216d03468",
+      "content_hash": "d418bdc762b27519928452c27d4efe6ec4cc2aa922cfb78fb29badd7976ccc79",
+      "source": "外部素材·项目云手册",
+      "topic": "项目预算",
+      "domain": "项目云手册",
+      "point_id": "8a9b5916-66af-5339-a6c2-5a06a87086e1"
+    },
+    {
+      "chunk_id": "chk_8304dfe7bad46046",
+      "content_hash": "c3a16e8ea44dcbc83a2d8473385348c9cb8f42cf21f445ddc17fc855f3283690",
+      "source": "外部素材·项目云手册",
+      "topic": "项目计划",
+      "domain": "项目云手册",
+      "point_id": "ea3a6200-43e8-57c6-928e-e9f442881c45"
+    },
+    {
+      "chunk_id": "chk_8500f3c4e122c4d6",
+      "content_hash": "676fa5f7203e0f4de93320f093ce8040b48498374f7ef7c60386fd430ee4c706",
+      "source": "外部素材·项目云手册",
+      "topic": "项目风险",
+      "domain": "项目云手册",
+      "point_id": "9e9dbd0b-8eec-542a-a8a2-8bccef494f54"
+    },
+    {
+      "chunk_id": "chk_86c29782237d4ca7",
+      "content_hash": "ce1974b55cf87d77fd55a1b006b26f069aa12ddd7b4de5aae23b885beafddc12",
+      "source": "外部素材·项目云手册",
+      "topic": "项目资源",
+      "domain": "项目云手册",
+      "point_id": "8f8648b5-44f1-543d-8487-e1048407046c"
+    },
+    {
+      "chunk_id": "chk_8b9f21fd48b73a81",
+      "content_hash": "3a9e3e754231d8a7977bdb5d1925f5bba929c751a60c5e8642f3ae27eb97d248",
+      "source": "外部素材·项目云手册",
+      "topic": "项目分析",
+      "domain": "项目云手册",
+      "point_id": "cd1ae108-e231-5673-9774-b5d72b49e01f"
+    },
+    {
+      "chunk_id": "chk_8c5594c0b60aff01",
+      "content_hash": "6d5435eff770676d2fd0b61ffbf02a7d36667036efd0eaf68aaf9752c7fa4c11",
+      "source": "外部素材·项目云手册",
+      "topic": "项目进度",
+      "domain": "项目云手册",
+      "point_id": "0e0fe09d-5f3b-55ae-9f75-a21e54c873ce"
+    },
+    {
+      "chunk_id": "chk_8ca1d4b929924977",
+      "content_hash": "5eedb0413630cc3845d1deb339b74a6d84a8e768f6b04e60325957c4a6f283bb",
+      "source": "57号口径",
+      "topic": "结算",
+      "domain": "财务制度",
+      "point_id": "60a78e9f-1e10-5aa2-ae5d-763b06937224"
+    },
+    {
+      "chunk_id": "chk_8d239062dd417c4f",
+      "content_hash": "c62d4298a90ab1fdabeb757c1a37d32cd1e92b778d45241e4cffeff34187e0fa",
+      "source": "外部素材·项目云手册",
+      "topic": "项目预算",
+      "domain": "项目云手册",
+      "point_id": "e5407c65-e6d2-5382-8596-7e2aa5f78c95"
+    },
+    {
+      "chunk_id": "chk_8fd7d18c1c63c1ae",
+      "content_hash": "f95eb9f86e4c021616f691132a1dd1b58b4603af3f80ffce522883637aba7685",
+      "source": "外部素材·项目云手册",
+      "topic": "项目智能助理",
+      "domain": "项目云手册",
+      "point_id": "8fe9c7a7-c263-537d-9d2d-bc52c203192d"
+    },
+    {
+      "chunk_id": "chk_924600996daafe35",
+      "content_hash": "6f0749a6825e0496371416b280a837ee46410f716925211ffab585b876dc995c",
+      "source": "外部素材·项目云手册",
+      "topic": "项目智能助理",
+      "domain": "项目云手册",
+      "point_id": "5e95d399-d245-5d74-97ef-6768bfbb5330"
+    },
+    {
+      "chunk_id": "chk_94513b3d640825f1",
+      "content_hash": "7486be15966f762eb906927fda65f9597d26b5629ae3982ca7bc06fae9203f32",
+      "source": "外部素材·项目云手册",
+      "topic": "项目预算",
+      "domain": "项目云手册",
+      "point_id": "4721cd19-7e53-53c8-ae79-703a01a8ced0"
+    },
+    {
+      "chunk_id": "chk_95363be6ef058915",
+      "content_hash": "e4b690751c65bf255b04040c47e3389fcf1304c77825103315159bfcc5abd5fc",
+      "source": "外部素材·项目云手册",
+      "topic": "项目分析",
+      "domain": "项目云手册",
+      "point_id": "97a4e570-6832-5aaa-8252-0be3f0352685"
+    },
+    {
+      "chunk_id": "chk_98d3fd5d8cc74873",
+      "content_hash": "5dd5c26436b12c5a013c03c16f8750404635b1a66c2079dd14823610046a01fa",
+      "source": "外部素材·项目云手册",
+      "topic": "项目风险",
+      "domain": "项目云手册",
+      "point_id": "8ba88bae-f28a-5c0a-ab5d-5bd6ce012f64"
+    },
+    {
+      "chunk_id": "chk_992b1c5125334fc0",
+      "content_hash": "38266e0a7ff7b1b9bf0cbbc54eab0b750c66a6397d265229e2e58fad3bb4c931",
+      "source": "外部素材·项目云手册",
+      "topic": "项目智能助理",
+      "domain": "项目云手册",
+      "point_id": "622211c5-0fa2-5884-9747-5194736882e4"
+    },
+    {
+      "chunk_id": "chk_9a8a22caea2d4775",
+      "content_hash": "43b5d2726cd1f1fe37668b44239f1bf726af0270e65da7427412a933dc95dce7",
+      "source": "外部素材·项目云手册",
+      "topic": "项目计划",
+      "domain": "项目云手册",
+      "point_id": "2bd4cdff-72b4-5dc2-a4f9-85b09ef9a7d4"
+    },
+    {
+      "chunk_id": "chk_9c8142c3e90a736e",
+      "content_hash": "81568ed17b7313e6ee6d1725059bfa06fa7d9c4cda43f192309d62466853b44c",
+      "source": "外部素材·报销标准",
+      "topic": "差旅标准",
+      "domain": "财务制度",
+      "point_id": "90349d47-1e09-5626-8637-7440db908b4f"
+    },
+    {
+      "chunk_id": "chk_9ef2ddabdf433d2f",
+      "content_hash": "21958258fefd20e2319d0053007eed9bdbb60a3760afa6309ea7557354340fca",
+      "source": "外部素材·项目云手册",
+      "topic": "项目智能助理",
+      "domain": "项目云手册",
+      "point_id": "03973c1f-7823-5740-b9c7-78f561516a3d"
+    },
+    {
+      "chunk_id": "chk_9f77c90e819c93ff",
+      "content_hash": "8f60ad88bb99b5e2b71f123dde1e9e090d53f53ab13c347b2f03f0d517926463",
+      "source": "外部素材·项目云手册",
+      "topic": "项目进度",
+      "domain": "项目云手册",
+      "point_id": "ebedf357-9b4f-57db-b344-572730ea3599"
+    },
+    {
+      "chunk_id": "chk_a0902b404e179fdd",
+      "content_hash": "fa9ce1b4a7d6ff868672416a17b643947a5dfc751226c5b3c2d5832f15b4fb87",
+      "source": "外部素材·项目云手册",
+      "topic": "项目前期",
+      "domain": "项目云手册",
+      "point_id": "31874543-ed31-552e-9a94-bf5bc073e8f6"
+    },
+    {
+      "chunk_id": "chk_a20273bd92e79c07",
+      "content_hash": "eaf32f092e960ca0e0f58d0d92bbc00d3a2bb954bb8bb903a406b604c066a3a8",
+      "source": "50号调研",
+      "topic": "结算",
+      "domain": "财务制度",
+      "point_id": "f0fe75b4-9dac-564a-b84f-95d252362dc8"
+    },
+    {
+      "chunk_id": "chk_a45de6c9423fdf15",
+      "content_hash": "104c60340909a5e0fe03121ac2f9a476287d4291e65c7e1b8d8147b7aa91a01f",
+      "source": "50号调研",
+      "topic": "收款",
+      "domain": "财务制度",
+      "point_id": "955a212f-a59c-5a49-bc4c-6b5ddb5a8bea"
+    },
+    {
+      "chunk_id": "chk_a4d0b61fe9d10309",
+      "content_hash": "01aa165f5d11fed193467b6871bdd8277ffae9d4b78abed571285857d9364fbf",
+      "source": "50号调研",
+      "topic": "付款",
+      "domain": "财务制度",
+      "point_id": "bf1f8baf-855d-5e45-9f9f-51f203af162e"
+    },
+    {
+      "chunk_id": "chk_ab7aa37b118661a9",
+      "content_hash": "dd4438b9bf3b9b87dce258ccd6191cd74d5f72988453dcb5d7bf246e4c1901aa",
+      "source": "外部素材·报销标准",
+      "topic": "差旅标准",
+      "domain": "财务制度",
+      "point_id": "8b8a2f2b-ddf4-5729-8314-aadc788033c8"
+    },
+    {
+      "chunk_id": "chk_acc3e235bd96afa0",
+      "content_hash": "3458b6c1b75c67346ba4af7143c7b2227f12fa6689809b9c73f88babd62883f3",
+      "source": "外部素材·合同数据字典",
+      "topic": "合同台账",
+      "domain": "财务制度",
+      "point_id": "d2b83b4e-8775-5cb8-9ddf-20e239e804aa"
+    },
+    {
+      "chunk_id": "chk_af9b48d44c126c87",
+      "content_hash": "262f6ff3c7745802ecae9f158dd326916d8adfc8498a7001819ca9d391142257",
+      "source": "外部素材·项目云手册",
+      "topic": "项目进度",
+      "domain": "项目云手册",
+      "point_id": "c64ec125-5991-5450-add9-3840e20ea806"
+    },
+    {
+      "chunk_id": "chk_b04ccbdd5b9211b0",
+      "content_hash": "bfe57653928a815636cbf74140062a9fc55190762981473f980068746206f934",
+      "source": "外部素材·项目云手册",
+      "topic": "项目分析",
+      "domain": "项目云手册",
+      "point_id": "91a54296-2789-507d-bcb2-3554ab217c18"
+    },
+    {
+      "chunk_id": "chk_b25bc414c16d9661",
+      "content_hash": "a2f9a4a1de0106a02b269627967313c96ce0acc303fac88242932d460886e77b",
+      "source": "外部素材·项目云手册",
+      "topic": "项目风险",
+      "domain": "项目云手册",
+      "point_id": "9f04c2ed-ed20-5d4d-b3c3-8b2250407709"
+    },
+    {
+      "chunk_id": "chk_b5cd9498d740ff33",
+      "content_hash": "3f50dae9968676ed8baa6715ce67be73cf000508b5374a57a4e81a6e5c84b792",
+      "source": "外部素材·项目云手册",
+      "topic": "项目计划",
+      "domain": "项目云手册",
+      "point_id": "ed8d3cca-3f88-5add-b427-2851b0c6c397"
+    },
+    {
+      "chunk_id": "chk_b625d8bf3d9025fd",
+      "content_hash": "ec35559c711343240b16afc76a07249d77e5842ed6eee9f24fe49830fd989df7",
+      "source": "外部素材·项目云手册",
+      "topic": "项目计划",
+      "domain": "项目云手册",
+      "point_id": "12d41ab6-0ee6-5758-a5a9-5645a883be91"
+    },
+    {
+      "chunk_id": "chk_b883a4bf31c12efe",
+      "content_hash": "2134a56732efceba789f086610c972712e48ca154c7f915ad256ef6f65fd513d",
+      "source": "外部素材·项目云手册",
+      "topic": "项目收尾",
+      "domain": "项目云手册",
+      "point_id": "437a05f4-9734-5a86-8384-a3ad65f752a3"
+    },
+    {
+      "chunk_id": "chk_be44f5166627fced",
+      "content_hash": "fba2a876450d4ff9ed420977d0ec325e55826528e58f9866c51ad938db425a47",
+      "source": "55号底稿",
+      "topic": "背景",
+      "domain": "财务制度",
+      "point_id": "b8a4563c-0b2c-5e3d-99cf-06c782ad18cb"
+    },
+    {
+      "chunk_id": "chk_bf9f1350769f00b8",
+      "content_hash": "36aae11f99a19a56a37625f06ff0aee7bf873c6f6382dac304ad2ca800e11539",
+      "source": "外部素材·项目云手册",
+      "topic": "项目资源",
+      "domain": "项目云手册",
+      "point_id": "f113cc3f-ca0d-5bc1-93d5-b708bfa7b31a"
+    },
+    {
+      "chunk_id": "chk_c0997ae6ac30890c",
+      "content_hash": "fcdbc54d2e8648f9df101b1af55d95d05495c5995cb5fb19d12425d36322e8f1",
+      "source": "外部素材·项目云手册",
+      "topic": "项目立项",
+      "domain": "项目云手册",
+      "point_id": "92e87f9b-12b9-53fc-a879-3a4d509dabba"
+    },
+    {
+      "chunk_id": "chk_c251d5ae04c174c1",
+      "content_hash": "d635f64afe876716d1f90837a7d073229be839c6b41acfe44964c296c5ea2c70",
+      "source": "50号调研",
+      "topic": "收款",
+      "domain": "财务制度",
+      "point_id": "03b6a306-43de-59bd-ba53-22ae9eef899d"
+    },
+    {
+      "chunk_id": "chk_c38a8fc7be286472",
+      "content_hash": "0c2a65415dcf26459e6b454949b12bee7889ed601d2c0c7c4078475683f0a745",
+      "source": "外部素材·项目云手册",
+      "topic": "项目风险",
+      "domain": "项目云手册",
+      "point_id": "35aeacb9-16f6-5f6f-a3c5-3e95249429b6"
+    },
+    {
+      "chunk_id": "chk_c3b17bcb9c106c98",
+      "content_hash": "249c4ea7624a7953c72bec484460ddfbdb72089de42e8131bf32e0c0227f8060",
+      "source": "外部素材·项目云手册",
+      "topic": "项目智能助理",
+      "domain": "项目云手册",
+      "point_id": "382a8a76-df7c-5d72-8a5e-795b60c41737"
+    },
+    {
+      "chunk_id": "chk_c47e111682efa6b4",
+      "content_hash": "1635c85d7fbdcf36e0d4e080bd7875e24b23361ac0c9d9482e9739e761e36e9e",
+      "source": "外部素材·项目云手册",
+      "topic": "项目计划",
+      "domain": "项目云手册",
+      "point_id": "7168b3df-1dbc-5f86-aca2-b36fff204cb2"
+    },
+    {
+      "chunk_id": "chk_c6539dd071edb1d7",
+      "content_hash": "165645c9f6f77712cd0407f04f5872cd2f952f068ef5c8433cca52527b0c13f4",
+      "source": "50号调研",
+      "topic": "付款",
+      "domain": "财务制度",
+      "point_id": "bd8052ef-e456-5564-a493-6154d7caec60"
+    },
+    {
+      "chunk_id": "chk_c7b3136536e5b900",
+      "content_hash": "ed97173933af09f3ba2ca5eaad5c3e1c531f3c67501ec2be6a7f72ab9bd362de",
+      "source": "外部素材·基础数据",
+      "topic": "主数据",
+      "domain": "财务制度",
+      "point_id": "49d9018b-c67f-56dc-805f-24868364fc6e"
+    },
+    {
+      "chunk_id": "chk_c8a6447d3d80c06b",
+      "content_hash": "1549180f6907cc1da974c0dabf8a5d7a0db4a7e5880223ef1a6a036b51cd5135",
+      "source": "外部素材·项目云手册",
+      "topic": "项目进度",
+      "domain": "项目云手册",
+      "point_id": "5eb3baf6-b53a-578f-8c9f-3dc8b8a123c6"
+    },
+    {
+      "chunk_id": "chk_cc798ae32a0d4822",
+      "content_hash": "6ce1007d6b3fbba1ad43148037a245b44b0f7db5bbc7ef47c7491173a7c7bdc8",
+      "source": "57号口径",
+      "topic": "结算",
+      "domain": "财务制度",
+      "point_id": "a4d4b0be-c6d5-5dd2-9612-390e485999fc"
+    },
+    {
+      "chunk_id": "chk_cc7d12bdddd88ef1",
+      "content_hash": "bde682b0a555f07409e9c2e392d4eec7fd6fcb8209675a862daa4ccc2676c28f",
+      "source": "外部素材·项目云手册",
+      "topic": "项目风险",
+      "domain": "项目云手册",
+      "point_id": "5752b805-f808-5600-820b-f445a8f5383d"
+    },
+    {
+      "chunk_id": "chk_cce1a51af2662208",
+      "content_hash": "00cf758b77db9c2fcfe52807725ec32e6bb5753582a8066f6a8d774dd56acf47",
+      "source": "外部素材·项目云手册",
+      "topic": "项目流程",
+      "domain": "项目云手册",
+      "point_id": "e11175da-8a51-5ef6-9ae6-56f0333bc4b7"
+    },
+    {
+      "chunk_id": "chk_d0ccaf4e580eb664",
+      "content_hash": "a181769477488177926f4e70bd4310323c4ba7a05fc97a7c05fb03c5947b3bb9",
+      "source": "外部素材·项目云手册",
+      "topic": "项目分析",
+      "domain": "项目云手册",
+      "point_id": "dcc9a6fd-f2fe-5c2c-942e-dea86f91a94c"
+    },
+    {
+      "chunk_id": "chk_d3008512b03a4fb6",
+      "content_hash": "f4a0361f588fddb58e0a710c5fe5d7c713e68e002de4f1f3f035559b556d0c08",
+      "source": "外部素材·项目云手册",
+      "topic": "项目收尾",
+      "domain": "项目云手册",
+      "point_id": "b2dfe800-4f4a-5ce1-9fd6-61ef3346f288"
+    },
+    {
+      "chunk_id": "chk_d518145beb03a334",
+      "content_hash": "959b6710be45a306d3fd98ab5828703c56b8aed9147534777eec32d661f5c2e4",
+      "source": "50号调研",
+      "topic": "对账",
+      "domain": "财务制度",
+      "point_id": "e37b736d-74a5-558b-a6a2-5fe63be481fe"
+    },
+    {
+      "chunk_id": "chk_d69c5e381375614a",
+      "content_hash": "965a8518c0401a065c5051615d5bb461a70ba652b8eaec89bb0592192fe74f80",
+      "source": "外部素材·项目云手册",
+      "topic": "项目分析",
+      "domain": "项目云手册",
+      "point_id": "a0d55090-0aa7-5dd8-8c7c-54ed484f97fb"
+    },
+    {
+      "chunk_id": "chk_d832420795c1dfa9",
+      "content_hash": "9bf5951e6c33eb01c70a5afc44dee2ca01eaed8d7092f4035aaf7e8116899d9f",
+      "source": "外部素材·项目云手册",
+      "topic": "项目收尾",
+      "domain": "项目云手册",
+      "point_id": "a04b98d5-2c5b-55c0-b7d1-c06139424feb"
+    },
+    {
+      "chunk_id": "chk_db8d059b0a477df0",
+      "content_hash": "b9f717da8ab5ab0423697798e925b2365d4d0b16a35fe4db1467d05506a2b4df",
+      "source": "外部素材·项目云手册",
+      "topic": "项目预算",
+      "domain": "项目云手册",
+      "point_id": "33cc4f41-d431-50bc-bb35-93777986e558"
+    },
+    {
+      "chunk_id": "chk_dc3b24347a91bc68",
+      "content_hash": "3e06c5e1bad9c8187680817611f736599408fa3b9a2e89509ba0361ec4ed4dd1",
+      "source": "50号调研",
+      "topic": "收尾",
+      "domain": "财务制度",
+      "point_id": "758a6cad-714a-5178-9fe8-fbd714a2754e"
+    },
+    {
+      "chunk_id": "chk_dce39dc7e581a03e",
+      "content_hash": "759f1de95ebf044615bef8b94f95889d9b825e836d9126984983526d326c858f",
+      "source": "外部素材·项目云手册",
+      "topic": "项目收尾",
+      "domain": "项目云手册",
+      "point_id": "7a8441fc-5335-5859-95c6-c61cf6a2b9c5"
+    },
+    {
+      "chunk_id": "chk_dcfe9285a857a48c",
+      "content_hash": "c9728a84ddfe6f8969fc7d849f22c01d39b377ab2c7b22d2c15ed74d45ed9cc6",
+      "source": "50号调研",
+      "topic": "背景",
+      "domain": "财务制度",
+      "point_id": "114f0e88-418d-5855-ba2f-db26c075e365"
+    },
+    {
+      "chunk_id": "chk_e0bae7e5ea338c0a",
+      "content_hash": "62935abf5ccac37d18b47c79741b4e7ed6016d1c14e17f2ba27698ed21c47e24",
+      "source": "50号调研",
+      "topic": "预警",
+      "domain": "财务制度",
+      "point_id": "d281a9c4-7f23-54ac-94a4-e51c8f6ede6e"
+    },
+    {
+      "chunk_id": "chk_e493bd7fd79d720a",
+      "content_hash": "455e354a77d89e84b2bb5a23b93451c54de67d7d678db6ac22b70f60a1105cef",
+      "source": "外部素材·项目云手册",
+      "topic": "项目资源",
+      "domain": "项目云手册",
+      "point_id": "2b078c74-b88f-558f-bbc9-c33461721f1d"
+    },
+    {
+      "chunk_id": "chk_e54800df31905ab6",
+      "content_hash": "693b1e3b82d58210fcfaa66cf9e1830873fe607f49cf3aa158573a4d58d381f8",
+      "source": "外部素材·项目云手册",
+      "topic": "项目预算",
+      "domain": "项目云手册",
+      "point_id": "12add231-8540-5d3a-844a-06be731e9668"
+    },
+    {
+      "chunk_id": "chk_e59eb3b937d6b57c",
+      "content_hash": "2220624fead66c41f82462611a8f98e39c385240ae689d0401e189549bb3e1c4",
+      "source": "外部素材·项目云手册",
+      "topic": "项目立项",
+      "domain": "项目云手册",
+      "point_id": "bab76eba-61d0-5a04-8ea0-a865a1d83d2b"
+    },
+    {
+      "chunk_id": "chk_e5a9854994a7552f",
+      "content_hash": "5192488752609c7770a30df19d52badaf7d6a58bf6cd74ad75b177193fba4eec",
+      "source": "外部素材·项目云手册",
+      "topic": "项目文档",
+      "domain": "项目云手册",
+      "point_id": "13989e3a-62a6-5ca6-9dc5-00510ddc4713"
+    },
+    {
+      "chunk_id": "chk_e6d9b32cbc0465d7",
+      "content_hash": "affa215adae4749832cbb54bf8cfa5c1459182ade4bf925eac3e2be219a23b67",
+      "source": "外部素材·项目云手册",
+      "topic": "项目风险",
+      "domain": "项目云手册",
+      "point_id": "fdf33cab-5fa6-5928-ad19-f27d5c1fa6eb"
+    },
+    {
+      "chunk_id": "chk_e8b7a787556c783d",
+      "content_hash": "2dc21ff13db0da8061fa15af776c51adb15498c8e64d611a2ce5348eb4e5588c",
+      "source": "外部素材·项目云手册",
+      "topic": "项目计划",
+      "domain": "项目云手册",
+      "point_id": "668451dc-43ef-586c-86b3-f27aaf2a046d"
+    },
+    {
+      "chunk_id": "chk_e8c086f10fb54bbe",
+      "content_hash": "3d6011b814bea608bae3ce5deab8a7515f08021343c7fe3efeb5e8ad421bbd8a",
+      "source": "外部素材·项目云手册",
+      "topic": "项目前期",
+      "domain": "项目云手册",
+      "point_id": "c9fc242e-8ae3-5f4f-bc7c-2ba3cb7aecfa"
+    },
+    {
+      "chunk_id": "chk_e9065e4844a128d5",
+      "content_hash": "21d7d0a817a1affdaacb755d4768550f3a615144a642c6ecb5b189ca5068755c",
+      "source": "外部素材·项目云手册",
+      "topic": "项目资源",
+      "domain": "项目云手册",
+      "point_id": "8a89f2e2-a817-5750-8c24-5a53c0c267c6"
+    },
+    {
+      "chunk_id": "chk_e9c661a6bc18782c",
+      "content_hash": "e0152fd5f697cc81b6219d097fe83c9663e54f3ab68688eda65e5439cd8ce9ae",
+      "source": "外部素材·项目云手册",
+      "topic": "项目风险",
+      "domain": "项目云手册",
+      "point_id": "8aa2d638-5df5-5440-87b0-c22bcbfc5a26"
+    },
+    {
+      "chunk_id": "chk_ea48949efde112ab",
+      "content_hash": "af9bcc75e5ce3ff7bc9303c1edfe656e7ab5d933ff82f1af7a229a70b11a2ab2",
+      "source": "外部素材·项目云手册",
+      "topic": "项目计划",
+      "domain": "项目云手册",
+      "point_id": "a5dde717-b9f9-5082-9efc-8b6fd39c3f32"
+    },
+    {
+      "chunk_id": "chk_ea54daf287d085b4",
+      "content_hash": "a730998ae3ff36d3764535919a633844cb03d5cdf4aa393a25ea0e208124d21a",
+      "source": "外部素材·项目云手册",
+      "topic": "项目文档",
+      "domain": "项目云手册",
+      "point_id": "4c45bf21-300c-5064-8985-71b85ce8db68"
+    },
+    {
+      "chunk_id": "chk_ee883ad876b0ba44",
+      "content_hash": "bb14437a9133b6cb0ba8342b936e7f88aa8042fed1adcdde611c3ea255136b0c",
+      "source": "外部素材·项目云手册",
+      "topic": "项目资源",
+      "domain": "项目云手册",
+      "point_id": "f220b528-9299-5abe-ac3b-d82ce005496f"
+    },
+    {
+      "chunk_id": "chk_f0e55efd86c02fc2",
+      "content_hash": "4d175e62001e6bf9135167b524a688b5c438497352e231b5b98529b9ae62fd59",
+      "source": "外部素材·项目云手册",
+      "topic": "项目收尾",
+      "domain": "项目云手册",
+      "point_id": "1f8208ea-8cab-520f-9efa-6a3976fb7912"
+    },
+    {
+      "chunk_id": "chk_f13cdbe1973cf778",
+      "content_hash": "f6c61c04fd4be8de98ff2667fb29b7bb16817fba6897c4716c277a4e47892f86",
+      "source": "外部素材·报销标准",
+      "topic": "差旅标准",
+      "domain": "财务制度",
+      "point_id": "b246f264-9ef7-5ac0-8a1a-3239fd72a99a"
+    },
+    {
+      "chunk_id": "chk_f23ba61d3eafebfb",
+      "content_hash": "a89861e2d35430717b68fb0096046a438727478ec94ce0e9d208acd75cab2c68",
+      "source": "外部素材·项目云手册",
+      "topic": "项目文档",
+      "domain": "项目云手册",
+      "point_id": "21c9ee98-8820-5be0-b482-a1014722f817"
+    },
+    {
+      "chunk_id": "chk_fd16d3ba8ab069b4",
+      "content_hash": "f504542582a742e2fb46768206be1f47cf26ee7553872ea937ca8aa8b2e59e9f",
+      "source": "外部素材·项目云手册",
+      "topic": "项目风险",
+      "domain": "项目云手册",
+      "point_id": "b06f1ee9-3e68-52d2-87aa-6dc1a6b6e8ed"
+    },
+    {
+      "chunk_id": "chk_fdf50d0aa9867d6a",
+      "content_hash": "cfb209b0c799816a6d7808ad190f7032f1f95a8da6df5bf2d015fa468f2ddff5",
+      "source": "外部素材·项目云手册",
+      "topic": "项目进度",
+      "domain": "项目云手册",
+      "point_id": "2d004b73-7154-5727-943a-a3edae6c3637"
+    },
+    {
+      "chunk_id": "chk_fe7b23f032d28033",
+      "content_hash": "39fc65d1255f8d560441c144cbf71f344b790e5665e2343af9a90eef7125fc78",
+      "source": "外部素材·项目云手册",
+      "topic": "项目分析",
+      "domain": "项目云手册",
+      "point_id": "82355e83-801f-5db8-9042-c547ab05307d"
+    },
+    {
+      "chunk_id": "chk_ffabd590c4a150a1",
+      "content_hash": "a05a1037222d7005298d40ad8e2fed86d4009d67d42fc938557adc50fa996dab",
+      "source": "外部素材·报销标准",
+      "topic": "差旅标准",
+      "domain": "财务制度",
+      "point_id": "319a71e1-d52b-56a8-8355-eeea19d5c6f4"
+    },
+    {
+      "chunk_id": "chk_fff41833dd917fea",
+      "content_hash": "81d958ac605b8a660172ce7ab5062003d3cd4c2df6a1517f92df2416a17d05d9",
+      "source": "外部素材·项目云手册",
+      "topic": "项目智能助理",
+      "domain": "项目云手册",
+      "point_id": "abb53e10-89cf-5291-a668-fa4e1a408357"
+    }
+  ]
+}

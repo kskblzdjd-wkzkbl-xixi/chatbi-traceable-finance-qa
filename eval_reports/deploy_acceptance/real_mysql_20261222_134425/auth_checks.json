@@ -1,0 +1,127 @@
+{
+  "base_url": "http://127.0.0.1:8010",
+  "checks": [
+    {
+      "name": "chat_no_token_401",
+      "passed": true,
+      "detail": "HTTP 401 body={'detail': '缺少身份凭证（Authorization: Bearer 或 X-Access-Token）'}"
+    },
+    {
+      "name": "chat_bad_token_401",
+      "passed": true,
+      "detail": "HTTP 401 body={'detail': '身份令牌无效'}"
+    },
+    {
+      "name": "review_no_token_401",
+      "passed": true,
+      "detail": "HTTP 401 body={'detail': '缺少身份凭证（Authorization: Bearer 或 X-Access-Token）'}"
+    },
+    {
+      "name": "auditor_chat_accepted",
+      "passed": true,
+      "detail": "HTTP 200 body={'job_id': 'daaaa822b781', 'status': 'queued', 'queue_position': 0}"
+    },
+    {
+      "name": "auditor_chat_done",
+      "passed": true,
+      "detail": "status=done intent=sql source=SQL查询 1 行 sql_present=True err=None"
+    },
+    {
+      "name": "auditor_role_not_escalated_by_body",
+      "passed": true,
+      "detail": "db job row role='auditor' dept=None status=done worker_id=None lease_until=None"
+    },
+    {
+      "name": "auditor_review_list_200",
+      "passed": true,
+      "detail": "HTTP 200 total_items=4 review_total=4"
+    },
+    {
+      "name": "auditor_decision_forbidden_despite_body_role",
+      "passed": true,
+      "detail": "HTTP 403 body={'detail': '认证开启时只有 admin/finance 可执行人工确认决定（auditor/user 只读）'}"
+    },
+    {
+      "name": "auditor_decision_no_db_change",
+      "passed": true,
+      "detail": "row={'status': 'pending', 'reviewer': None}"
+    },
+    {
+      "name": "access_token_user_chat_accepted",
+      "passed": true,
+      "detail": "HTTP 200 body={'job_id': '5aac73e5987a', 'status': 'queued', 'queue_position': 0}"
+    },
+    {
+      "name": "user_role_decision_forbidden",
+      "passed": true,
+      "detail": "HTTP 403 body={'detail': '认证开启时只有 admin/finance 可执行人工确认决定（auditor/user 只读）'}"
+    },
+    {
+      "name": "admin_approve_rid1",
+      "passed": true,
+      "detail": "HTTP 200 item_status=approved reviewer=token:admin body_keys=['ok', 'item', 'review_pending', 'review_approved', 'review_rejected', 'review_total']"
+    },
+    {
+      "name": "approve_event_persisted_mysql",
+      "passed": true,
+      "detail": "events=[{'action': 'enqueued', 'reviewer': 'system', 'role': '', 'note': 'acceptance_seed'}, {'action': 'approved', 'reviewer': 'token:admin', 'role': 'admin', 'note': 'acceptance approve'}]"
+    },
+    {
+      "name": "finance_reject_rid2",
+      "passed": true,
+      "detail": "HTTP 200 item_status=rejected reviewer=token:finance"
+    },
+    {
+      "name": "reject_event_persisted_mysql",
+      "passed": true,
+      "detail": "events=[{'action': 'enqueued', 'reviewer': 'system', 'role': ''}, {'action': 'rejected', 'reviewer': 'token:finance', 'role': 'finance'}]"
+    },
+    {
+      "name": "nonexistent_review_404",
+      "passed": true,
+      "detail": "HTTP 404 body={'detail': '人工确认记录不存在'}"
+    },
+    {
+      "name": "redecide_approved_item_observation",
+      "passed": true,
+      "detail": "OBSERVATION HTTP 200 (status=rejected); expected 200 if no pending-state guard"
+    }
+  ],
+  "passed": 17,
+  "total": 17,
+  "auditor_job_id": "daaaa822b781",
+  "auditor_job_status": {
+    "status": "done",
+    "result": {
+      "answer": "2402.49",
+      "source": "SQL查询 1 行",
+      "intent": "sql",
+      "sql": "SELECT SUM(tax_amount) FROM contract_tb WHERE source_month = '2026Q2' AND contract_type='服务'",
+      "provenance": {
+        "metric": "税额",
+        "definition": "合同税额（含税金额 × 税率），取自 contract_tb.tax_amount",
+        "formula": "SUM(contract_tb.tax_amount)",
+        "source_table": "contract_tb",
+        "owner": "税务",
+        "updated": "2026-12-19",
+        "data_as_of": "2026-08-31",
+        "data_batch": "sqlslice-afe2474b49fb"
+      },
+      "sources": [],
+      "db_rows": [
+        [
+          "2402.49"
+        ]
+      ],
+      "db_columns": [
+        "SUM(tax_amount)"
+      ],
+      "db_row_count": 1
+    }
+  },
+  "user_access_job_id": "5aac73e5987a",
+  "seeded_review_ids": {
+    "approve": 3,
+    "reject": 4
+  }
+}
