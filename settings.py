@@ -34,6 +34,8 @@ OPENAI_MODEL = os.getenv('OPENAI_MODEL', 'deepseek-chat')  # .env 里会覆盖�
 EMBED_PROVIDER = os.getenv('EMBED_PROVIDER', 'ollama').strip().lower()
 EMBED_BASE_URL = os.getenv('EMBED_BASE_URL', '').strip().rstrip('/')
 EMBED_API_KEY = os.getenv('EMBED_API_KEY', 'local').strip()
+# Embedding 请求超时（秒）：CPU 上 bge-m3 大批量重建较慢，可调大（如 300）；默认保持 30s
+EMBED_TIMEOUT_SECONDS = float(os.getenv('EMBED_TIMEOUT_SECONDS', '30') or '30')
 
 
 def embeddings_base_url():
@@ -52,7 +54,7 @@ def make_embeddings():
     if EMBED_PROVIDER == 'ollama':
         from langchain_ollama import OllamaEmbeddings
         return OllamaEmbeddings(model=EMBED_MODEL, base_url=base,
-                                client_kwargs={'timeout': 30.0})
+                                client_kwargs={'timeout': EMBED_TIMEOUT_SECONDS})
     if EMBED_PROVIDER in ('xinference', 'openai'):
         if not base:
             raise RuntimeError('EMBED_PROVIDER=openai 需要配置 EMBED_BASE_URL')
@@ -62,7 +64,7 @@ def make_embeddings():
                                 base_url=base,
                                 api_key=key,
                                 check_embedding_ctx_length=False,
-                                request_timeout=30.0)
+                                request_timeout=EMBED_TIMEOUT_SECONDS)
     raise RuntimeError(f'未知 EMBED_PROVIDER: {EMBED_PROVIDER}')
 
 # ---- 服务层 ----

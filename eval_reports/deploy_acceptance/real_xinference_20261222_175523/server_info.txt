@@ -1,0 +1,35 @@
+timestamp=2026-12-22 18:30:17 CST
+--- versions ---
+python 3.12.16
+torch 2.16.0+cpu cuda_available False
+xinference 5.1.0
+transformers 5.27.1
+sentence_transformers 5.7.0
+--- listening ---
+LISTEN 0      2048        127.0.0.1:9997       0.0.0.0:*    users:(("xinference-loca",pid=24990,fd=22),("xinference-loca",pid=24990,fd=3))
+LISTEN 0      100         127.0.0.1:37383      0.0.0.0:*    users:(("Model: bge-m3-r",pid=25271,fd=17))                                   
+--- processes ---
+  24990 18.7 71500       18:12 /home/wsl/xinference-venv/bin/python /home/wsl/xinference-venv/bin/xinference-local --host 127.0.0.1 --port 9997 --log-level INFO
+  25037 13.5 64824       18:08 /home/wsl/xinference-venv/bin/python -u /tmp/xinf-api-pni2nfs6/start_local.py /tmp/xinf-api-pni2nfs6/local.json
+  25271  603 2135256     16:31 Model: bge-m3-rep0
+--- model path files ---
+/home/wsl/models/bge-m3:
+total 2241656
+drwxr-xr-x 2 wsl wsl       4096 Dec 22 17:58 1_Pooling
+-rw-r--r-- 1 wsl wsl    2100674 Dec 22 17:58 colbert_linear.pt
+-rw-r--r-- 1 wsl wsl        687 Dec 22 17:57 config.json
+-rw-r--r-- 1 wsl wsl        123 Dec 22 17:57 config_sentence_transformers.json
+-rw-r--r-- 1 wsl wsl        349 Dec 22 17:57 modules.json
+-rw-r--r-- 1 wsl wsl 2271145830 Dec 22 17:59 pytorch_model.bin
+-rw-r--r-- 1 wsl wsl         54 Dec 22 17:57 sentence_bert_config.json
+-rw-r--r-- 1 wsl wsl    5069051 Dec 22 17:58 sentencepiece.bpe.model
+-rw-r--r-- 1 wsl wsl       3516 Dec 22 17:58 sparse_linear.pt
+-rw-r--r-- 1 wsl wsl        964 Dec 22 17:57 special_tokens_map.json
+-rw-r--r-- 1 wsl wsl   17098108 Dec 22 17:57 tokenizer.json
+-rw-r--r-- 1 wsl wsl        444 Dec 22 17:57 tokenizer_config.json
+
+/home/wsl/models/bge-m3/1_Pooling:
+total 4
+-rw-r--r-- 1 wsl wsl 191 Dec 22 17:58 config.json
+--- v1/models ---
+{"object":"list","data":[{"id":"bge-m3","object":"model","created":0,"owned_by":"xinference","model_type":"embedding","address":"127.0.0.1:37383","accelerators":[],"model_name":"bge-m3","model_engine":"sentence_transformers","model_format":"pytorch","dimensions":1024,"max_tokens":8192,"language":["zh","en"],"model_ability":["embed"],"model_hub":"modelscope","model_revision":null,"quantization":"none","replica":1}]}
