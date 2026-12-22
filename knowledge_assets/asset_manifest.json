@@ -3,8 +3,8 @@
   "assets": {
     "metric_alias": {
       "path": "knowledge_assets/dim_metric_alias.json",
-      "sha256": "82a9a77a3bacf2477c5cfcfe1ff75b0862d69290bd75f6d38fc1010c6e7201d6",
-      "bytes": 32855,
+      "sha256": "3e8841ab2db3cf38e938b1a3989293b2b6a09dbee9e73903546b50cc36b12dea",
+      "bytes": 31845,
       "stats": {
         "total_candidates": 100,
         "mapped_seed": 41,
@@ -22,9 +22,9 @@
     },
     "sql_slice_demo_v1": {
       "path": "knowledge_assets/sql_slice/demo_slice_v1.json",
-      "sha256": "3b52d6d60f8a091263d6d22e42b454890fc2d53da000826505f3a353cecc00b7",
-      "bytes": 1446,
-      "batch_id": "sqlslice-ff0b130084b1",
+      "sha256": "97e2f065053ff4b9ec805edfcc33138762496c5a2bc1a5b67db45ef946e54e69",
+      "bytes": 1448,
+      "batch_id": "sqlslice-afe2474b49fb",
       "rule_version": "sql-slice-v1",
       "eval_ref_version": "public_finance_eval_v1",
       "row_counts": {

@@ -1,7 +1,7 @@
 {
   "ads_dictionary": {
     "path": "knowledge_assets/public_ads/ads_dictionary.json",
-    "sha256": "d34d496e54997995d8394bd8f69ca81e510a1a5cdfdb4ae949693b41292bfb9d"
+    "sha256": "d877e994209c1b08527ea6f8ac3d69432ba3144ba02587490040389dcc6bbf40"
   },
   "ads_manifest": {
     "ads_max_rows": 10000,
@@ -10,7 +10,7 @@
     "generated_at": "2026-12-22T03:24:29.129149+00:00",
     "path": "knowledge_assets/public_ads/ads_manifest.json",
     "rule_version": "public-ads-v1",
-    "sha256": "65e6e01faffd49dab9c80e258f155a7874a3760e89eb44a6bef8ae10492886aa"
+    "sha256": "8d6485a21a3b8d1aab8ace5d3488b29e744f7af774efa82096e8b1ac74d3969d"
   },
   "allowed_query_types": [
     "topn",

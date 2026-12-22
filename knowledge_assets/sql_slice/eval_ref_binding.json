@@ -9,7 +9,7 @@
     "entrypoint": "eval_bench.py",
     "entrypoint_sha256": "1e84ec50da2053bc5992148b2482a09a9b8eb5c0bee1853b1d3a23da44b076af",
     "eval_set": "eval_set.py",
-    "eval_set_sha256": "5ee72c13fb0a8da8afc22ca2f69f5b631c526a75abc49bd96177398a0728c3bc",
+    "eval_set_sha256": "85e801d155ec6a3c309c1ac1b16e7e907aa5d44b2776b560f575587d34871009",
     "total_items": 200,
     "sql_items_with_ref_sql": 125,
     "layers": {
@@ -42,8 +42,8 @@
   },
   "data_slice": {
     "path": "knowledge_assets/sql_slice/demo_slice_v1.json",
-    "sha256": "3b52d6d60f8a091263d6d22e42b454890fc2d53da000826505f3a353cecc00b7",
-    "batch_id": "sqlslice-ff0b130084b1",
+    "sha256": "97e2f065053ff4b9ec805edfcc33138762496c5a2bc1a5b67db45ef946e54e69",
+    "batch_id": "sqlslice-afe2474b49fb",
     "rule_version": "sql-slice-v1",
     "eval_ref_version": "public_finance_eval_v1",
     "data_as_of": "2026-08-31",

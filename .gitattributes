@@ -1,0 +1,13 @@
+# 统一文本换行 = LF，保证 Windows / Linux 下资产哈希与评测集 sha256 一致
+* text=auto eol=lf
+*.faiss binary
+*.pkl binary
+*.index binary
+*.bin binary
+*.sqlite binary
+*.gz binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.parquet binary

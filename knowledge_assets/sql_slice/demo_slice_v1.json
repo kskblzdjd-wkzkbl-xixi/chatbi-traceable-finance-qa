@@ -1,6 +1,6 @@
 {
   "schema_version": "sql-slice-v1",
-  "batch_id": "sqlslice-ff0b130084b1",
+  "batch_id": "sqlslice-afe2474b49fb",
   "rule_version": "sql-slice-v1",
   "eval_ref_version": "public_finance_eval_v1",
   "data_scope": "synthetic_demo_slice（合成演示数据，不是真实企业/客户数据）",
@@ -9,23 +9,23 @@
   "source_files": [
     {
       "path": "synthetic/contract_party.csv",
-      "sha256": "ce7c09384e8c7877b9d284952900be7220e042e0983d39cf55caa279bde6ff0c"
+      "sha256": "39193db7b87f7c7cf5e90fe9790d9460895c66e487f4ce64c379fd761e72b180"
     },
     {
       "path": "synthetic/contract_main.csv",
-      "sha256": "8ae6592b1d894c91edaadd6e620a0e4fed063477d53c7c630ee265c3195e3943"
+      "sha256": "2edef5b04966633b0d2d13d0b5284c03a942164753382f1e62b166ed44b8b258"
     },
     {
       "path": "synthetic/contract_change.csv",
-      "sha256": "b71146e733ee1995d63c8804cbf45e8b00f0ab1b4ae7eb28b69ed7d691d8b746"
+      "sha256": "a3582e014eb12f0ccf0d5f07ae36a65599d2a6f47547cccfced23a5662ba977b"
     },
     {
       "path": "synthetic/contract_pay_stage.csv",
-      "sha256": "147cfda9fa385d16f93ec687b0c40e2f81b02863c578b2b0b3aead72a042a836"
+      "sha256": "5d09ece98f136dda61d3ded6e01eb12c743c45c4f157e1bfa9c5454f6cec3b19"
     },
     {
       "path": "synthetic/contract_receive_stage.csv",
-      "sha256": "9b03872777dcfed90b18384275ae1fabc27576bf0cfff328b95a133afbcfb84f"
+      "sha256": "a574aa042ffb7b5552ae5b8c336b463995c84e05b0940068df8fd64c456c6aef"
     }
   ],
   "row_counts": {

@@ -1,0 +1,324 @@
+{
+  "schema_version": "eval-version-check-v1",
+  "ok": false,
+  "checked_at": "2026-12-22T04:01:30+00:00",
+  "versions": {
+    "public_finance_eval_v1": {
+      "dataset_version": "public_finance_eval_v1",
+      "eval_version": "public_finance_eval_v1",
+      "rule_version": "v2-full-20261221",
+      "suite": "public_v1",
+      "count": 51,
+      "eval_sha256": "4d05538e73b810e4e1a29cdb551b474d0abd115700cd54c0efb36ecfd3758511",
+      "meta_sha256": "e60210a0cad3322592b76443fe65dbbad92344554ddedfbd685f8a8e972bf3d3",
+      "source_file_sha256": "495532912c81386940132c9c290d421fb85ba46d8e09dfe565fef43e09f2c4ba"
+    },
+    "sql_slice_demo_v1": {
+      "batch_id": "sqlslice-ff0b130084b1",
+      "rule_version": "sql-slice-v1",
+      "eval_ref_version": "public_finance_eval_v1",
+      "sha256": "e095259fca7852a311f7266037ce49d3d9b3c164e62274f8b0603099748bb64b",
+      "row_counts": {
+        "party_tb": 8,
+        "contract_txn_tb": 15,
+        "contract_payment_plan_tb": 10,
+        "contract_payment_tb": 10,
+        "contract_receipt_tb": 2,
+        "payment_allocation_tb": 12
+      },
+      "reconciliation_ok": true
+    },
+    "legacy_synthetic_eval_ref": {
+      "binding_id": "synthetic-ref-sql-binding-v1",
+      "eval_ref_version": "public_finance_eval_v1",
+      "legacy_entrypoint_sha256": "1e84ec50da2053bc5992148b2482a09a9b8eb5c0bee1853b1d3a23da44b076af",
+      "legacy_eval_set_sha256": "85e801d155ec6a3c309c1ac1b16e7e907aa5d44b2776b560f575587d34871009",
+      "legacy_total_items": 200,
+      "legacy_sql_items_with_ref_sql": 125,
+      "ref_sql_questions_sha256": "4339eed6fe26042fe06f13c602f8772151ab0ff408a51ba820cb6cb3f7f7977f",
+      "data_slice_batch_id": "sqlslice-ff0b130084b1",
+      "data_slice_sha256": "3b52d6d60f8a091263d6d22e42b454890fc2d53da000826505f3a353cecc00b7"
+    },
+    "public_ads_eval_v1": {
+      "dataset_version": "public_ads_v1",
+      "batch_id": "pubads-v1-08577c4cab32",
+      "rule_version": "public-ads-v1",
+      "eval_version": "public_ads_eval_v1",
+      "count": 8,
+      "eval_sha256": "ba140819fa0b9377018f7f46c599ae19e25596ebbb571ac56b64b28aaf21aff8",
+      "meta_sha256": "715a4b98aa6ce67b8afa44963eb5f8e8e7f7557336f9c72406c87e0c317b506f",
+      "scope_boundary": {
+        "pub_contract_agency_year_tb": {
+          "scope": "full",
+          "truncated": false
+        },
+        "pub_contract_naics_year_tb": {
+          "scope": "full",
+          "truncated": true
+        },
+        "pub_contract_state_year_tb": {
+          "scope": "full",
+          "truncated": false
+        },
+        "pub_fsds_tag_year_tb": {
+          "scope": "sample_8zips",
+          "truncated": true
+        },
+        "pub_assistance_agency_year_tb": {
+          "scope": "clean_sample_81163",
+          "truncated": false
+        }
+      }
+    },
+    "independent_answer_eval_v1": {
+      "present": true,
+      "path": "eval_reports/public/independent_answer_eval_v1.jsonl",
+      "sha256": "3c291e5a8be1e0d27cff26174bbb210a5c86e5f5220699a935b1cc5ef0683f42",
+      "answer_count": 51,
+      "canary_count": 2,
+      "eval_version": "public_finance_eval_v1",
+      "eval_sha256": "4d05538e73b810e4e1a29cdb551b474d0abd115700cd54c0efb36ecfd3758511",
+      "solver_model": "qwen3:4b",
+      "reviewer_model": "qwen3:8b",
+      "is_human_gold": false
+    }
+  },
+  "bindings": [
+    {
+      "name": "asset_manifest<->public_eval_v1",
+      "from": "knowledge_assets/asset_manifest.json:assets.public_eval_v1",
+      "to": "knowledge_assets/public_eval/public_finance_eval_v1.*",
+      "ok": true,
+      "fields": {
+        "dataset_version": "public_finance_eval_v1",
+        "eval_version": "public_finance_eval_v1",
+        "rule_version": "v2-full-20261221",
+        "suite": "public_v1",
+        "count": 51,
+        "eval_sha256": "4d05538e73b810e4e1a29cdb551b474d0abd115700cd54c0efb36ecfd3758511",
+        "meta_sha256": "e60210a0cad3322592b76443fe65dbbad92344554ddedfbd685f8a8e972bf3d3",
+        "source_file_sha256": "495532912c81386940132c9c290d421fb85ba46d8e09dfe565fef43e09f2c4ba"
+      },
+      "errors": []
+    },
+    {
+      "name": "asset_manifest<->sql_slice_demo_v1",
+      "from": "knowledge_assets/asset_manifest.json:assets.sql_slice_demo_v1",
+      "to": "knowledge_assets/sql_slice/demo_slice_v1.json",
+      "ok": false,
+      "fields": {
+        "batch_id": "sqlslice-ff0b130084b1",
+        "rule_version": "sql-slice-v1",
+        "eval_ref_version": "public_finance_eval_v1",
+        "sha256": "e095259fca7852a311f7266037ce49d3d9b3c164e62274f8b0603099748bb64b",
+        "row_counts": {
+          "party_tb": 8,
+          "contract_txn_tb": 15,
+          "contract_payment_plan_tb": 10,
+          "contract_payment_tb": 10,
+          "contract_receipt_tb": 2,
+          "payment_allocation_tb": 12
+        },
+        "reconciliation_ok": true
+      },
+      "errors": [
+        "asset_manifest.sql_slice_demo_v1.sha256 与 demo_slice_v1.json 实测不一致"
+      ]
+    },
+    {
+      "name": "eval_ref_binding<->legacy_synthetic_eval",
+      "from": "knowledge_assets/sql_slice/eval_ref_binding.json",
+      "to": "eval_bench.py + eval_set.py + demo_slice_v1.json + public_finance_eval_v1",
+      "ok": false,
+      "fields": {
+        "binding_id": "synthetic-ref-sql-binding-v1",
+        "eval_ref_version": "public_finance_eval_v1",
+        "legacy_entrypoint_sha256": "1e84ec50da2053bc5992148b2482a09a9b8eb5c0bee1853b1d3a23da44b076af",
+        "legacy_eval_set_sha256": "85e801d155ec6a3c309c1ac1b16e7e907aa5d44b2776b560f575587d34871009",
+        "legacy_total_items": 200,
+        "legacy_sql_items_with_ref_sql": 125,
+        "ref_sql_questions_sha256": "4339eed6fe26042fe06f13c602f8772151ab0ff408a51ba820cb6cb3f7f7977f",
+        "data_slice_batch_id": "sqlslice-ff0b130084b1",
+        "data_slice_sha256": "3b52d6d60f8a091263d6d22e42b454890fc2d53da000826505f3a353cecc00b7"
+      },
+      "errors": [
+        "eval_set.py 实测 sha256 与 eval_ref_binding.legacy_eval.eval_set_sha256 不一致",
+        "eval_ref_binding.data_slice.sha256 与 demo_slice_v1.json 实测不一致"
+      ]
+    },
+    {
+      "name": "public_ads_eval_v1<->ads_manifest",
+      "from": "knowledge_assets/public_ads/public_ads_eval_v1.meta.json",
+      "to": "knowledge_assets/public_ads/ads_manifest.json + ads_dictionary.json",
+      "ok": false,
+      "fields": {
+        "dataset_version": "public_ads_v1",
+        "batch_id": "pubads-v1-08577c4cab32",
+        "rule_version": "public-ads-v1",
+        "eval_version": "public_ads_eval_v1",
+        "count": 8,
+        "eval_sha256": "ba140819fa0b9377018f7f46c599ae19e25596ebbb571ac56b64b28aaf21aff8",
+        "meta_sha256": "715a4b98aa6ce67b8afa44963eb5f8e8e7f7557336f9c72406c87e0c317b506f",
+        "scope_boundary": {
+          "pub_contract_agency_year_tb": {
+            "scope": "full",
+            "truncated": false
+          },
+          "pub_contract_naics_year_tb": {
+            "scope": "full",
+            "truncated": true
+          },
+          "pub_contract_state_year_tb": {
+            "scope": "full",
+            "truncated": false
+          },
+          "pub_fsds_tag_year_tb": {
+            "scope": "sample_8zips",
+            "truncated": true
+          },
+          "pub_assistance_agency_year_tb": {
+            "scope": "clean_sample_81163",
+            "truncated": false
+          }
+        }
+      },
+      "errors": [
+        "public_ads_eval meta.ads_manifest.sha256 与 ads_manifest.json 实测不一致",
+        "public_ads_eval meta.ads_dictionary.sha256 与 ads_dictionary.json 实测不一致"
+      ]
+    },
+    {
+      "name": "independent_answer_eval_v1<->public_eval_v1",
+      "from": "eval_reports/public/independent_answer_eval_v1.jsonl",
+      "to": "knowledge_assets/public_eval/public_finance_eval_v1.jsonl",
+      "ok": true,
+      "fields": {
+        "present": true,
+        "path": "eval_reports/public/independent_answer_eval_v1.jsonl",
+        "sha256": "3c291e5a8be1e0d27cff26174bbb210a5c86e5f5220699a935b1cc5ef0683f42",
+        "answer_count": 51,
+        "canary_count": 2,
+        "eval_version": "public_finance_eval_v1",
+        "eval_sha256": "4d05538e73b810e4e1a29cdb551b474d0abd115700cd54c0efb36ecfd3758511",
+        "solver_model": "qwen3:4b",
+        "reviewer_model": "qwen3:8b",
+        "is_human_gold": false
+      },
+      "errors": []
+    }
+  ],
+  "files": {
+    "asset_manifest": {
+      "key": "asset_manifest",
+      "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\knowledge_assets\\asset_manifest.json",
+      "exists": true,
+      "sha256": "533bbb3f53fda382e4b93c35b71ed4106f70f6553e3027422e9190f6cf110dd7",
+      "bytes": 1654,
+      "required": true
+    },
+    "public_eval_meta": {
+      "key": "public_eval_meta",
+      "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\knowledge_assets\\public_eval\\public_finance_eval_v1.meta.json",
+      "exists": true,
+      "sha256": "e60210a0cad3322592b76443fe65dbbad92344554ddedfbd685f8a8e972bf3d3",
+      "bytes": 19588,
+      "required": true
+    },
+    "public_eval_jsonl": {
+      "key": "public_eval_jsonl",
+      "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\knowledge_assets\\public_eval\\public_finance_eval_v1.jsonl",
+      "exists": true,
+      "sha256": "4d05538e73b810e4e1a29cdb551b474d0abd115700cd54c0efb36ecfd3758511",
+      "bytes": 177564,
+      "required": true
+    },
+    "sql_slice_manifest": {
+      "key": "sql_slice_manifest",
+      "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\knowledge_assets\\sql_slice\\demo_slice_v1.json",
+      "exists": true,
+      "sha256": "e095259fca7852a311f7266037ce49d3d9b3c164e62274f8b0603099748bb64b",
+      "bytes": 1406,
+      "required": true
+    },
+    "eval_ref_binding": {
+      "key": "eval_ref_binding",
+      "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\knowledge_assets\\sql_slice\\eval_ref_binding.json",
+      "exists": true,
+      "sha256": "1d1281ff06e9d8b38b2495bb7dbfde340f6d7f9f364cdc037781038731c01c9c",
+      "bytes": 3126,
+      "required": true
+    },
+    "ads_manifest": {
+      "key": "ads_manifest",
+      "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\knowledge_assets\\public_ads\\ads_manifest.json",
+      "exists": true,
+      "sha256": "8d6485a21a3b8d1aab8ace5d3488b29e744f7af774efa82096e8b1ac74d3969d",
+      "bytes": 23037,
+      "required": true
+    },
+    "ads_dictionary": {
+      "key": "ads_dictionary",
+      "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\knowledge_assets\\public_ads\\ads_dictionary.json",
+      "exists": true,
+      "sha256": "d877e994209c1b08527ea6f8ac3d69432ba3144ba02587490040389dcc6bbf40",
+      "bytes": 16749,
+      "required": true
+    },
+    "public_ads_eval_meta": {
+      "key": "public_ads_eval_meta",
+      "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\knowledge_assets\\public_ads\\public_ads_eval_v1.meta.json",
+      "exists": true,
+      "sha256": "715a4b98aa6ce67b8afa44963eb5f8e8e7f7557336f9c72406c87e0c317b506f",
+      "bytes": 8717,
+      "required": true
+    },
+    "public_ads_eval_jsonl": {
+      "key": "public_ads_eval_jsonl",
+      "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\knowledge_assets\\public_ads\\public_ads_eval_v1.jsonl",
+      "exists": true,
+      "sha256": "ba140819fa0b9377018f7f46c599ae19e25596ebbb571ac56b64b28aaf21aff8",
+      "bytes": 8724,
+      "required": true
+    },
+    "independent_answer_report": {
+      "key": "independent_answer_report",
+      "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_reports\\public\\independent_answer_eval_v1.jsonl",
+      "exists": true,
+      "sha256": "3c291e5a8be1e0d27cff26174bbb210a5c86e5f5220699a935b1cc5ef0683f42",
+      "bytes": 84552,
+      "required": false
+    },
+    "independent_answer_md": {
+      "key": "independent_answer_md",
+      "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_reports\\public\\independent_answer_eval_v1.md",
+      "exists": true,
+      "sha256": "7f060d044e4d1da8836100fbbe85eb56417501f64b89382fa3750b3bc0ea510a",
+      "bytes": 4109,
+      "required": false
+    },
+    "legacy_eval_bench": {
+      "key": "legacy_eval_bench",
+      "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_bench.py",
+      "exists": true,
+      "sha256": "1e84ec50da2053bc5992148b2482a09a9b8eb5c0bee1853b1d3a23da44b076af",
+      "bytes": 49784,
+      "required": false
+    },
+    "legacy_eval_set": {
+      "key": "legacy_eval_set",
+      "path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_set.py",
+      "exists": true,
+      "sha256": "85e801d155ec6a3c309c1ac1b16e7e907aa5d44b2776b560f575587d34871009",
+      "bytes": 23452,
+      "required": false
+    }
+  },
+  "errors": [
+    "asset_manifest.sql_slice_demo_v1.sha256 与 demo_slice_v1.json 实测不一致",
+    "eval_set.py 实测 sha256 与 eval_ref_binding.legacy_eval.eval_set_sha256 不一致",
+    "eval_ref_binding.data_slice.sha256 与 demo_slice_v1.json 实测不一致",
+    "public_ads_eval meta.ads_manifest.sha256 与 ads_manifest.json 实测不一致",
+    "public_ads_eval meta.ads_dictionary.sha256 与 ads_dictionary.json 实测不一致"
+  ],
+  "report_path": "C:\\Users\\26647\\Desktop\\CHATBI-github\\eval_reports\\public_ads\\eval_version_check_20261222_040130.json"
+}
