@@ -1,0 +1,115 @@
+{
+  "schema": "chatbi.load_test.v1",
+  "label": "s03_concurrency_5_sql",
+  "base_url": "http://127.0.0.1:8016",
+  "started_at": "2026-12-23T09:18:30",
+  "finished_at": "2026-12-23T09:21:54",
+  "duration_s": 203.439,
+  "config": {
+    "concurrency": 5,
+    "total": 5,
+    "timeout_s": 300.0,
+    "poll_interval_s": 0.5
+  },
+  "questions": [
+    {
+      "question": "2026年二季度服务类收款合同税额合计多少？",
+      "category": "sql"
+    }
+  ],
+  "counts": {
+    "total": 5,
+    "submit_accepted": 5,
+    "submit_rejected": 0,
+    "submit_error": 0,
+    "done": 5,
+    "job_error": 0,
+    "timeout": 0,
+    "poll_error": 0,
+    "internal_error": 0,
+    "success": 5,
+    "failed": 0
+  },
+  "submit_http_status_counts": {
+    "200": 5
+  },
+  "rejected_by_status": {},
+  "job_status_counts": {
+    "done": 5
+  },
+  "success_rate": 1.0,
+  "latency_s": {
+    "submit": {
+      "count": 5,
+      "min": 0.727,
+      "p50": 0.733,
+      "p95": 0.793,
+      "p99": 0.795,
+      "max": 0.795,
+      "mean": 0.754
+    },
+    "queue_wait": {
+      "count": 5,
+      "min": 1.529,
+      "p50": 83.219,
+      "p95": 156.417,
+      "p99": 162.551,
+      "max": 164.085,
+      "mean": 83.116
+    },
+    "e2e": {
+      "count": 5,
+      "min": 42.137,
+      "p50": 126.394,
+      "p95": 195.671,
+      "p99": 201.878,
+      "max": 203.43,
+      "mean": 124.12
+    }
+  },
+  "intent_counts": {
+    "sql": 5
+  },
+  "multi_agent": {
+    "present": 5,
+    "enabled": 5
+  },
+  "per_question": [
+    {
+      "question": "2026年二季度服务类收款合同税额合计多少？",
+      "category": "sql",
+      "attempted": 5,
+      "accepted": 5,
+      "done": 5,
+      "rejected": 0,
+      "submit_error": 0,
+      "job_error": 0,
+      "timeout": 0,
+      "poll_error": 0,
+      "submit": {
+        "count": 5,
+        "min": 0.727,
+        "p50": 0.733,
+        "p95": 0.793,
+        "p99": 0.795,
+        "max": 0.795,
+        "mean": 0.754
+      },
+      "e2e": {
+        "count": 5,
+        "min": 42.137,
+        "p50": 126.394,
+        "p95": 195.671,
+        "p99": 201.878,
+        "max": 203.43,
+        "mean": 124.12
+      }
+    }
+  ],
+  "error_samples": [],
+  "notes": [
+    "queue_wait 为提交成功到首次观测到 running（或直接观测到 done）的估算，精度受 poll-interval 影响",
+    "e2e 仅统计 status=done 的任务，从提交请求开始到轮询观测到终态",
+    "429/503 记为 rejected（受控拒绝），不自动重试；未加 --fail-on-error 时不影响退出码"
+  ]
+}

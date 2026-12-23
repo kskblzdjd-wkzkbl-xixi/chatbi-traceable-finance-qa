@@ -1,0 +1,21 @@
+{
+  "label": "s09_dead_embedding_sql",
+  "port": "8019",
+  "question": "2026年二季度服务类收款合同税额合计多少？",
+  "health": {
+    "http_status": 200,
+    "elapsed_s": 2.803,
+    "body": "{\"status\":\"degraded\",\"version\":\"2.0.0\",\"uptime_s\":36.7,\"checks\":{\"mysql\":\"ok\",\"llm\":\"ok\",\"embedding\":\"down\"},\"queue_len\":0,\"state_backend\":\"sqlite\"}"
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed_s": 0.045,
+    "body": "{\"job_id\":\"95fb5fcf7613\",\"status\":\"queued\",\"queue_position\":0}"
+  },
+  "job_id": "95fb5fcf7613",
+  "job_poll": {
+    "http_status": 200,
+    "elapsed_s": 0.006,
+    "body": "{\"status\":\"done\",\"result\":{\"answer\":\"2402.49\",\"source\":\"SQL查询 1 行\",\"intent\":\"sql\",\"sql\":\"SELECT SUM(tax_amount) FROM contract_tb WHERE source_month = '2026Q2' AND contract_type='服务'\",\"provenance\":{\"metric\":\"税额\",\"definition\":\"合同税额（含税金额 × 税率），取自 contract_tb.tax_amount\",\"formula\":\"SUM(contract_tb.tax_amount)\",\"source_table\":\"contract_tb\",\"owner\":\"税务\",\"updated\":\"2026-12-19\",\"data_as_of\":\"2026-08-31\",\"data_batch\":\"sqlslice-afe2474b49fb\"},\"sources\":[],\"db_rows\":[[\"2402.49\"]],\"db_columns\":[\"SUM(tax_amount)\"],\"db_row_count\":1}}"
+  }
+}

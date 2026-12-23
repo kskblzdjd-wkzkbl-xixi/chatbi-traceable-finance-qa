@@ -1,0 +1,17 @@
+{
+  "s07_long_input": {
+    "question_len": 2250,
+    "http_status": 400,
+    "body": "{\"detail\":\"问题过长（最多 2000 字），请精简后重试\"}"
+  },
+  "s12_review_queue": {
+    "http_status": 200,
+    "body": "{\"status\":\"all\",\"items\":[{\"id\":18,\"ts\":1797989218.776017,\"job_id\":\"a342ef923649\",\"session_id\":\"load-d532ba13-7-b32470c17d\",\"question\":\"2026年二季度服务类收款合同税额合计多少？\",\"intent\":\"sql\",\"answer\":\"2402.49\",\"sql\":\"SELECT SUM(tax_amount) FROM contract_tb WHERE source_month = '2026Q2' AND contract_type='服务'\",\"meta\":{\"verdict\":\"pass\",\"consensus\":\"pass\",\"deterministic_pass\":true,\"reason\":\"规划-执行-审查一致通过（第 1 轮）\",\"requires_human\":true,\"human_confirmation\":\"pending\",\"reviewers\":[{\"model\":\"ollama/qwen3:8b\",\"verdict\":\"pass\",\"numeric_issue\":false,\"reasons\":[\"SQL执行结果与回答数字一致\",\"口径符合表结构定义（contract_type='服务'）\",\"source_month季度格式符合表取值规范\"],\"suggested_fix\":\"无\"},{\"model\":\"ollama/qwen3:4b\",\"verdict\":\"pass\",\"numeric_issue\":false,\"reasons\":[\"回答数字2402.49与SQL执行结果（SUM(tax_amount)=2402.49）完全一致\",\"SQL查询口径正确：contract_tb表、source_month='2026Q2'、contract_type='服务'符合问题要求，无额外过滤或追加条件\",\"无证据缺失或未验证问题，SQL执行结果提供真值且与回答数字匹配\"],\"suggested_fix\":\"\"}],\"supervisor\":{\"model\":\"openai/deepseek-flash\",\"verdict\":\"pass\",\"reasons\":[\"回答数字2402.49与SQL执行结果SUM("
+  },
+  "s13_unauthenticated": {
+    "review_page_status": 200,
+    "review_page_len": 1000,
+    "review_api_status": 200,
+    "review_api_body": "{\"status\":\"all\",\"items\":[{\"id\":18,\"ts\":1797989218.776017,\"job_id\":\"a342ef923649\",\"session_id\":\"load-d532ba13-7-b32470c17d\",\"question\":\"2026年二季度服务类收款合同税额合计多少？\",\"intent\":\"sql\",\"answer\":\"2402.49\",\"sql\":\"SELECT SUM(tax_amount) FROM contract_tb WHERE source_month = '2026Q2' AND contract_type='服务'\",\"meta\":{\"verdict\":\"pass\",\"consensus\":\"pass\",\"deterministic_pass\":true,\"reason\":\"规划-执行-审查一致通过（第 1 轮）\",\"requires_human\":true,\"human_confirmation\":\"pending\",\"reviewers\":[{\"model\":\"ollama/qwen3:8b\",\"verdict\":\"pass\",\"numeric_issue\":false,\"reasons\":[\"SQL执行结果与回答数字一致\",\"口径符合表结构定义（contract_type='服务'）\",\"source_month季度格式符合表取值规范\"],\"suggested_fix\":\"无\"},{\"model\":\"ollama/qwen3:4b\",\"verdict\":\"pass\",\"numeric_issue\":false,\"reasons\":[\"回答数字2402.49与SQL执行结果（SUM(tax_amount)=2402.49）完全一致\",\"SQL查询口径正确：contract_tb表、source_month='2026Q2'、contract_type='服务'符合问题要求，无额外过滤或追加条件\",\"无证据缺失或未验证问题，SQL执行结果提供真值且与回答数字匹配\"],\"suggested_fix\":\"\"}],\"supervisor\":{\"model\":\"openai/deepseek-flash\",\"verdict\":\"pass\",\"reasons\":[\"回答数字2402.49与SQL执行结果SUM("
+  }
+}

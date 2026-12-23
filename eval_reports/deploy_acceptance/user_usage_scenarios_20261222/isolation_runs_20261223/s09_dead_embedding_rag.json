@@ -1,0 +1,21 @@
+{
+  "label": "s09_dead_embedding_rag",
+  "port": "8019",
+  "question": "对甲签证为什么要三方确认？",
+  "health": {
+    "http_status": 200,
+    "elapsed_s": 2.671,
+    "body": "{\"status\":\"degraded\",\"version\":\"2.0.0\",\"uptime_s\":6.0,\"checks\":{\"mysql\":\"ok\",\"llm\":\"ok\",\"embedding\":\"down\"},\"queue_len\":0,\"state_backend\":\"sqlite\"}"
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed_s": 0.034,
+    "body": "{\"job_id\":\"17d7e0db2c1f\",\"status\":\"queued\",\"queue_position\":0}"
+  },
+  "job_id": "17d7e0db2c1f",
+  "job_poll": {
+    "http_status": 200,
+    "elapsed_s": 0.009,
+    "body": "{\"status\":\"done\",\"result\":{\"answer\":\"根据【参考语料】，对甲签证采用三方确认（甲方、乙方、监理方）的主要目的是**规避材料瑕疵与工程量争议纠纷**。  \\n依据来自语料中明确说明的“三方确认合同外工程量增减”的制度设计逻辑。\\n\\n【参考来源】签证 / 收款\",\"source\":\"RAG混合检索(向量+BM25)\",\"intent\":\"rag\",\"sql\":\"\",\"provenance\":{\"metric\":\"\",\"definition\":\"\",\"formula\":\"\",\"source_table\":\"\",\"owner\":\"\",\"updated\":\"\",\"data_as_of\":\"2026-08-31\",\"data_batch\":\"sqlslice-afe2474b49fb\"},\"sources\":[{\"text\":\"对甲签证采用三方确认：甲方（建设方）、乙方（施工方）、监理方共同确认合同外工程量增减，目的是规避材料瑕疵与工程量争议纠纷。\",\"topic\":\"签证\",\"source\":\"57号口径\",\"score\":0.191},{\"text\":\"收款链路：收款合同 → 对甲签证确认 → 过程结算 → 最终结算 → 应收结算清单，逐级拉单下推。\",\"topic\":\"收款\",\"source\":\"50号调研\",\"score\":0.133},{\"text\":\"合同外工程量增减必须办理签证确认，未经三方确认的签证不能作为结算依据。\",\"topic\":\"签证\",\"source\":\"57号口径\",\"score\":0.133},{\"text\":\"收款确认由业务部门负责，财务不再承担：出纳录入资金收款确认单 → 按部门推送 → 部门认领 → 业务员确认关联合同更新台账 → 自动回写合同并生成凭证。\",\"topic\":\"收款\",\"source\":\"50号调研\",\"score\":0.045}],\"db_rows\":[],\"db_columns\":[],\"db_row_count\":0}}"
+  }
+}
