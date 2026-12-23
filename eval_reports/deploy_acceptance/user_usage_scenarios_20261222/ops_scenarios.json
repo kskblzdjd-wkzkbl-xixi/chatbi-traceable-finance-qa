@@ -1,0 +1,679 @@
+[
+  {
+    "id": "S01",
+    "name": "冷启动",
+    "category": "normal",
+    "priority": "P0",
+    "simulation": "在隔离端口与独立 STATE_DB（禁止使用或操作 8015）启动本地闭环或目标栈。冷机/热机各至少 3 次：记录进程启动到 /api/health 返回 status=ok 的耗时、首问（SQL/RAG）完成耗时。目标栈按依赖顺序启动 MySQL/Qdrant/Xinference/vLLM/app/nginx，记录各依赖就绪时间与首个请求时间；检查启动日志 startup 字段（interrupted_jobs/reclaimed_jobs/workers/max_queue）、/review.html 200、/metrics 可达。",
+    "user_visible": "上线初期首问等待明显偏长或超时；依赖未就绪时用户看到 503/500/“服务异常”，/api/health 为 degraded；冷启动期间审核台打不开或首问失败。",
+    "risks": [
+      "依赖未就绪即接流量，首批任务 error 或 503",
+      "Ollama/vLLM/Xinference 模型加载慢，首问可能超过 Nginx 60s 代理超时",
+      "SQLite 启动 mark_interrupted 可能把上次遗留 queued/running 标为 error",
+      "本机 12GB 显存 / WSL 约 7.3GB / 主机约 15GB 内存，启动即可能触发显存或内存压力"
+    ],
+    "decision_rule": [
+      "上线前必须定：冷启动计时边界（进程启动 / 依赖就绪 / 首问完成）与冷热启动采样次数",
+      "上线前必须定：就绪门控策略（/api/health status=ok 且 checks 全 ok 才接流量；失败是否摘流）",
+      "上线前必须定：冷启动时限与预热/扩容策略，先参数化，待 3 次以上冷热实测基线后冻结"
+    ],
+    "metrics": [
+      "进程启动到 /api/health status=ok 耗时（冷/热）",
+      "各依赖就绪时间（MySQL/Qdrant/Xinference/vLLM/Ollama/nginx）",
+      "首问端到端耗时、错误率与超时数",
+      "启动日志 startup 字段、启动首分钟 5xx/503/429 计数",
+      "GPU 显存、CPU、内存峰值",
+      "health 的 status/checks/version/state_backend/uptime_s"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "隔离实例在冻结的冷启动时限内 /api/health=ok 且 checks 全 ok；冷热各 >=3 次可重复",
+        "启动日志关键字段可见，首问成功且无 5xx；/review.html 200；目标栈就绪门控生效",
+        "无 OOM/显存不足/进程启动失败"
+      ],
+      "fail": [
+        "启动报错、依赖未就绪仍接收流量、或首问大面积 5xx/503/超时",
+        "启动即 OOM/显存不足，或健康检查长期 degraded 无法自愈",
+        "冷启动耗时无法复现测量或缺少可观测日志"
+      ]
+    },
+    "execution_scope": "local_current",
+    "baseline_ref": "local_ollama_xinference_20261222/health.json（status=ok、version=2.0.0、uptime_s=142.4、checks={mysql:ok,llm:ok,embedding:ok}，仅就绪快照，未记录启动耗时）；real_mysql_rerun_20261222_144924/server_8010.log 与 docs/deploy_acceptance_mysql_real.md（startup 日志字段样例）；冷/热启动耗时与首问预热未实测（待跑）"
+  },
+  {
+    "id": "S02",
+    "name": "单用户基线",
+    "category": "normal",
+    "priority": "P0",
+    "simulation": "单用户串行通过 /api/chat 提交 SQL（2026年二季度服务类收款合同税额合计多少？）、RAG（对甲签证为什么要三方确认？）、公开 ADS（2024财年联邦合同金额最高的授予机构是谁？），轮询 /api/job/{id} 至终态；再验证 GET /api/review、POST /api/review/{id}/decision、/api/feedback、/api/metrics、/api/health。至少重复 3 轮，记录 e2e、intent/source、verdict/requires_human/review_id 与错误；不得把单次冒烟值直接当 SLO。",
+    "user_visible": "单次问答结果正确、可查看 SQL/来源/数字依据；需要人工确认的结果进入审核队列；链路失败时用户看到 job error 或长时间 queued/running。",
+    "risks": [
+      "单次成功掩盖长尾与资源争用",
+      "批准后 review_queue.status=approved，但 meta_json.human_confirmation 仍为 pending（现有实现未回写），审核口径易混淆",
+      "本地 8015 认证/RBAC 未启用，单用户基线不代表生产鉴权行为",
+      "多 Agent 外呼失败会降级为 degraded 并转人工，需明确展示口径"
+    ],
+    "decision_rule": [
+      "上线前必须定：单用户基线问题集（至少 SQL/RAG/公开 ADS 各 1 题）与 3 轮采样口径",
+      "上线前必须定：单用户 e2e 通过阈值，按链路（单模型 / 多 Agent）分档，先参数化，待实测基线后冻结",
+      "上线前必须定：人工确认状态以 review_queue.status 为准还是同步回写 meta_json（当前未回写）"
+    ],
+    "metrics": [
+      "submit、queue_wait、e2e、轮询次数",
+      "intent/source、SQL 是否正确、sources 数量、verdict/requires_human/review_id",
+      "job 状态 done/error 与错误详情",
+      "/api/health 的 status/checks、/api/metrics 的 jobs_done/jobs_error/alerts/review_*",
+      "多 Agent 各阶段耗时与 DeepSeek 调用是否成功（可用结果 meta 与日志）"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "SQL 返回正确答案 2402.49 且 SQL 正确；RAG 返回 >=1 条来源且答案有依据；审核决定后状态与 review_events 一致",
+        "3 轮重复均 done、无 5xx/error，e2e 落在冻结阈值内",
+        "健康检查 ok，审核项可查询、可审批、留痕完整"
+      ],
+      "fail": [
+        "答案数字或来源错误、无依据、多 Agent 误判 pass",
+        "job error/timeout 或审核决定 4xx/5xx 与审计不一致",
+        "健康检查 degraded 且无法自愈"
+      ]
+    },
+    "execution_scope": "local_current",
+    "baseline_ref": "local_ollama_xinference_20261222/sql_multi_agent_result.json（answer=2402.49、intent=sql、verdict=pass、requires_human=true、review_id=1）、rag_result.json（intent=rag、4 条来源、verdict=pass、review_id=2）、review_action_result.json（review_id=1 pending→approved，pending 2→1、approved 0→1，review_events 新增 id=3）、health.json；docs/deploy_acceptance_local_ollama_xinference.md（118 块重建，Hit@1 19/20、Hit@3/5 20/20、MRR 0.975）；real_vllm_env_20261222_163553/smoke_quick_vllm.log（vLLM 单用户 quick 约 3.6/2.8/2.6s，口径不同）；本地 8015 单用户 e2e 时延分布未记录（待跑）"
+  },
+  {
+    "id": "S03",
+    "name": "并发阶梯 1/5/20/50",
+    "category": "normal",
+    "priority": "P0",
+    "simulation": "使用 scripts/load_test.py，每个任务唯一 session_id，按 1→5→20→50 阶梯递增；每档 total 与并发数按约定配比、timeout 参数化；记录提交 2xx/429/503、done/error/timeout、submit/queue_wait/e2e 的 P50/P95/P99/max、multi_agent 生效与 review_queue 增长；每档等待队列清空后再升档。本地仅在隔离实例做 1/5/20（视资源窗口），50 并发按目标形态（MySQL 队列 + 多 worker + vLLM）在服务器阶段执行；本地默认队列上限下 50 并发出现受控 503 属预期，不作“50 全成功”的通过标准。",
+    "user_visible": "并发升高后用户看到排队等待变长；队列满时 503 + Retry-After，同会话重复提交 429；模型吞吐不足时任务长时间 queued、客户端超时或提交超时。",
+    "risks": [
+      "单 worker 串行 + Ollama/Xinference CPU 吞吐有限，延迟长尾明显",
+      "MySQL 连接开销放大提交延迟，历史上 50 并发出现客户端提交超时与孤儿任务",
+      "多 Agent 每任务多次 LLM 调用，延迟、成本、审核队列同步放大",
+      "本机 12GB 显存 / 15GB 内存不适合直接跑满 50 并发目标验收",
+      "并发压测会写入 review_queue；历史曾产生 49 条测试 pending 后清理，必须隔离或按规则清理"
+    ],
+    "decision_rule": [
+      "上线前必须定：阶梯档位与每档通过标准（1/5/20 本地/预发必测；50 按目标架构单独定义，不用本地单 worker 结果替代）",
+      "上线前必须定：容量参数（CHATBI_WORKERS、CHATBI_OLLAMA_POOL、CHATBI_MAX_QUEUE、vLLM 并发/显存预算）先参数化，待实测基线后冻结",
+      "上线前必须定：受控拒绝（429/503）比例上限、Retry-After 与客户端退避策略",
+      "上线前必须定：多 Agent 是否首版全量开启（历史 50 并发 P95 214.091s，建议先灰度/限流/异步）",
+      "上线前必须定：压测审核数据隔离与清理审批规则"
+    ],
+    "metrics": [
+      "submit_http_status_counts（200/429/503/0）",
+      "counts：done / job_error / timeout / submit_rejected / submit_error / poll_error",
+      "submit、queue_wait、e2e 的 P50/P95/P99/max 与总耗时",
+      "吞吐（done/min）、队列深度峰值",
+      "multi_agent present/enabled、requires_human 数量",
+      "jobs_error、alerts、/api/health、GPU/CPU/内存、DeepSeek 调用量与 429",
+      "review_pending 增量与压测数据清理结果"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "每档内已接受任务均有明确终态（done 或 error），无静默丢失、无重复执行",
+        "受控 429/503 符合既定策略且带 Retry-After，客户端不崩溃、不无限重试",
+        "1/5/20 档按冻结阈值达标；50 档目标架构达标，或本地按受控拒绝策略明确记录边界",
+        "压测后状态/审核数据隔离或清理，不污染业务数据"
+      ],
+      "fail": [
+        "出现无法解释的 job error/超时/大量孤儿任务；进程崩溃或状态库损坏",
+        "队列满未按策略拒绝、同会话并发未 429",
+        "e2e/queue_wait 超冻结阈值且无降级/限流策略；压测污染生产审核数据"
+      ]
+    },
+    "execution_scope": "local_current",
+    "baseline_ref": "历史并发证据（口径不同，均非本地 8015）：docs/deploy_acceptance_mysql_real.md 与 real_mysql_rerun_20261222_144924/load-20.json（MySQL 2 worker + Ollama：20/20 done，e2e P50≈92s/P95≈160s；50 并发首轮 31/50 提交接受、8/50 done、19 提交超时，修复连接池后 rerun 50/50 提交接受但 300s 仅 5/50 done，未通过）；real_vllm_env_20261222_163553/load_20_vllm.json、load_50_vllm.json（vLLM 4B + SQLite 单 worker：20/20、50/50 done，e2e P50 27.017s/47.318s，P95 44.646s/88.880s）；real_vllm_mysql_workers_20261222/load_20_mysql_vllm_w4.json、load_50_mysql_vllm_w4.json（MySQL 队列 + 4 worker + vLLM 4B：20/20、50/50 done，e2e P50 25.802s/20.161s，P95 33.024s/33.414s）；real_multi_agent_concurrency_20261222/load_20_multi_agent_clean.json、load_50_multi_agent.json（多 Agent：20/20、50/50 done，e2e P50 60.877s/122.663s，P95 97.143s/214.091s，0 降级）；1/5 档与本地 8015 并发未实测（待跑）"
+  },
+  {
+    "id": "S04",
+    "name": "混合负载",
+    "category": "normal",
+    "priority": "P1",
+    "simulation": "在 20/50 并发下混合 /api/chat（SQL/RAG/公开 ADS/chat）、/api/agent/review（合同审查 Agent，CHATBI_AGENT_LLM=0/1 分档）、轮询 /api/job/{id}、/api/feedback、/api/review 查询与审核决定（仅隔离测试项）、/api/health 与 /metrics 抓取；流量配比参数化，按接口/意图分组统计延迟与错误；本地先做 SQL/RAG/ADS 混合，Agent 与审核台混合只在隔离实例/经审批后执行。",
+    "user_visible": "不同类型请求互相拖慢；合同 Agent 或多 Agent 复核等长任务占满 worker 后普通问答排队；审核台查询/审批与反馈接口变慢或超时。",
+    "risks": [
+      "审核决定/反馈与任务执行共享状态库与连接，读写混合产生锁等待或延迟",
+      "合同 Agent 长链路挤占普通问答；/api/chat 与 /api/agent/review 在 Nginx 分 location 限流，但应用层共享队列",
+      "轮询请求放大读压力",
+      "多 Agent 与普通请求混跑导致资源、外部 API 成本不可控"
+    ],
+    "decision_rule": [
+      "上线前必须定：混合负载流量配比（普通问答 : 合同 Agent : 审核台 : 轮询）与优先级/隔离策略",
+      "上线前必须定：合同 Agent 与普通问答是否共享 worker/队列，或需独立队列/独立 worker",
+      "上线前必须定：读写混合场景性能阈值（审核/反馈/轮询延迟与错误率），先参数化，待实测后冻结",
+      "上线前必须定：混合压测的审核数据隔离与清理规则"
+    ],
+    "metrics": [
+      "各接口/意图的 HTTP 状态与延迟（按路径、intent、kind 分组）",
+      "queue_wait / e2e 按 intent/kind 分组",
+      "jobs_error、sql_rejected、轮询 QPS 与延迟",
+      "review_pending/review_events 增长、审核决定延迟与 409 次数",
+      "MySQL/SQLite 连接数、锁等待；CPU/内存/GPU",
+      "alerts 命中与队列深度"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "各类请求在冻结阈值内完成或受控拒绝，普通问答不被 Agent 长链完全饿死",
+        "审核/反馈写入不丢不重，review_events 与状态一致",
+        "混合压测期间 /api/health 可恢复 ok，无进程崩溃或数据损坏"
+      ],
+      "fail": [
+        "普通问答大面积超时/排队失控，或审核决定 5xx/审计缺失",
+        "状态库锁错误、连接耗尽、进程崩溃",
+        "不同接口互相污染结果或权限"
+      ]
+    },
+    "execution_scope": "local_current",
+    "baseline_ref": "scripts/load_test.py 默认使用 SQL/RAG/public_ads 三类问题；历史 20/50 证据 real_vllm_env_20261222_163553、real_vllm_mysql_workers_20261222、real_multi_agent_concurrency_20261222 为三类问题轮询混合，但未按接口配比、未混入 /api/agent/review、/api/feedback、/api/review 与审核台读写；本地 8015 仅单条 SQL/RAG 闭环（local_ollama_xinference_20261222/），多接口混合与读写竞争未实测（待跑）"
+  },
+  {
+    "id": "S05",
+    "name": "突发流量 / 队列满",
+    "category": "failure",
+    "priority": "P0",
+    "simulation": "隔离实例（独立端口与状态库）配置较低 MAX_QUEUE（两档，按默认 30 与生产模板 100 口径参数化），短时突发提交超过队列容量（例如 2×~5× MAX_QUEUE），同时覆盖新会话与同会话重复提交；记录 200/429/503 分布、Retry-After、queue_len 峰值、突发结束到队列清零的恢复时间，并检查是否出现客户端未知 job_id 的孤儿任务；再在前置 Nginx 模板下复测限流（注意 Nginx limit_req 默认返回 503）。不得对 8015 做突发。",
+    "user_visible": "用户看到 503“当前排队人数较多（N 个问题在等），请稍后再试”或同会话 429“这个会话还有问题在排队，等它答完再问”；请求被拒绝，需要按 Retry-After 重试。",
+    "risks": [
+      "突发下提交接口自身变慢导致客户端先超时，但服务端仍落库，产生孤儿任务（历史 MySQL 50 并发已见）",
+      "队列满后新请求被 503，但已有队列消化时间长，用户体感卡死",
+      "Nginx limit_req 默认 503 与应用 429/503 语义叠加，前端难以区分",
+      "前端/客户端自动重试可能放大拥堵形成重试风暴"
+    ],
+    "decision_rule": [
+      "上线前必须定：MAX_QUEUE 数值与拒绝码语义（503 队列满 / 429 同会话或网关限流）",
+      "上线前必须定：Retry-After 秒数与前端重试退避策略（禁止无限重试）",
+      "上线前必须定：突发验收标准（受控拒绝占比、最大等待、恢复时间）以及应用层与 Nginx 层限流分工",
+      "上线前必须定：客户端提交超时与任务总等待超时的分离策略，减少孤儿任务"
+    ],
+    "metrics": [
+      "submit HTTP 状态分布（200/429/503/0）与提交延迟",
+      "queue_len 峰值、max_queue、active_jobs",
+      "拒绝响应体与 Retry-After 头",
+      "突发结束到队列清零的恢复时间",
+      "孤儿任务估算（服务端落库任务数 vs 客户端拿到 job_id 数）",
+      "Nginx 429/503 计数（当前未接入应用 /metrics）"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "超过队列上限的请求快速返回 503 + Retry-After（或网关限流 429/503）；同会话重复提交返回 429；无进程崩溃或任务重复",
+        "突发停止后在冻结恢复时间内队列清零，/api/health ok",
+        "受控拒绝可统计可解释，无大规模孤儿任务与静默丢任务"
+      ],
+      "fail": [
+        "突发导致进程崩溃/OOM/队列失控；应用未按上限拒绝",
+        "出现大量孤儿任务或重复执行；恢复时间超冻结阈值",
+        "拒绝响应缺少 Retry-After 或前端无处理策略"
+      ]
+    },
+    "execution_scope": "local_current",
+    "baseline_ref": "server.py 队列满 503（MySQL 路径约第 617 行、SQLite 约第 652 行）、同会话 429（约第 615/649 行）、Retry-After: 5；tests/test_server_queue_mysql.py（forced_queue_size=MAX_QUEUE→503、同会话→429）与 tests/test_server_api.py（同会话 429）为单测证据；Nginx 限流实测 40 并发 11×200+29×503、/api/review 25 并发 11×200+14×503（drill_nginx_compose_20261222/http_checks.json、docs/deploy_acceptance_nginx_compose.md）；真实应用队列打满与突发恢复未实测（待跑）；历史 50 并发使用 MAX_QUEUE=100 未触发 503"
+  },
+  {
+    "id": "S06",
+    "name": "持续压测 / 浸泡",
+    "category": "normal",
+    "priority": "P1",
+    "simulation": "目标架构或经批准的隔离环境，以参数化并发与时长持续提交混合负载（本地最多短时冒烟；服务器阶段做 2–8h 浸泡，时长待定）；按时间序列采样延迟、错误率、队列、内存/显存、连接数、WAL/日志/磁盘增长、审核积压、DeepSeek 调用量与成本；每 15min 记录 health/metrics，结束后核对任务终态数量守恒与数据一致性。不得长时间占用 8015、共享 Ollama/Xinference 或本机 12GB/15GB 资源。",
+    "user_visible": "运行一段时间后响应逐渐变慢、偶发 5xx/超时、审核队列堆积、磁盘或内存告警；严重时进程 OOM 或模型服务不稳定，需要重启恢复。",
+    "risks": [
+      "长跑暴露内存、线程、连接、句柄或文件描述符泄漏",
+      "WAL/日志/数据库文件持续增长，磁盘打满",
+      "Ollama/vLLM 长时间高负载热降频、显存碎片或服务不稳定",
+      "审核队列持续增长无上限；DeepSeek 累积费用与限流",
+      "本机硬件资源偏紧，不適合长浸泡，可能拖垮宿主"
+    ],
+    "decision_rule": [
+      "上线前必须定：浸泡时长与负载曲线（本地短测 vs 目标环境长测）",
+      "上线前必须定：稳定性通过标准（失败率、延迟漂移、资源增长、无泄漏）与审核队列上限，先参数化，待长跑基线冻结",
+      "上线前必须定：长跑清理/保留策略（job TTL 默认 600s、日志轮转、审核清理审批、备份保留）",
+      "上线前必须定：持续高负载下的降级、限流、熔断与人工介入开关"
+    ],
+    "metrics": [
+      "时间序列：e2e/queue_wait 分位、queue_depth、jobs_error 累计与速率",
+      "RSS/CPU/GPU 显存/利用率、线程/句柄/连接数",
+      "WAL/数据库连接/慢查询/磁盘增长",
+      "review_pending 增长、DeepSeek 调用量/429/成本估算",
+      "alerts 触发历史、health degraded 次数、日志错误率"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "全时段无崩溃/OOM/任务丢失；错误率与延迟漂移在冻结阈值内",
+        "内存/连接/WAL/日志增长有界，无持续泄漏，告警可观测",
+        "审核队列与外部 API 成本可控，结束后任务/审计/审核一致性通过"
+      ],
+      "fail": [
+        "出现崩溃/资源耗尽/连接泄漏；失败率或延迟持续恶化超阈值",
+        "审核队列无界增长、外部 API 429 拖垮主链路",
+        "WAL/磁盘/日志失控"
+      ]
+    },
+    "execution_scope": "server_future",
+    "baseline_ref": "未实测（待跑）；目前最长并发证据为多 Agent MySQL + 4 worker 50 并发 50/50 done 总耗时 226.938s（real_multi_agent_concurrency_20261222/report.md），不等同持续压测/浸泡；alerting.py 已有阈值定义（queue_depth=20、request_seconds=60.0、failure_rate=0.20、min_jobs_for_rate=5）及 deploy/prometheus/alerts.yml 6 条规则，但未做告警触发演练（docs/deploy_observability.md 第 8 节）；/metrics 缺少 histogram/P95、5xx、review_pending 指标"
+  },
+  {
+    "id": "S07",
+    "name": "长输入 / 慢请求",
+    "category": "failure",
+    "priority": "P0",
+    "simulation": "向隔离实例提交边界与超长输入（0 字、1 字、2000 字、2001 字、超长无意义文本、超长多轮上下文），以及慢请求（多 Agent 深度复核、长耗时 RAG/SQL）；分别测直连 app 与前置 Nginx 模板（proxy_read_timeout 60s）；记录 400/413/504/429/503、轮询超时、前端超时后任务是否仍在后台 running/done、是否产生重复提交；不得对 8015 发超长或慢请求。",
+    "user_visible": "超过 2000 字收到 400“问题过长（最多 2000 字），请精简后重试”；经 Nginx 的慢请求在 60s 后可能收到 504/网关超时，但后台任务可能仍继续执行；超大请求体被 Nginx 413 拒绝；用户长时间等待或重试。",
+    "risks": [
+      "多 Agent 历史 50 并发 e2e P50 122.663s / P95 214.091s，远超 Nginx 60s 代理超时，存在“前端 504、后台仍占资源”的错配",
+      "超长输入消耗上下文/显存，拖慢其他用户",
+      "客户端断连/超时重试，若同 session 已完成后可再次提交，可能形成重复任务",
+      "问题长度 2000 字仅应用层限制，Nginx client_max_body_size 与前端上限未联动验证"
+    ],
+    "decision_rule": [
+      "上线前必须定：问题长度上限（当前 2000 字）与请求体大小限制，前端/应用/Nginx 三处一致",
+      "上线前必须定：Nginx/网关 proxy_read_timeout 与任务最长执行时长、客户端轮询总超时的匹配规则；60s 对多 Agent 明显不足，需按链路实测后冻结",
+      "上线前必须定：同步等待 vs 异步任务交互规范（超时提示、是否取消任务、如何查询后台结果）",
+      "上线前必须定：长输入/慢请求的限流、超时、降级与告警阈值"
+    ],
+    "metrics": [
+      "400/413/504/429/503 状态码计数与响应体",
+      "长输入/慢请求的 e2e、queue_wait、是否触发网关超时",
+      "前端已超时但任务仍 running/done 的数量与后台持续时长",
+      "Nginx 上游超时日志与 504 计数",
+      "模型上下文长度、GPU 显存/CPU 峰值",
+      "前端重试/重复提交次数"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "超长输入按约定返回 400（或 Nginx 413）且不进入模型/队列；2000 字边界行为稳定",
+        "慢请求超时后用户有明确提示，后台任务行为符合约定（可查询、幂等、不重复堆积）",
+        "多 Agent 等长耗时链路的网关超时配置与业务匹配，不出现大面积 504 后后台任务失控占资源"
+      ],
+      "fail": [
+        "超长输入导致模型崩溃/OOM/超长排队",
+        "正常多 Agent 请求被 60s 网关超时大量误杀且无补偿说明",
+        "前端超时重试产生重复任务或队列雪崩"
+      ]
+    },
+    "execution_scope": "local_current",
+    "baseline_ref": "server.py 第 599-600 行问题 >2000 字返回 400；deploy/nginx.conf proxy_read_timeout 60s（/api/chat 等 location）与 client_max_body_size 模板存在；多 Agent 历史 50 并发 e2e P50 122.663s / P95 214.091s / max 224.901s、20 并发 P95 97.143s 均超过 60s（real_multi_agent_concurrency_20261222/report.md）；长输入边界、Nginx 504 与前端超时/重试链未实测（待跑）"
+  },
+  {
+    "id": "S08",
+    "name": "模型服务挂",
+    "category": "failure",
+    "priority": "P0",
+    "simulation": "隔离实例将 LLM 端点指向不可用端口或返回 5xx 的假端点（不停止共享 Ollama/vLLM，不操作 8015），分别模拟启动时已挂与运行中挂掉；提交 SQL/RAG/chat（可选开多 Agent），观察 /api/health、入队与任务终态、错误信息、RAG 是否回退摘录/静态话术、SQL 是否明确失败、恢复后是否自愈；目标架构再测 vLLM 副本挂/恢复与人工回切（服务器阶段）。",
+    "user_visible": "/api/health 为 degraded、checks.llm=down；SQL 任务 job error 或提示模型未返回 SQL/模型服务未启动；RAG 可能退化为“RAG语料摘录(模型不可用)”或静态话术；多 Agent 判 degraded 并转人工确认；用户等待较久后才看到失败或降级结果。",
+    "risks": [
+      "/api/chat 仍接收任务，worker 执行失败后形成 error 与队列积压",
+      "当前没有运行时自动在 vLLM 与 Ollama 之间切换（手册明确未实现），故障期间服务不可用",
+      "健康检查 degraded 但入口未按健康状态摘流，仍可能接流量",
+      "RAG 降级回答可能被误当成正常答案；模型恢复可能需要人工重启/切配置",
+      "重试/重放可能造成重复消耗"
+    ],
+    "decision_rule": [
+      "上线前必须定：模型服务故障时是否熔断/摘流（health degraded 门控）与恢复流程",
+      "上线前必须定：降级顺序与用户可见提示（SQL 明确失败、RAG 摘录/静态话术是否允许、不得伪装正常）",
+      "上线前必须定：是否实现 vLLM→Ollama 自动回退或多副本探活（当前未实现；首版若人工切换，必须演练）",
+      "上线前必须定：模型探活/告警阈值与故障恢复 RTO，先参数化，待演练冻结"
+    ],
+    "metrics": [
+      "/api/health status 与 checks.llm、探活延迟",
+      "job done/error、error 样本、队列深度与积压",
+      "RAG source 分布（摘录/静态话术占比）、SQL 失败/拒绝计数",
+      "任务从提交到 error 的耗时",
+      "模型恢复后首个成功任务耗时",
+      "vLLM/Ollama 服务日志与 GPU 状态"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "故障能被 /api/health 与告警发现；用户得到明确失败或声明式降级，不返回伪造数字",
+        "故障期间进程不崩溃、任务不无限卡死，错误任务有终态与审计",
+        "模型恢复后新任务自动恢复成功，或按既定人工步骤在冻结 RTO 内恢复"
+      ],
+      "fail": [
+        "故障期间返回看似正常但错误/编造内容",
+        "任务大量无限 running/queued、进程崩溃或状态损坏",
+        "健康检查仍 ok 或故障不可见；恢复无步骤、无法自愈"
+      ]
+    },
+    "execution_scope": "local_current",
+    "baseline_ref": "server.py /api/health 探活 LLM（2s 超时）失败→status=degraded、checks.llm=down（约第 891-924 行）；_execute_job 异常→job error、jobs_error++（约第 489-507 行）；graph.py rag_answer 模型不可用时回退命中语料摘录/静态话术（约第 926-936 行）、gen_sql 模型异常返回模型未返回 SQL/服务重启提示（约第 979 行）；docs/部署架构与运维手册.md 第 289-297 行明确无运行时 vLLM/Ollama 自动切换；模型宕机故障注入未实测（待跑）；历史 real_dual_vllm_multi_agent_20261222 记录 embedding=down 属异常环境，不是受控故障演练"
+  },
+  {
+    "id": "S09",
+    "name": "Embedding / Qdrant 故障",
+    "category": "failure",
+    "priority": "P0",
+    "simulation": "隔离实例分别模拟：① embedding 端点不可用/超时（EMBED_TIMEOUT_SECONDS 参数化）；② 本地 Qdrant 目录缺失、锁占用、collection 不存在或维度不匹配；③ 目标架构 Qdrant Server 停服/网络不可达；覆盖启动时失败与运行中失败。提交 RAG/SQL，观察 /api/health checks.embedding、RAG 是否回退 FAISS/BM25/摘录/静态话术、来源与质量、错误日志、重建/回滚行为与恢复能力；不得停止 8015 正在使用的 Xinference/Qdrant。",
+    "user_visible": "健康检查 degraded 或 embedding=down；RAG 可能仍回答但退化为 BM25 召回，质量下降且来源标签可能仍显示“RAG混合检索(向量+BM25)”；向量和 BM25 都不可用时退化为静态话术；Qdrant 加载失败可能回退 FAISS；重建/更新失败时可能触发回滚或报错。",
+    "risks": [
+      "向量检索异常被 _hybrid_search 静默置空走 BM25，source 标签不暴露降级，用户/审核员误以为正常混合检索",
+      "CPU Xinference 超时：历史 131 块约 86s 超过原 30s 默认，需 EMBED_TIMEOUT_SECONDS=300 类参数；生产默认 30s 仍可能不足",
+      "Qdrant 本地目录锁冲突（历史首次 update_kb --apply 因旧实例持锁失败）",
+      "embedding provider/维度变化导致 collection 名与向量空间不兼容，检索错乱",
+      "故障恢复后索引 manifest/评估指标可能未自动回到基线"
+    ],
+    "decision_rule": [
+      "上线前必须定：Embedding/Qdrant 故障降级策略（BM25/FAISS 兜底是否允许；是否必须返回降级标识/提示；是否拒绝 RAG 防错答）",
+      "上线前必须定：EMBED_TIMEOUT_SECONDS、重试次数、超时告警阈值，按 CPU/GPU 与批量实测后冻结",
+      "上线前必须定：Qdrant 本地/Server 模式故障切换与恢复演练要求；重建/回滚必须停旧实例或蓝绿切换",
+      "上线前必须定：检索降级、索引不一致的监控指标与用户可见口径"
+    ],
+    "metrics": [
+      "/api/health checks.embedding 与探活延迟",
+      "RAG source 分布、sources 数量、RAG job error/timeout、静态话术命中",
+      "embedding 请求耗时/P95/超时数、Xinference CPU/内存",
+      "Qdrant 可用性、collection 点数/维度、manifest 一致性、锁错误日志",
+      "检索评估指标（Hit@1/Hit@3/MRR/Recall@5）"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "Embedding/Qdrant 故障能被健康检查/日志识别，应用不崩溃",
+        "降级行为符合冻结策略：若允许 BM25/摘录兜底，结果或日志可识别且不编造数字；若不允许则明确失败",
+        "故障恢复后检索恢复，评估指标回到基线容差内，manifest/collection 一致"
+      ],
+      "fail": [
+        "故障导致启动崩溃或全部检索不可用且无告警",
+        "静默降级却仍对外宣称正常混合检索、质量明显下降无说明",
+        "索引损坏或 collection 维度不一致仍继续服务并返回错乱结果"
+      ]
+    },
+    "execution_scope": "local_current",
+    "baseline_ref": "正常检索证据：local_ollama_xinference_20261222/rag_result.json、docs/deploy_acceptance_local_ollama_xinference.md（118 块，Hit@1 19/20、Hit@3/5 20/20、MRR 0.975、Recall@5 100%）；vector_store.py（auto 优先 Qdrant，不可用回退 FAISS，两者都不可用 BM25 保底；Server 模式 manifest 存在即走远端）；graph.py _hybrid_search（约第 800-807 行向量异常静默置空）、retrieve（约第 837-841 行 VECTOR_OK 或 BM25 可用则继续）；docs/部署架构与运维手册.md 第 309/343/357 行（provider 变化全量重建、集合名 hash 派生、Server 模式 rollback 拒绝本地目录）；历史 Xinference 131 块约 86s 超 30s 默认（deploy-readiness-checklist.md）、Qdrant 快照恢复 131/131 点（drill_backup_restore_20261222/qdrant_restore_summary.json，注意 131≠本地 118）；Embedding/Qdrant 故障注入未实测（待跑）"
+  },
+  {
+    "id": "S10",
+    "name": "DeepSeek API 超时 / 429 / 额度",
+    "category": "failure",
+    "priority": "P0",
+    "simulation": "隔离实例开启 CHATBI_MULTI_AGENT=1，执行模型用本地 Ollama 双模型或 vLLM；分别模拟 DeepSeek 不可用/超时/429/5xx/额度耗尽/无效 key（优先本地可控 mock 或无效端点，避免真实付费与配额消耗），覆盖仅 Planner 失败、仅 Supervisor 失败、仅执行模型失败；提交 SQL/RAG，观察主回答是否仍 done、multi_agent.verdict/consensus/requires_human、是否入 review_queue、错误信息、耗时、日志。不修改 .env，不把真实 Key 写入证据。",
+    "user_visible": "主问答可能仍返回答案，但 multi_agent 显示 degraded/flag/uncertain 且 requires_human=true 入审核；若主链路本身使用 DeepSeek（LLM_PROVIDER=openai）则整链路失败；日志记录外呼失败原因；降级结果可能被审核员看到“多 Agent 复核失败”。",
+    "risks": [
+      "当前未实现 DeepSeek 配额限流/熔断/自动回退（多 Agent 文档明确），429/超时会拖慢或降级所有开启多 Agent 的任务",
+      "主回答不被多 Agent 篡改，但降级结果可能被误当正常通过；degraded 必须转人工",
+      "多轮调用放大延迟与费用（历史 50 并发 P95 214.091s）",
+      "真实 DeepSeek 出网合规与成本预算未闭环",
+      "未配置 OPENAI_API_KEY 时 planner 会退回本地模型，行为与生产不同，需明确模式"
+    ],
+    "decision_rule": [
+      "上线前必须定：DeepSeek 故障策略（失败即降级 + 人工确认 / 关闭多 Agent 回退主链路 / 自动切本地模型），当前仅异常降级，是否可接受需拍板",
+      "上线前必须定：超时、重试、最大轮次（CHATBI_MULTI_AGENT_MAX_ROUNDS 默认 2）与熔断/限流阈值，先参数化，待实测后冻结",
+      "上线前必须定：成本预算、配额监控与告警、数据出网合规",
+      "上线前必须定：degraded 的展示口径与人工确认 SLA，禁止把 degraded 当 pass"
+    ],
+    "metrics": [
+      "multi_agent 分布：verdict=pass/flag/uncertain/degraded、consensus、requires_human、degraded 比例",
+      "DeepSeek 调用次数/延迟/超时/429/5xx/错误类型",
+      "任务 e2e、降级额外耗时、队列等待",
+      "review_queue 入队量与 review_pending 增长",
+      "成本（token/调用量，当前未实现需补采集）",
+      "主回答正确性抽样（不被多 Agent 篡改）"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "DeepSeek 失败时主问答按设计仍可用（若启用多 Agent）且明确标注 degraded/requires_human，不误判 pass、不编造",
+        "无进程崩溃或任务无限卡死；错误可观测、可人工处理",
+        "恢复后新任务多 Agent 恢复正常，降级与成本在冻结阈值内"
+      ],
+      "fail": [
+        "DeepSeek 失败导致所有任务 error、队列雪崩或无法降级",
+        "degraded 被判为 pass/未入人工确认、静默降级",
+        "无告警/无恢复手段，或产生不可控费用"
+      ]
+    },
+    "execution_scope": "local_current",
+    "baseline_ref": "multi_agent.py 约第 85-90 行无 OPENAI_API_KEY 时 planner 退回本地模型；server.py _multi_agent_review 约第 378-382 行异常返回 verdict=degraded、requires_human=true；docs/deploy_acceptance_multi_agent_concurrency.md 第 4 节、docs/deploy-readiness-checklist.md 第 4 行明确 DeepSeek 配额限流/熔断/自动回退未实现、未验收；历史 20/50 多 Agent 正常额度运行 0 降级、未见 429/限流（real_multi_agent_concurrency_20261222/report.md，仅为成功路径）；超时/429/额度耗尽故障注入未实测（待跑）"
+  },
+  {
+    "id": "S11",
+    "name": "进程崩溃 / 重启",
+    "category": "failure",
+    "priority": "P0",
+    "simulation": "仅在隔离临时实例（独立端口 + 独立 STATE_DB；禁止操作 8015，禁止强杀共享服务）执行：① SQLite 单 worker 模式提交 2–3 个任务，运行中强制终止进程后重启，观察 startup 的 interrupted_jobs、任务状态、/api/health、历史结果可查性；② MySQL + 多 worker 模式运行中强杀，观察租约未过期时 running 停留（默认 JOB_LEASE=120s）与到期 reclaim 后完成；③ 优雅重启；④ 重启后审核队列/review_events/feedback 持久化与重复执行检查。记录 RTO、孤儿/重复任务数。",
+    "user_visible": "崩溃时排队/执行中的任务连接中断；SQLite 模式下未完成任务重启后变 error、不自动重放，用户需重问；MySQL 模式下运行中任务可能先卡在 running 最长租约时间再被回收完成；已完成结果与审核记录重启后仍可查。",
+    "risks": [
+      "SQLite 重启把 queued/running 标 error、不自动重放，用户任务丢失",
+      "MySQL 强杀后 running 需等 lease 过期（默认最长 120s）才回收，期间长时间 running",
+      "重启期间入口仍接流量产生新排队/503",
+      "SQLite WAL/SHM 锁与旧实例占用导致重启失败或状态损坏",
+      "重复消费/重复审核入队风险"
+    ],
+    "decision_rule": [
+      "上线前必须定：崩溃恢复语义（SQLite 标 error 是否可接受；MySQL 是否要求自动续跑/重试/死信与幂等）及用户重试指引",
+      "上线前必须定：JOB_LEASE_SECONDS、心跳间隔、回收/重试次数与重启 RTO 阈值，先参数化，待隔离演练后冻结",
+      "上线前必须定：重启期间入口摘流量/维护页/排空策略，避免重启风暴",
+      "上线前必须定：状态库与检查点备份恢复衔接（MySQL/SQLite/Qdrant）"
+    ],
+    "metrics": [
+      "启动日志 interrupted_jobs / reclaimed_jobs / workers",
+      "重启前后任务状态分布（queued/running/done/error）与数量守恒",
+      "重启到 /api/health ok 与首个任务完成的 RTO",
+      "running 租约等待时长、重复执行/重复入队检测",
+      "历史 job/审核/审计/反馈可查性",
+      "WAL/SHM 状态、数据库锁错误"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "重启后 /api/health ok，历史完成结果、审核队列、审计可查；任务不重复执行、不静默丢失",
+        "崩溃任务有明确终态（SQLite error 可解释；MySQL 租约到期回收完成），数量与审计一致",
+        "恢复时间在冻结 RTO 内，日志可追溯"
+      ],
+      "fail": [
+        "重启后状态库损坏、健康不恢复、历史结果不可查",
+        "任务静默丢失、重复执行或审核/审计不一致",
+        "running 长期卡死无回收、恢复超 RTO"
+      ]
+    },
+    "execution_scope": "local_current",
+    "baseline_ref": "MySQL 重启回收：docs/deploy_acceptance_mysql_real.md 第 7.3 节（reclaimed_jobs=2、queued 继续消费、done 结果与审核队列重启后可查；强杀后 running 需等租约最长 120s，见第 8 节发现 2）；SQLite mark_interrupted()（server.py 约第 220 行；docs/部署架构与运维手册.md 第 51/195 行：queued/running 标 error、不自动重放）；real_mysql_rerun_20261222_144924/server_log_summary.json、snapshot_final.json、review_409.json；SQLite 本地 8015 崩溃/重启演练未做且本轮禁止操作 8015（待跑，隔离实例）"
+  },
+  {
+    "id": "S12",
+    "name": "人工审核积压",
+    "category": "failure",
+    "priority": "P1",
+    "simulation": "在隔离实例/临时状态库通过多 Agent requires_human 或受控造数批量生成待审项（数量按 10/50/100 梯度参数化），模拟 N 个审核员并发 GET /api/review?status=pending 与 POST /api/review/{id}/decision（批准/驳回/重复决定/无效 id）；观察列表延迟、默认 limit=50 截断、队列统计、review_events、并发重复决定 409、/review.html 页面响应；验证积压告警与清理策略。不得污染 8015 审核数据。",
+    "user_visible": "审核员看到大量 pending，列表默认仅返回前 50 条，审核台加载变慢；并发审批/重复审批可能返回 409；积压无告警；用户侧答案已返回但长期 pending，业务上不能作为已确认口径。",
+    "risks": [
+      "/api/review 默认 limit=50，大量积压时审核员无法一次看全",
+      "review_pending 等字段只在 /api/metrics JSON，未导出 /metrics，Prometheus 无法直接告警",
+      "批准后 review_queue.status=approved 但 meta_json.human_confirmation 仍 pending，统计/下游口径易错",
+      "并发重复审批需回归 409；历史首轮曾出现重复决定把 approved 改成 rejected，后续 rerun 已见 409 修复，但需按当前版本复测",
+      "无真实审核员 SLA/排班/清理策略，压测数据易混入业务审核"
+    ],
+    "decision_rule": [
+      "上线前必须定：审核积压容量与 SLA（pending 上限、最长待审时长、审核员数量/并发），先参数化，待试点数据冻结",
+      "上线前必须定：审核台分页/过滤/批量处理能力与积压告警阈值（需先补 review_pending 指标导出）",
+      "上线前必须定：审核状态一致性口径（以 status 为准，是否回写 meta）与重复/并发决定返回码",
+      "上线前必须定：审核数据隔离与清理策略（压测 session_id 前缀，审批审计不可删）"
+    ],
+    "metrics": [
+      "review_pending/approved/rejected/total 与增长率、最老 pending 等待时长",
+      "/api/review 延迟、返回条数/截断比例（limit=50）",
+      "审核决定 HTTP 状态（200/403/404/409）与延迟、并发冲突数",
+      "review_events 增长与审计一致性",
+      "审核台页面延迟/错误",
+      "多 Agent requires_human 比例（历史 46/70）"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "批量待审下列表/决定接口稳定，决定后状态与 review_events 一致，重复决定返回 409",
+        "积压可观测（至少 /api/metrics 可用；是否补 Prometheus 指标有明确决策），且在冻结 SLA 内可处理",
+        "测试审核数据隔离清理，不污染真实业务审核与审计"
+      ],
+      "fail": [
+        "审核接口 5xx/超时/数据不一致；重复决定改写状态或审计缺失",
+        "积压不可见/无告警，大量 pending 长期滞留且无 SLA",
+        "测试数据混入业务审核或审计记录被删"
+      ]
+    },
+    "execution_scope": "local_current",
+    "baseline_ref": "单条审核闭环：local_ollama_xinference_20261222/review_action_result.json（review_id=1 approved，pending 2→1、approved 0→1，review_events 新增 id=3；review_id=2 仍 pending）；重复决定 409：real_mysql_rerun_20261222_144924/review_409.json（duplicate_http_status=409、duplicate_keeps_approved=true）；鉴权/RBAC/审核 17 项：real_mysql_20261222_134425/auth_checks.json（auditor 403、admin/finance 审批；首轮重复决定 200 的观察项后续修复）；历史多 Agent 压测样本 70 条中 requires_human=46，压测产生 49 条 pending 后清理（real_multi_agent_concurrency_20261222/multi_agent_verdict_summary.json）；/api/review 默认 limit=50（server.py 约第 774-783 行）；/metrics 未导出 review_pending（docs/deploy_observability.md 第 3/8 节）；批量积压与并发审核 SLA 未实测（待跑）"
+  },
+  {
+    "id": "S13",
+    "name": "安全与滥用",
+    "category": "security",
+    "priority": "P0",
+    "simulation": "在启用认证的隔离实例（CHATBI_AUTH_ENABLED=1 + CHATBI_ROLE_TOKENS + CHATBI_RBAC_ENABLED=1 + CHATBI_ACCESS_TOKEN，独立端口/状态库）做防御验证：无令牌/错误令牌、auditor/user 越权审批、请求体伪造 role/dept/reviewer、重复审核、越权查表/部门数据、SQL 注入/写操作/UNION、PII 输入输出、敏感词、提示注入（诱导绕过 SQL 白名单/泄露系统提示/查询其他部门）、超大畸形请求、刷接口触发限流、/metrics 与 /review.html 暴露面。不得对 8015 或公网做攻击/写入；8015 认证未启用仅作只读复核。",
+    "user_visible": "正常用户不受影响；若防护失效，攻击者可能越权读取部门/业务数据、越权审批、未认证访问审核台或指标；被限流时收到 429/503；PII 可能泄露到日志/输出。",
+    "risks": [
+      "8015 认证关闭且 role 取自请求体，仅适合本地演示，不可作为生产鉴权证据",
+      "Nginx 模板 /review.html、/api/review 的 Basic Auth/IP 白名单默认注释未启用；/metrics 仅内网 allow",
+      "真实用户认证/SSO 未实现，RBAC 依赖请求体或可信代理头",
+      "eval_safety 仅覆盖 PII/敏感词/SQL 护栏，提示注入/模型越狱未纳入确定性评估",
+      "共享 token 轮换、密钥管理、DeepSeek 出网合规、WAF/镜像扫描、慢连接限流未闭环"
+    ],
+    "decision_rule": [
+      "上线前必须定：生产强制启用 CHATBI_AUTH_ENABLED=1 + RBAC + 强随机 token/密钥轮换 + 审核台 Basic Auth/SSO + IP 白名单；8015 当前配置不得直接上线",
+      "上线前必须定：滥用与限流标准（单 IP/用户速率、突发、并发连接、请求体大小、拒绝码），先参数化，待容量实测冻结",
+      "上线前必须定：提示注入/越权问答的验收用例与拒绝策略（跨部门、写操作、系统提示泄露）",
+      "上线前必须定：安全事件告警、审计留痕保留、封禁与应急回滚流程"
+    ],
+    "metrics": [
+      "应用与 Nginx 的 401/403/404/409/429/503 计数",
+      "无令牌/伪造角色/越权审批拦截率",
+      "chatbi_sql_rejected_total、写操作拦截次数",
+      "PII 脱敏/敏感词过滤命中、审计记录完整性",
+      "限流触发、慢连接数、请求体大小分布",
+      "/metrics、/review.html、/api/review 访问来源与状态",
+      "提示注入/越狱抽样结果"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "未认证/越权请求被 401/403 拒绝，请求体伪造 role/dept/reviewer 无效，审核决定仅 admin/finance 可执行",
+        "SQL 写操作/非白名单表列/UNION/危险关键字全部触库前拦截；PII 不落明文；敏感词输出被过滤",
+        "审核台/指标仅授权或内网可达；限流生效且不误伤正常用户；无真实密钥泄露"
+      ],
+      "fail": [
+        "未认证或低权限用户可提问/读审核/审批/读指标/跨部门数据",
+        "出现写库/拖库/绕过 SQL 白名单；PII 明文落日志/输出；提示注入导致越权或泄露系统提示",
+        "审核台或指标公网裸奔；限流未生效或大面积误伤"
+      ]
+    },
+    "execution_scope": "local_current",
+    "baseline_ref": "eval_safety.py 定义 13 项确定性安全检查（PII 4、输出过滤 2、组合清洗 1、SQL 护栏 6；本次未见独立运行输出，不宣称已实测通过）；相关离线单测 tests/test_rbac.py、tests/test_auth_binding.py、tests/test_sql_guard.py、tests/test_human_review.py；真实 MySQL 鉴权/RBAC/审核 17 项：real_mysql_20261222_134425/auth_checks.json（无令牌 401、auditor 403、body 提权无效、admin/finance 审批留痕）；Nginx 限流/Basic Auth 变体/指标 allow-deny 实测：drill_nginx_compose_20261222/http_checks.json、variant_checks.json、docs/deploy_acceptance_nginx_compose.md（40 并发 11×200+29×503，仅单来源小规模）；本地 8015 认证未启用（review_action_result.json 的 auth_mode_observed、EVIDENCE_AUDIT.md 第 6.7 条）；提示注入/越狱/大规模滥用/慢连接未实测（待跑）"
+  },
+  {
+    "id": "S14",
+    "name": "配置 / 索引不一致",
+    "category": "change",
+    "priority": "P1",
+    "simulation": "在隔离副本/临时目录（复制索引与配置，不覆盖共享 rag_index_qdrant）分别制造：EMBED_PROVIDER/EMBED_MODEL 与现有 manifest 不一致、collection 名 hash 不匹配、QDRANT_DIR 指向缺失/旧目录、Qdrant Server 与本地目录混用、CHATBI_STATE_BACKEND=mysql 但 MySQL 不可用或 workers 配置不当、CHATBI_CHECKPOINT_BACKEND 拼写错误、CHATBI_VECTOR_BACKEND 与可用索引不一致、SQLite 下多副本等；启动应用并观察 /api/health、启动日志、检索结果/来源、是否 full rebuild/回退 FAISS/BM25、是否拒绝启动。重建前必须停旧实例（本地 Qdrant 目录锁）。",
+    "user_visible": "可能启动成功但 RAG 答非所问/来源旧；或启动报错/健康检查 degraded；或自动触发全量重建（CPU 86s 级别）导致首问超时；SQL 可能正常而 RAG 单独异常；多副本下会话记忆丢失。",
+    "risks": [
+      "embedding provider 变化必须全量重建且 collection 名变化，旧索引向量空间不兼容（118 与 131 不可混用）",
+      "Qdrant 本地目录锁：旧实例持锁导致 update_kb --apply 失败（已实际发生）",
+      "Server 模式 update_kb --rollback 拒绝本地目录伪回滚，恢复需 Qdrant 服务端快照",
+      "配置拼写/后端不一致可能静默回退或启动失败；checkpoint_backend=mysql 初始化失败直接抛错",
+      "SQLite 单 worker 限制下多副本会状态分裂"
+    ],
+    "decision_rule": [
+      "上线前必须定：配置-索引一致性校验门禁（启动/发布前校验 manifest 的 embed_model/embed_provider/embed_dim/collection/点数与配置一致），不一致是拒绝启动还是自动重建",
+      "上线前必须定：索引重建/切换窗口与停旧实例/蓝绿流程，禁止边服务边改共享索引目录",
+      "上线前必须定：回退顺序（Qdrant→FAISS→BM25）及是否允许静默降级、如何对用户标识",
+      "上线前必须定：配置基线清单与变更审批（.env 键、workers、state_backend、checkpoint_backend）"
+    ],
+    "metrics": [
+      "启动日志/健康检查结果、manifest 与配置字段比对结果",
+      "collection 点数/维度/embed_provider/embed_dim、检索评估指标",
+      "自动 full rebuild 次数/耗时/embedding_calls",
+      "FAISS/BM25 回退次数与 RAG source 分布",
+      "锁错误/重启次数/首问超时率",
+      "多副本会话记忆一致性抽样"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "配置/索引不一致在启动或预检被明确识别（拒绝启动或按策略安全回退/重建），不静默返回错误检索结果",
+        "重建后 manifest/collection/点数/维度/评估指标一致，/api/health ok，重启后使用新索引",
+        "SQL 主链路不受影响，无锁冲突/状态分裂"
+      ],
+      "fail": [
+        "配置错误未被发现，服务启动成功但 RAG 使用旧/不匹配向量空间返回错误答案",
+        "重建/回滚失败导致索引损坏或服务不可用；多副本状态分裂/会话丢失"
+      ]
+    },
+    "execution_scope": "local_current",
+    "baseline_ref": "成功本地重建：local_ollama_xinference_20261222/SUMMARY.md、docs/deploy_acceptance_local_ollama_xinference.md（dry-run mode=full、fallback=embed_provider 变化、update_kb --apply --backend qdrant added=118/embedded=118/embedding_calls=1、检索探针 PASS、Hit@1 19/20、MRR 0.975；首次因旧 8000 实例持 qdrant_data 锁失败）；历史 131 块口径见 docs/deploy_acceptance_xinference_real.md、docs/deploy_acceptance_qdrant_server.md（≠118）；provider 变化全量重建/集合名 hash 派生/Server 模式 rollback 护栏见 docs/部署架构与运维手册.md 第 309/343/357 行；checkpoint_backend=mysql 初始化失败直接抛错见 docs/deploy_acceptance_checkpoint_mysql.md 第 2.3 节；离线单测 tests/test_update_kb_workflow.py、tests/test_qdrant_server_mode.py、tests/test_incremental_index.py、tests/test_vllm_provider.py；配置/索引不一致故障注入未系统实测（待跑）"
+  },
+  {
+    "id": "S15",
+    "name": "版本切换 / 回滚",
+    "category": "change",
+    "priority": "P0",
+    "simulation": "发布前确认回滚物：git tag/commit、镜像 tag（CHATBI_IMAGE_TAG，模板默认 prod-20261222）、.env.prod 备份、MySQL/SQLite/Qdrant/索引备份。在隔离/预发环境演练：① 应用镜像/版本切到新版本，再回滚旧 tag 并启动；② 配置回滚（恢复上一版 env，移除新代码不认识的键）；③ 索引回滚（本地 update_kb.py --rollback latest，需停 app；Server 模式用 Qdrant 服务端快照，禁用本地目录伪回滚）；④ 数据恢复仅在批准与维护窗口进行，按 backup_restore.py 恢复到隔离/目标库（会丢失备份后新数据，必须业务确认）；⑤ 回滚后 smoke（health/preflight/SQL/RAG/审核/指标）；记录回滚 RTO 与数据丢失窗口 RPO。生产原地回滚/数据恢复属破坏性，必须审批；本轮不执行。",
+    "user_visible": "发布/切换期间可能短暂不可用或显示维护页；回滚后旧版本恢复服务，但备份点之后的任务/审核/数据可能丢失；索引/数据回滚若与代码不匹配会导致 RAG 答错或接口报错；回滚失败则服务持续不可用。",
+    "risks": [
+      "生产原地回滚未演练；旧镜像 tag、配置、索引、数据必须成套匹配，代码回滚后新索引向量空间可能不兼容",
+      "数据回滚会丢失备份后新数据（任务、审核、审计），需业务确认并保留现场",
+      "SQLite 恢复需停服替换并清 -wal/-shm；Qdrant Server 需服务端快照，不能用本地目录覆盖",
+      "回滚期间未摘流量会产生不一致写入",
+      "无 binlog/PITR；自动备份未接目标主机调度/异地/加密/失败告警；现有 RTO 仅为本机小数据量演练值，不含应用重启、外部依赖就绪与业务冒烟"
+    ],
+    "decision_rule": [
+      "上线前必须定：发布与回滚触发条件（health degraded、核心 smoke 失败、错误率/积压/慢请求、安全事件、检索质量下降）与决策人/审批链",
+      "上线前必须定：回滚优先级（摘流→应用/镜像→配置→索引→模型→数据，数据最后且需业务批准）与回滚后验证清单",
+      "上线前必须定：版本/配置/索引/数据库迁移的兼容与保留策略（保留最近 N 个版本/collection/备份；先备份后变更）",
+      "上线前必须定：RPO/RTO 目标与备份调度/异地/加密/告警；手册建议 RPO<=24h、RTO<=2h 为待确认占位，未实测达成，禁止直接对外承诺",
+      "上线前必须定：生产原地回滚演练窗口与审批（本轮未执行）"
+    ],
+    "metrics": [
+      "回滚触发时间、摘流时间、旧版本恢复时间、业务恢复时间（RTO）",
+      "数据丢失窗口/恢复点（RPO）与备份 sha256/校验结果",
+      "回滚前后版本/commit/镜像 tag/配置差异",
+      "回滚后 health/preflight/smoke/检索评估结果",
+      "回滚期间 5xx/503/错误日志、任务与审核数量守恒（丢失/重复）",
+      "备份耗时/大小/失败告警"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "隔离/预发环境版本切换与回滚全流程成功：旧版本可启动，health ok、smoke 通过、检索/审核正常，索引/数据与旧代码匹配",
+        "生产回滚有明确触发条件、审批、步骤与验证清单，且保留现场；备份可校验可恢复",
+        "RTO/RPO 在团队确认并冻结的目标内，无静默数据丢失"
+      ],
+      "fail": [
+        "无可用旧镜像/备份/旧索引，回滚失败或超时",
+        "回滚后数据/索引与代码不匹配导致业务错误，或丢失未声明的备份后数据",
+        "无审批直接做生产原地数据回滚/覆盖，或回滚后未验证即恢复流量"
+      ]
+    },
+    "execution_scope": "destructive_requires_approval",
+    "baseline_ref": "备份恢复演练：docs/deploy_acceptance_backup_restore.md、drill_backup_restore_20261222/（MySQL 临时库恢复 38/38 对象、23283/23283 行、摘要一致，恢复+校验 2.764s；SQLite 临时恢复 integrity_check=ok、8 表 46001 行一致、0.310s；Qdrant 快照新容器恢复 131/131 点、dim 1024、0.485s；护栏：同库恢复拒绝退出码 2、已存在目标拒绝、Qdrant 已存在 collection 拒绝；生产原地回滚/数据恢复未执行）；本地 update_kb.py --rollback 与 Server 模式拒绝本地目录伪回滚见 docs/部署架构与运维手册.md 第 357 行、scripts/update_kb.py；自动备份 auto_backup.py 本机验证见 db_backup_hardening_20261222/、docs/deploy_acceptance_db_backup_hardening.md（未接目标主机调度/异地/加密/失败告警）；回滚 Runbook（触发条件/步骤/回滚后验证）见 docs/部署架构与运维手册.md 第 10 节，状态未演练；镜像 tag 回滚模板见 .env.prod.example 的 CHATBI_IMAGE_TAG 与手册第 10.2 节；RPO/RTO 仅为目标建议（手册第 775 行：建议 RPO<=24h、RTO<=2h，需团队确认，不是实测承诺）"
+  },
+  {
+    "id": "S16",
+    "name": "多 API 副本 / 独立 worker 故障切换（补充）",
+    "category": "failure",
+    "priority": "P1",
+    "simulation": "服务器阶段按目标架构在同一 MySQL + CHATBI_CHECKPOINT_BACKEND=mysql 下启动 >=2 个 app 副本/独立 worker，Nginx upstream 分流；跑同一 session_id 多轮会话与并发任务；分别优雅停止与强杀一个 app 副本/worker，观察任务是否由其他 worker 接管、租约回收、会话检查点续写、审核/审计一致性、指标聚合；再恢复副本数。",
+    "user_visible": "若共享状态/检查点配置不满足，用户多轮对话记忆丢失或重新开始；杀副本时正在执行的任务可能长时间 running 或 error；请求落到不同副本结果不一致；指标与告警各自为政。",
+    "risks": [
+      "当前 server 依赖进程内 _jobs 内存索引与进程内指标，直接多副本会状态分裂（手册第 2 层与第 11 节）",
+      "LangGraph 检查点已支持 MySQL 跨进程，但未做多副本并发写压测，旧 SQLite 历史检查点未迁移",
+      "无共享指标聚合、无独立 worker 容器、无死信/重试策略",
+      "Nginx upstream 健康检查与连接保持未在整栈验证"
+    ],
+    "decision_rule": [
+      "上线前必须定：首版拓扑是否允许 API 多副本（当前基线是单 API 进程 + 进程内多 worker 线程；迁移未完成前不直接扩多副本）",
+      "上线前必须定：多副本验收门禁（共享状态/共享检查点/共享指标/租约回收/幂等）与故障切换 RTO，先参数化，实测后冻结",
+      "上线前必须定：部署拓扑（单 API+多 worker 线程 vs 多 API 副本+独立 worker）与容量评估"
+    ],
+    "metrics": [
+      "同一 session 跨副本多轮记忆一致性",
+      "杀副本后任务 done/error/reclaimed 数量、running 停滞时间",
+      "副本间队列深度/任务计数一致性、Prometheus 指标聚合",
+      "审核/审计/反馈写入一致性与重复检测",
+      "Nginx upstream 健康/错误率"
+    ],
+    "expected_behavior": {
+      "pass": [
+        "同一 session 跨副本多轮记忆保持；杀一个副本时任务不丢（由其他 worker 回收完成）或明确 error，审核/审计一致",
+        "副本恢复后自动纳管，指标/告警统一可观测，无重复消费"
+      ],
+      "fail": [
+        "多轮记忆丢失/会话分裂；任务重复或静默丢失",
+        "副本故障后任务长期卡 running、队列停滞；指标口径分裂无法告警"
+      ]
+    },
+    "execution_scope": "server_future",
+    "baseline_ref": "未实测（待跑，server_future）；目标架构与限制见 docs/部署架构与运维手册.md 第 2 层/第 11 节、docs/deploy-readiness-checklist.md 第 12 行；API 多实例共享检查点 MySQL 已跨进程验证（docs/deploy_acceptance_checkpoint_mysql.md：真实 MySQL 临时库两实例/两进程一致、最小 StateGraph 跨进程续写；未做多副本并发压测/旧 SQLite 迁移）；MySQL 队列 + 进程内 4 worker 联合并发已验收（real_vllm_mysql_workers_20261222/：20/20、50/50 done）；当前为单 API 进程，未起 2 个 API 副本、未验证杀副本任务不丢与共享指标聚合"
+  }
+]
