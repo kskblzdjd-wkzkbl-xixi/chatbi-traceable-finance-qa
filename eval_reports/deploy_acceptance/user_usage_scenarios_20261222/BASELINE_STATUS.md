@@ -1,8 +1,8 @@
 # 用户使用 / 上线场景集基线状态（封盘必交）
 
-> 日期：2026-12-22
-> 配套文件：`ops_scenarios.json`、`OPS_SCENARIO_MATRIX.md`、`DECISION_RULES.md`
-> 口径：本文件只做“已有证据 / 未实测边界 / 后续安全执行清单”的映射；**未执行**任何压测、故障注入、重启、回滚或服务操作，未触碰 8015 状态库。历史 vLLM/MySQL 数据只可作参考，不混写成本地闭环成绩。
+> 日期：2026-12-22（2026-12-23 更新：隔离实例 P0 已实测）
+> 配套文件：`ops_scenarios.json`、`OPS_SCENARIO_MATRIX.md`、`DECISION_RULES.md`、`isolation_runs_20261223/P0_ISOLATION_RESULTS.md`
+> 口径：初始映射记录"已有证据 / 未实测边界"；2026-12-23 已在隔离实例（8016–8021 临时状态库）补跑安全 P0 场景，实测结果见第 4 节及 `isolation_runs_20261223/P0_ISOLATION_RESULTS.md`。历史 vLLM/MySQL 数据只作参考，不混写成本地闭环成绩。
 
 ## 1. 当前可确认的已有证据
 
@@ -42,3 +42,22 @@
 6. **S15 回滚演练**：仅使用备份到临时目标；生产原地回滚需单独审批。
 
 > 任何破坏性场景（停止共享模型服务、生产数据/索引恢复、原地回滚）必须单独获得批准；本文件仅作为封盘场景基线，不代表这些场景已执行。
+
+## 4. 2026-12-23 隔离 P0 实测（已执行）
+
+> 证据：`isolation_runs_20261223/P0_ISOLATION_RESULTS.md` 及同目录 JSON；隔离实例已停止，临时状态库不提交 Git。
+
+- **S02**：SQL e2e 61.108s、RAG e2e 98.916s，2/2 done。
+- **S03**：5 并发 SQL 5/5 done（P50 126.394s / P95 195.671s）；20 并发 7/20 done、13 timeout（成功率 35%）；50 并发未执行。
+- **S05**：`CHATBI_MAX_QUEUE=1` 时 4 并发仍全部返回 200，无 429/503；SQLite API 层未执行队列上限拒单。
+- **S07**：2250 字输入返回 400，上限 2000 字生效。
+- **S08**：LLM 死端点 health `degraded / llm: down`，任务快速返回 `SQL-FAIL`，不崩溃。
+- **S09**：Embedding 死端点 health `degraded / embedding: down`；RAG 走 BM25 fallback，SQL 仍返回 2402.49。
+- **S10**：DeepSeek 死端点 health 仍 `ok`，SQL 任务 running 超过 60s 未结束；**上线前必须补超时/熔断/降级**。
+- **S11**：重启后 `interrupted_jobs=7`，done 25 / error 7，无卡 queued/running，中断任务不自动重放。
+- **S12**：隔离实例 pending 24 条、events 24 条；不自动放行。
+- **S13**：本地未鉴权访问 `/review.html` 与 `/api/review` 均 200；本地无 RBAC/TLS/限流。
+- **S14**：当前索引副本用 `EMBED_PROVIDER=ollama` dry-run 触发 `mode=full, added=118`。
+- **S15**：临时副本 `--rollback latest` 返回 `rolled_back`（backup `20261222_231053_qdrant`）；生产索引未动，生产原地回滚未演练。
+- **S16 多 API 副本/独立 worker**：未执行，留待服务器阶段。
+- **双 vLLM + Xinference 纵向对比**：按约定未执行，留待服务器阶段。
