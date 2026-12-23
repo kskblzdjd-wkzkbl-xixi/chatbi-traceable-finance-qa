@@ -1,0 +1,41 @@
+{
+ "T5_same_session_concurrent": {
+  "statuses": [
+   200,
+   429
+  ],
+  "bodies": [
+   "{'job_id': 'c0596b1972ed', 'status': 'queued', 'queue_position': 0}",
+   "{'detail': '这个会话还有问题在排队，等它答完再问'}"
+  ]
+ },
+ "T13_submit": {
+  "http": 200,
+  "job_id": "44077e7e8193",
+  "submit_epoch": 1798030846.3925505
+ },
+ "T13_after_close": {
+  "http": 200,
+  "status": "done",
+  "result_bytes": 5923
+ },
+ "T14_multiturn": {
+  "turn1": {
+   "job": "5f7f313d4505",
+   "e2e": 33.4,
+   "status": "done",
+   "answer_head": "800000.00"
+  },
+  "turn2": {
+   "job": "28ef2ce6b112",
+   "e2e": 38.6,
+   "status": "done",
+   "answer_head": "你想查哪部分数据？请补充一下时间范围（如 2026年二季度 / 2026年8月）或对象（项目名 / 合同类型）。"
+  }
+ },
+ "T1_watch": {
+  "job_id": "44077e7e8193",
+  "submit_epoch": 1798030846.3925505,
+  "ttl_s": 600
+ }
+}

@@ -301,13 +301,26 @@ def _identity_role_dept(request: Request, body_role: str, body_dept: str):
     return body_role, body_dept
 
 
+_last_purge_ts = 0.0
+
+
 def _cleanup_jobs():
+    global _last_purge_ts
     now = time.time()
     with _jobs_lock:
         dead = [k for k, v in _jobs.items()
                 if v['status'] in ('done', 'error') and now - v.get('finished', now) > JOB_TTL_SECONDS]
         for k in dead:
             _jobs.pop(k, None)
+    # 持久化记录也按同一 TTL 清理（此前只清内存，MySQL/SQLite 结果永不过期）；最多每 60s 清一次
+    if now - _last_purge_ts > 60:
+        _last_purge_ts = now
+        purge = getattr(state_store, 'purge_expired_jobs', None)
+        if callable(purge):
+            try:
+                purge(JOB_TTL_SECONDS)
+            except Exception:
+                pass
 
 
 def _queue_pos(job_id: str):
@@ -755,6 +768,9 @@ def job_status(job_id: str, request: Request):
         if row is None:
             raise HTTPException(status_code=404, detail='job 不存在或已过期')
         st = row.get('status')
+        _fin = row.get('finished')
+        if st in ('done', 'error') and _fin and time.time() - _fin > JOB_TTL_SECONDS:
+            raise HTTPException(status_code=404, detail='job 不存在或已过期')
         if st == 'done':
             return {'status': 'done', 'result': row.get('result') or {}}
         if st == 'error':
@@ -778,12 +794,18 @@ def job_status(job_id: str, request: Request):
         row = state_store.get_job(job_id)
         if row is None:
             raise HTTPException(status_code=404, detail='job 不存在或已过期')
+        _fin = row.get('finished')
+        if row['status'] in ('done', 'error') and _fin and time.time() - _fin > JOB_TTL_SECONDS:
+            raise HTTPException(status_code=404, detail='job 不存在或已过期')
         if row['status'] == 'done':
             return {'status': 'done', 'result': row.get('result') or {}}
         if row['status'] == 'error':
             return {'status': 'error', 'error': row.get('error') or '未知错误'}
         # 持久化显示 queued/running 但内存里没有：只可能是上次进程遗留被中断
         return {'status': 'error', 'error': '服务重启中断，请重新提问'}
+    if snap['status'] in ('done', 'error') and snap.get('finished') \
+            and time.time() - snap['finished'] > JOB_TTL_SECONDS:
+        raise HTTPException(status_code=404, detail='job 不存在或已过期')
     resp = {'status': snap['status']}
     if snap['status'] == 'queued':
         pos = _queue_pos(job_id)

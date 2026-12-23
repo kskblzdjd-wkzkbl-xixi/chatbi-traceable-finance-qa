@@ -1,0 +1,231 @@
+{
+ "job_id": "34e37c0eb567",
+ "submit_http": 200,
+ "e2e_s": 29.3,
+ "job_status": "done",
+ "answer_head": "2402.49",
+ "result_keys": [
+  "answer",
+  "source",
+  "intent",
+  "sql",
+  "provenance",
+  "sources",
+  "db_rows",
+  "db_columns",
+  "db_row_count",
+  "multi_agent"
+ ],
+ "multi_agent": {
+  "enabled": true,
+  "framework": "financial_qa_multi_agent_v1",
+  "plan": {
+   "question": "2026年二季度服务类收款合同税额合计多少？",
+   "intent": "sql",
+   "framework": "financial_qa_multi_agent_v1",
+   "steps": [
+    {
+     "agent": "rag_retriever",
+     "purpose": "检索并确认“服务类收款合同”“2026年二季度”“税额”对应的表结构、字段口径和可查询范围，为SQL生成提供依据。"
+    },
+    {
+     "agent": "contract_review_agent",
+     "purpose": "核对“服务类收款合同”的合同分类口径，确保筛选条件不改变用户查询意图。"
+    },
+    {
+     "agent": "sql_generator",
+     "purpose": "生成只读SQL，按2026年二季度及服务类收款合同条件汇总税额；不直接输出自然语言答案。"
+    },
+    {
+     "agent": "verifier_models",
+     "purpose": "对SQL口径、聚合逻辑和结果证据进行复核；若模型连接失败，记录失败并转人工确认，不视为复核通过。"
+    },
+    {
+     "agent": "human_review",
+     "purpose": "对复核连接失败、证据数量不足或数据库执行真值缺失的情况进行人工确认，确认前不得输出税额合计。"
+    }
+   ],
+   "required_checks": [
+    "sql_readonly_whitelist",
+    "db_execution_truth",
+    "number_grounding",
+    "evidence_coverage",
+    "deterministic_rule",
+    "human_confirmation"
+   ],
+   "risk_notes": [
+    "必须保留并校验SQL实际执行结果及db_rows/明细证据；证据数量为0时不得输出税额合计数字。",
+    "求和结果必须与SQL执行结果中的明细或聚合真值进行number_grounding比对，禁止脱离数据库结果编造数字。",
+    "SQL必须通过只读白名单检查；未通过则停止查询与回答。",
+    "上一轮多模型复核存在连接错误，本轮不得将连接失败视为一致性通过；需人工确认或重试复核。",
+    "若无法获得可验证的数据库执行真值，应标记为无法确认，不改变用户查询意图且不生成替代数字。"
+   ],
+   "planner_source": "llm"
+  },
+  "deterministic_checks": [
+   {
+    "name": "answer_present",
+    "passed": true,
+    "detail": "回答非空"
+   },
+   {
+    "name": "source_present",
+    "passed": true,
+    "detail": "SQL查询 1 行"
+   },
+   {
+    "name": "sql_present",
+    "passed": true,
+    "detail": "SQL 已生成"
+   },
+   {
+    "name": "db_execution_truth",
+    "passed": true,
+    "detail": "数字来自数据库执行结果（证据行=1）"
+   },
+   {
+    "name": "human_confirmation",
+    "passed": false,
+    "detail": "高风险/关键数字，需要用户确认"
+   }
+  ],
+  "deterministic_pass": true,
+  "reviewers": [
+   {
+    "model": "vllm/chatbi-qwen3-8b-awq",
+    "verdict": "flag",
+    "numeric_issue": true,
+    "reasons": [
+     "SQL执行结果中显示SUM(tax_amount)为2402.49，但证据数量为0，无法确认该数字是否与数据库实际执行结果一致。",
+     "未提供SQL执行结果的真值（即db_rows）以验证数字是否准确。",
+     "回答中的数字2402.49未与SQL执行结果中的明细数据进行比对，存在潜在的数字不一致风险。"
+    ],
+    "suggested_fix": "请提供SQL执行结果的真值（即db_rows）以验证数字是否准确，并确保回答中的数字与SQL执行结果中的明细数据一致。"
+   },
+   {
+    "model": "vllm/chatbi-qwen3-4b-awq",
+    "verdict": "error",
+    "numeric_issue": true,
+    "reasons": [
+     "复核失败: Connection error."
+    ],
+    "suggested_fix": ""
+   }
+  ],
+  "supervisor": {
+   "model": "openai/deepseek-flash",
+   "verdict": "pass",
+   "reasons": [
+    "路由 intent=sql，数字真值应以 SQL 执行结果 db_rows 为准；下方 SQL 执行结果明确为 SUM(tax_amount)=2402.49（1 行），回答数字 2402.49 与之一致，属于有依据，无篡改或不一致。",
+    "SQL 为只读查询，筛选条件 source_month='2026Q2' 与 contract_type='服务' 符合问题及演示库口径；contract_tb 为收款合同台账，无需追加“收款”标识过滤，也未遗漏应加的公司过滤。",
+    "上一轮 8b 复核的 flag 主要因当时缺少 db_rows 真值，现已提供 SQL 执行结果并完成数字比对，该疑点已解决。",
+    "4b 复核为 Connection error，属于复核模型连接失败而非对数字或口径的实质性分歧；在已有明确 SQL 执行真值且回答一致的情况下，不构成数字无依据问题。"
+   ],
+   "suggested_fix": ""
+  },
+  "rounds": [
+   {
+    "round": 1,
+    "verdict": "flag",
+    "reason": "存在执行模型分歧/复核标记/复核失败",
+    "feedback": "",
+    "review_mode": "re_review_only",
+    "rerun": false,
+    "executor_reviews": [
+     {
+      "model": "vllm/chatbi-qwen3-8b-awq",
+      "verdict": "flag",
+      "numeric_issue": true,
+      "reasons": [
+       "SQL执行结果中显示SUM(tax_amount)为2402.49，但证据数量为0，无法确认该数字是否与数据库实际执行结果一致。",
+       "未提供SQL执行结果的真值（即db_rows）以验证数字是否准确。",
+       "回答中的数字2402.49未与SQL执行结果中的明细数据进行比对，存在潜在的数字不一致风险。"
+      ],
+      "suggested_fix": "请提供SQL执行结果的真值（即db_rows）以验证数字是否准确，并确保回答中的数字与SQL执行结果中的SUM(tax_amount)一致。"
+     },
+     {
+      "model": "vllm/chatbi-qwen3-4b-awq",
+      "verdict": "error",
+      "numeric_issue": true,
+      "reasons": [
+       "复核失败: Connection error."
+      ],
+      "suggested_fix": ""
+     }
+    ],
+    "supervisor": {
+     "model": "openai/deepseek-flash",
+     "verdict": "pass",
+     "reasons": [
+      "回答数字2402.49与SQL执行结果db_rows中SUM(tax_amount)=2402.49完全一致，有依据。",
+      "intent为sql，数字真值应以db_rows为准；证据数量为0不构成缺失，SQL执行结果已明确提供。",
+      "SQL条件按source_month='2026Q2'且contract_type='服务'筛选，符合演示库口径：contract_tb即收款合同台账，无需追加“收款”标识过滤。",
+      "确定性检查通过，未发现只读性、权限、审批规则或口径违规。",
+      "执行模型的分歧已解释：首个复核因误将“证据数量0”视为缺少db_rows而flag；第二个复核为连接错误；二者均不构成数字或规则问题。"
+     ],
+     "suggested_fix": "无需修改；保留回答2402.49，并可继续附SQL执行结果作为核对依据。"
+    }
+   },
+   {
+    "round": 2,
+    "verdict": "flag",
+    "reason": "存在执行模型分歧/复核标记/复核失败",
+    "feedback": "vllm/chatbi-qwen3-8b-awq:flag:SQL执行结果中显示SUM(tax_amount)为2402.49，但证据数量为0，无法确认该数字是否与数据库实际执行结果一致。;未提供SQL执行结果的真值（即db_rows）以验证数字是否准确。;回答中的数字2402.49未与SQL执行结果中的明细数据进行比对，存在潜在的数字不一致风险。 | vllm/chatbi-qwen3-4b-awq:error:复核失败: Connection error.",
+    "review_mode": "re_review_only",
+    "rerun": false,
+    "executor_reviews": [
+     {
+      "model": "vllm/chatbi-qwen3-8b-awq",
+      "verdict": "flag",
+      "numeric_issue": true,
+      "reasons": [
+       "SQL执行结果中显示SUM(tax_amount)为2402.49，但证据数量为0，无法确认该数字是否与数据库实际执行结果一致。",
+       "未提供SQL执行结果的真值（即db_rows）以验证数字是否准确。",
+       "回答中的数字2402.49未与SQL执行结果中的明细数据进行比对，存在潜在的数字不一致风险。"
+      ],
+      "suggested_fix": "请提供SQL执行结果的真值（即db_rows）以验证数字是否准确，并确保回答中的数字与SQL执行结果中的明细数据一致。"
+     },
+     {
+      "model": "vllm/chatbi-qwen3-4b-awq",
+      "verdict": "error",
+      "numeric_issue": true,
+      "reasons": [
+       "复核失败: Connection error."
+      ],
+      "suggested_fix": ""
+     }
+    ],
+    "supervisor": {
+     "model": "openai/deepseek-flash",
+     "verdict": "pass",
+     "reasons": [
+      "路由 intent=sql，数字真值应以 SQL 执行结果 db_rows 为准；下方 SQL 执行结果明确为 SUM(tax_amount)=2402.49（1 行），回答数字 2402.49 与之一致，属于有依据，无篡改或不一致。",
+      "SQL 为只读查询，筛选条件 source_month='2026Q2' 与 contract_type='服务' 符合问题及演示库口径；contract_tb 为收款合同台账，无需追加“收款”标识过滤，也未遗漏应加的公司过滤。",
+      "上一轮 8b 复核的 flag 主要因当时缺少 db_rows 真值，现已提供 SQL 执行结果并完成数字比对，该疑点已解决。",
+      "4b 复核为 Connection error，属于复核模型连接失败而非对数字或口径的实质性分歧；在已有明确 SQL 执行真值且回答一致的情况下，不构成数字无依据问题。"
+     ],
+     "suggested_fix": ""
+    }
+   }
+  ],
+  "max_rounds": 2,
+  "models": {
+   "planner": "openai/deepseek-flash",
+   "executors": [
+    "vllm/chatbi-qwen3-8b-awq",
+    "vllm/chatbi-qwen3-4b-awq"
+   ],
+   "supervisor": "openai/deepseek-flash"
+  },
+  "consensus": "flag",
+  "verdict": "flag",
+  "requires_human": true,
+  "human_confirmation": "pending",
+  "reason": "第 2 轮未通过：存在执行模型分歧/复核标记/复核失败",
+  "review_mode": "re_review_only",
+  "rerun": false,
+  "note": "LLM 复核不是数字真值；SQL 以数据库执行结果、RAG 以证据段、审批以确定性规则、高风险以人工确认为准；多轮复审仅重新规划检查步骤并复审同一结果，不重新检索/生成/执行 SQL，绝不修改原回答",
+  "review_id": 141
+ },
+ "error": null
+}

@@ -857,6 +857,37 @@ def mark_interrupted():
         return cur.rowcount
 
 
+@_mysql_retry
+def _mysql_purge_expired_jobs(cutoff):
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "DELETE FROM jobs WHERE status IN ('done','error') AND finished IS NOT NULL AND finished < %s",
+            (cutoff,))
+        return cur.rowcount
+
+
+def purge_expired_jobs(ttl_seconds: float) -> int:
+    """清理超过保留时长（按 finished 计算）的已完成/失败任务，返回删除行数。
+
+    此前 JOB_TTL 只清理进程内 _jobs 缓存，MySQL/SQLite 持久化的结果永不过期；
+    这里按同一 TTL 物理清理，避免 jobs 表无限增长。
+    """
+    ttl = float(ttl_seconds or 0)
+    if ttl <= 0:
+        return 0
+    cutoff = time.time() - ttl
+    if _use_mysql():
+        return _mysql_purge_expired_jobs(cutoff)
+    with _lock:
+        conn = _get_conn()
+        cur = conn.execute(
+            "DELETE FROM jobs WHERE status IN ('done','error') AND finished IS NOT NULL AND finished <?",
+            (cutoff,))
+        conn.commit()
+        return cur.rowcount
+
+
 def save_audit(record: dict):
     if _use_mysql():
         return _mysql_save_audit(record)

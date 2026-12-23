@@ -829,7 +829,8 @@ def _classify_intent(q: str) -> str:
     return _rule_fallback_intent(q)
 _QUARTER_CN = {'一':'1','二':'2','三':'3','四':'4'}
 _SLOT_LABEL = {'quarter':'季度(source_month)','contract_type':'合同类型(contract_type)',
-               'company':'公司','report_month':'报表月份(report_month)'}
+               'company':'公司','report_month':'报表月份(report_month)',
+               'contract_no':'合同编号(contract_no)'}
 def _extract_slots(q: str, prev: dict) -> dict:
     # 轻量实体槽位：从当前问题抽取，覆盖上一轮同名槽位，其余继承
     s = dict(prev or {})
@@ -845,6 +846,10 @@ def _extract_slots(q: str, prev: dict) -> dict:
     m2 = re.search(r'(20\d{2})\s*年\s*(\d{1,2})\s*月', q)
     if m2:
         s['report_month'] = f"{m2.group(1)}{int(m2.group(2)):02d}"
+    # 合同编号槽位（如 HT-2026-001）：追问句可继承上一轮合同号，避免让用户重复报编号
+    m3 = re.search(r'\b(HT-\d{4}-\d{3})\b', q, re.I)
+    if m3:
+        s['contract_no'] = m3.group(1).upper()
     return s
 def _is_followup(q: str) -> bool:
     # 追问/省略句才继承槽位，完整新问题不继承（避免无关槽位污染）
@@ -871,11 +876,12 @@ def _slots_block(state: FinanceState, tables: list | None = None) -> str:
     if 'contract_tb' not in tables:
         return ''
     s = _effective_slots(state)
-    keys = [k for k in ('quarter','contract_type') if s.get(k)]
+    keys = [k for k in ('quarter','contract_type','contract_no') if s.get(k)]
     if not keys:
         return ''
     parts = [f"{_SLOT_LABEL.get(k,k)}={s[k]}" for k in keys]
-    return ('本题确定性槽位（必须落实为过滤条件，source_month 取值形如 2026Q2，不要写成 2026-04）：'
+    return ('本题确定性槽位（必须落实为过滤条件，source_month 取值形如 2026Q2，不要写成 2026-04；'
+            '合同编号按 contract_no 精确过滤）：'
             + '，'.join(parts) + '\n')
 
 
@@ -946,7 +952,8 @@ _CLARIFY_TABLE_RE = re.compile(r'(台账|表|_tb)')
 
 def _needs_clarify(state: FinanceState) -> bool:
     s = state.get('slots') or {}
-    if s.get('quarter') or s.get('report_month') or s.get('company') or s.get('contract_type'):
+    if s.get('quarter') or s.get('report_month') or s.get('company') or s.get('contract_type') \
+            or s.get('contract_no'):
         return False
     q = state.get('question', '')
     if _CLARIFY_TIME_RE.search(q) or _CLARIFY_ENTITY_RE.search(q):
