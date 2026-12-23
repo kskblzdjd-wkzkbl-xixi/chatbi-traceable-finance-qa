@@ -4,7 +4,7 @@ import csv
 import os
 import pymysql
 
-from settings import DB  # ← DB 连接配置统一从 settings 读取（.env 可覆盖）
+from settings import DB  # DB 连接配置来自 settings（.env 可覆盖）
 
 # ↓ 开源版数据源：synthetic/*.csv（由 generate_synthetic_data.py 生成，schema 与真实台账一致、公司与金额已虚构）
 #   以脚本所在目录为基准，避免依赖运行目录（开源后任意位置可运行）

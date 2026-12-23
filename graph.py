@@ -1,6 +1,3 @@
-import sys
-sys.stdout.reconfigure(encoding='utf-8')
-
 import math
 import re
 import time
@@ -18,9 +15,9 @@ from langchain_core.output_parsers import StrOutputParser
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
 
-from settings import DB, OLLAMA_URL as OLLAMA, LLM_MODEL as MODEL, STATE_DB, RAG_TOP_K  # ← 配置统一从 settings 读取（.env 可覆盖）
-import settings  # ← LLM 适配层：按 settings.LLM_PROVIDER 切换 Ollama / OpenAI 兼容接口
-import schema_index   # ← schema 检索层：生成 SQL 前把候选表缩到 top-k（治"选错表/选表抖动"的根因）
+from settings import DB, OLLAMA_URL as OLLAMA, LLM_MODEL as MODEL, STATE_DB, RAG_TOP_K  # 配置统一来自 settings（.env 可覆盖）
+import settings  # LLM 适配层：按 settings.LLM_PROVIDER 切换 Ollama / OpenAI 兼容接口
+import schema_index   # schema 检索：生成 SQL 前把候选表缩到 top-k，降低选错表概率
 SQL_BLOCK_KEYWORDS = ('insert','update','delete','drop','alter','truncate',
                       'create','grant','revoke','set','call')
 SAFE_TABLES = {'contract_tb','payment_tb','fin_report_tb',

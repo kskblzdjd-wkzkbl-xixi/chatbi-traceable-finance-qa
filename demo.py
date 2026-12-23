@@ -3,7 +3,7 @@
 # 运行：python demo.py → 结果写 demo_out.txt
 import sys, os
 sys.stdout.reconfigure(encoding='utf-8')
-from graph import build_graph   # ← 同目录导入
+from graph import build_graph
 
 def ask(app, thread, q):
     out = app.invoke({'question': q}, {'configurable': {'thread_id': thread}})

@@ -5,7 +5,7 @@ import sys
 import uuid
 
 sys.stdout.reconfigure(encoding='utf-8')
-from graph import build_graph   # ← 同目录导入；检查点持久化，同一 thread_id 串成多轮
+from graph import build_graph   # 同目录导入；检查点持久化，同一 thread_id 串成多轮
 
 # (第1轮问题, 第1轮锚点, 第2轮追问, 第2轮期望意图, 第2轮锚点, 说明)
 DIALOGUES = [

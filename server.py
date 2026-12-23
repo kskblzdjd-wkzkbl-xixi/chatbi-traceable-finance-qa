@@ -47,7 +47,7 @@ from settings import (DB, OLLAMA_URL, HOST, PORT, MAX_QUEUE, MAX_SESSIONS,
                       LLM_PROVIDER, OPENAI_BASE_URL, OPENAI_API_KEY,
                       VLLM_BASE_URL, VLLM_API_KEY,
                       EMBED_PROVIDER, EMBED_BASE_URL, EMBED_API_KEY)
-from graph import build_graph, run_sql as graph_run_sql   # ← 同目录导入项目主图（LLM/向量库按需懒加载）
+from graph import build_graph, run_sql as graph_run_sql   # 同目录导入项目主图（LLM/向量库按需懒加载）
 
 VERSION = '2.0.0'
 START_TIME = time.time()
@@ -446,7 +446,7 @@ def _execute_job(job: dict):
             out = _run_pooled(app_graph.invoke,
                               {'question': job['question']},
                               {'configurable': {'thread_id': sid}})
-            out = _with_row_scope(out, job)      # ← RBAC 部门级隔离（关闭时原样返回）
+            out = _with_row_scope(out, job)      # RBAC 部门级隔离（关闭时原样返回）
             intent = out.get('intent', '')
             # 指标近似统计（不侵入 graph.py）：走 LLM 的三条路各计 1 次调用；SQL 校验未通过计一次拒绝
             if intent in ('sql', 'rag', 'chat'):
