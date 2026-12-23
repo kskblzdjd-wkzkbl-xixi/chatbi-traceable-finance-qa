@@ -212,6 +212,39 @@ class _Planner:
         }))
 
 
+def test_evaluate_result_overlaps_planner_with_reviewers():
+    """首轮 LLM 规划与执行模型复核并发执行（Barrier 汇合；串行会超时失败），不改变结果语义。"""
+    barrier = threading.Barrier(2, timeout=2.0)
+
+    class _PlannerBarrier:
+        def invoke(self, prompt):
+            barrier.wait()
+            return SimpleNamespace(content=json.dumps({
+                "steps": [{"agent": "sql_generator"}],
+                "required_checks": ["db_execution_truth"],
+            }))
+
+    class _ReviewerBarrier:
+        def invoke(self, prompt):
+            barrier.wait()
+            return SimpleNamespace(content=json.dumps(
+                {"verdict": "pass", "numeric_issue": False, "reasons": []}))
+
+    result = {"intent": "sql", "answer": "1", "source": "SQL查询 1 行",
+              "sql": "SELECT 1", "sources": [], "db_rows": [[1]],
+              "db_columns": ["x"], "db_row_count": 1}
+    meta = multi_agent.evaluate_result(
+        "测试问题", result,
+        planner_llm=_PlannerBarrier(),
+        reviewer_llms=[("ollama/qwen3:8b", _ReviewerBarrier())],
+        supervisor_llm=("openai/deepseek-flash", _RespLLM(
+            {"verdict": "pass", "reasons": []})),
+        max_rounds=1)
+    assert meta["verdict"] == "pass"
+    assert meta["plan"]["planner_source"] == "llm"
+    assert meta["reviewers"][0]["verdict"] == "pass"
+
+
 def test_evaluate_result_re_review_only_does_not_change_payload():
     """第二轮仅重新规划检查步骤并复审同一结果，不产生新答案/新检索/新 SQL。"""
     planner = _Planner()

@@ -1,0 +1,1087 @@
+{
+  "module": "eval_faithfulness",
+  "version": "faithfulness-eval-v1",
+  "generated_at": "2026-12-23 15:11:11",
+  "judge": {
+    "provider": "openai",
+    "model": "deepseek-flash",
+    "base_url": "https://api.deepseek.com",
+    "timeout": 120,
+    "reason": ""
+  },
+  "aggregate": {
+    "status": "evaluated",
+    "total_samples": 12,
+    "judged_samples": 12,
+    "skipped_samples": 0,
+    "error_samples": 0,
+    "no_claims_samples": 0,
+    "total_claims": 70,
+    "supported_claims": 50,
+    "unsupported_claims": 5,
+    "uncertain_claims": 15,
+    "claim_support_rate": 0.7143,
+    "claim_unsupported_rate": 0.0714,
+    "semantic_faithfulness_score": 0.7143,
+    "sample_faithful_rate": 0.3333,
+    "faithful_samples": 4,
+    "unfaithful_samples": 2,
+    "uncertain_samples": 6,
+    "heuristic_avg_sentence_overlap": 0.3552,
+    "heuristic_ungrounded_numbers_total": 20,
+    "notes": "语义 judge 已执行；语义分数 = 被证据支持的 claim 数 / 总 claim 数"
+  },
+  "results": [
+    {
+      "id": "rag12-01",
+      "question": "对甲签证为什么要三方确认？",
+      "answer": "对甲签证采用三方确认的主要目的是**规避材料瑕疵与工程量争议纠纷**。依据来自【参考语料】中明确提到的“对甲签证采用三方确认：甲方（建设方）、乙方（施工方）、监理方共同确认合同外工程量增减，目的是规避材料瑕疵与工程量争议纠纷”。\n\n【参考来源】签证 / 收款",
+      "sources": [
+        {
+          "text": "对甲签证采用三方确认：甲方（建设方）、乙方（施工方）、监理方共同确认合同外工程量增减，目的是规避材料瑕疵与工程量争议纠纷。",
+          "topic": "签证",
+          "source": "57号口径"
+        },
+        {
+          "text": "收款链路：收款合同 → 对甲签证确认 → 过程结算 → 最终结算 → 应收结算清单，逐级拉单下推。",
+          "topic": "收款",
+          "source": "50号调研"
+        },
+        {
+          "text": "合同外工程量增减必须办理签证确认，未经三方确认的签证不能作为结算依据。",
+          "topic": "签证",
+          "source": "57号口径"
+        },
+        {
+          "text": "收款确认由业务部门负责，财务不再承担：出纳录入资金收款确认单 → 按部门推送 → 部门认领 → 业务员确认关联合同更新台账 → 自动回写合同并生成凭证。",
+          "topic": "收款",
+          "source": "50号调研"
+        }
+      ],
+      "heuristic": {
+        "heuristic": true,
+        "note": "确定性启发式指标，仅作离线兜底参考，不等价于语义 faithfulness 分数",
+        "answer_sentence_count": 2,
+        "evidence_sentence_count": 4,
+        "sentence_overlap_ratio": 1.0,
+        "answer_numbers": [],
+        "ungrounded_numbers": [],
+        "numeric_grounding_rate": null
+      },
+      "status": "judged",
+      "reason": "",
+      "semantic": {
+        "parse_error": null,
+        "claims": [
+          {
+            "claim": "对甲签证采用三方确认，参与方为甲方（建设方）、乙方（施工方）、监理方",
+            "label": "supported",
+            "reason": "证据1明确记载三方确认及甲方（建设方）、乙方（施工方）、监理方三方。"
+          },
+          {
+            "claim": "三方共同确认合同外工程量增减",
+            "label": "supported",
+            "reason": "证据1原文明确。“"
+          },
+          {
+            "claim": "三方确认的主要目的是规避材料瑕疵与工程量争议纠纷",
+            "label": "supported",
+            "reason": "证据1明确称目的是规避材料瑕疵与工程量争议纠纷，回答表述与之一致。"
+          }
+        ],
+        "label_counts": {
+          "supported": 3,
+          "unsupported": 0,
+          "uncertain": 0
+        },
+        "total_claims": 3,
+        "supported_rate": 1.0,
+        "unsupported_rate": 0.0,
+        "uncertain_rate": 0.0,
+        "sample_verdict": "faithful",
+        "unknown_labels": []
+      }
+    },
+    {
+      "id": "rag12-02",
+      "question": "过程结算和最终结算有什么区别？",
+      "answer": "过程结算与最终结算的区别如下：  \n1. **结算时机不同**：过程结算是施工中按约定周期（逐月/形象进度）对已完成工程量计算费用并支付；最终结算是工程全部完工验收合格后进行。  \n2. **结算依据不同**：过程结算按已完成工程量阶段性计费支付；最终结算以实际结算金额为准，需双方对应收付款作最后清理结算。  \n3. **结算性质不同**：过程结算属于阶段性支付，最终结算为工程全部完工后的最终确认结算。  \n（依据来源：参考语料中关于过程结算、最终结算及进度款结算的描述）\n\n【参考来源】收款 / 结算 / 主数据",
+      "sources": [
+        {
+          "text": "收款链路：收款合同 → 对甲签证确认 → 过程结算 → 最终结算 → 应收结算清单，逐级拉单下推。",
+          "topic": "收款",
+          "source": "50号调研"
+        },
+        {
+          "text": "过程结算按已完成工程量阶段性计费支付；最终结算在工程全部完工验收合格后进行，一切以实际结算金额为准。",
+          "topic": "结算",
+          "source": "57号口径"
+        },
+        {
+          "text": "进度款结算：施工中按约定周期（逐月/形象进度）对已完成工程量计算费用并支付；最终结算在竣工后双方对应收付款作最后清理结算。",
+          "topic": "结算",
+          "source": "50号调研"
+        },
+        {
+          "text": "结算方式编码：0 现金、1 现金支票、2 转账支票；是否传网银按结算方式配置区分。交通工具编码：01 飞机、02 火车、03 轮船。",
+          "topic": "主数据",
+          "source": "外部素材·基础数据"
+        }
+      ],
+      "heuristic": {
+        "heuristic": true,
+        "note": "确定性启发式指标，仅作离线兜底参考，不等价于语义 faithfulness 分数",
+        "answer_sentence_count": 7,
+        "evidence_sentence_count": 8,
+        "sentence_overlap_ratio": 0.5714,
+        "answer_numbers": [
+          "1",
+          "2",
+          "3"
+        ],
+        "ungrounded_numbers": [],
+        "numeric_grounding_rate": 1.0
+      },
+      "status": "judged",
+      "reason": "",
+      "semantic": {
+        "parse_error": null,
+        "claims": [
+          {
+            "claim": "结算时机不同",
+            "label": "supported",
+            "reason": "证据2、3表明过程结算在施工阶段进行，最终结算在完工验收后/竣工后进行。"
+          },
+          {
+            "claim": "过程结算是施工中按约定周期（逐月/形象进度）对已完成工程量计算费用并支付",
+            "label": "uncertain",
+            "reason": "证据3该表述对应“进度款结算”，证据2仅称过程结算按已完成工程量阶段性计费支付，未明确“施工中按约定周期”。"
+          },
+          {
+            "claim": "最终结算是工程全部完工验收合格后进行",
+            "label": "supported",
+            "reason": "证据2明确“最终结算在工程全部完工验收合格后进行”。"
+          },
+          {
+            "claim": "结算依据不同",
+            "label": "supported",
+            "reason": "证据2表明过程结算按已完成工程量阶段性计费支付，最终结算以实际结算金额为准。"
+          },
+          {
+            "claim": "过程结算按已完成工程量阶段性计费支付",
+            "label": "supported",
+            "reason": "证据2原文支持。"
+          },
+          {
+            "claim": "最终结算以实际结算金额为准",
+            "label": "supported",
+            "reason": "证据2明确“一切以实际结算金额为准”。"
+          },
+          {
+            "claim": "最终结算需双方对应收付款作最后清理结算",
+            "label": "supported",
+            "reason": "证据3明确“最终结算在竣工后双方对应收付款作最后清理结算”。"
+          },
+          {
+            "claim": "结算性质不同",
+            "label": "supported",
+            "reason": "证据2、3显示过程结算为阶段性计费支付，最终结算为完工后的最后清理结算。"
+          },
+          {
+            "claim": "过程结算属于阶段性支付",
+            "label": "supported",
+            "reason": "证据2称过程结算为“阶段性计费支付”。"
+          },
+          {
+            "claim": "最终结算为工程全部完工后的最终确认结算",
+            "label": "supported",
+            "reason": "证据2称最终结算在工程全部完工验收合格后进行，证据3称竣工后作最后清理结算。"
+          }
+        ],
+        "label_counts": {
+          "supported": 9,
+          "unsupported": 0,
+          "uncertain": 1
+        },
+        "total_claims": 10,
+        "supported_rate": 0.9,
+        "unsupported_rate": 0.0,
+        "uncertain_rate": 0.1,
+        "sample_verdict": "uncertain",
+        "unknown_labels": []
+      }
+    },
+    {
+      "id": "rag12-03",
+      "question": "收款合同和付款合同的结算规则是什么？",
+      "answer": "根据【参考语料】，收款合同和付款合同的结算规则如下：  \n1. **收款合同**按客户回款结算；  \n2. **付款合同**按合同进度付款，先票后付/先款后票以协议约定为准。  \n\n（依据来源：参考语料中明确提及的结算规则描述）\n\n【参考来源】结算 / 收款 / 合同台账",
+      "sources": [
+        {
+          "text": "收款合同按客户回款结算；付款合同按合同进度付款，先票后付/先款后票以协议约定为准。",
+          "topic": "结算",
+          "source": "57号口径"
+        },
+        {
+          "text": "收款链路：收款合同 → 对甲签证确认 → 过程结算 → 最终结算 → 应收结算清单，逐级拉单下推。",
+          "topic": "收款",
+          "source": "50号调研"
+        },
+        {
+          "text": "合同台账主子表结构：主表为合同基本信息；子表包括变更阶段（变更审批单编号、变更日期、合同是否变更、变更原因/内容、变更金额、变更后合同金额）、相对方名称、验收阶段（验收单位/验收人/验收时间）、付款阶段（款项支付时间、支付金额、付款单据号）、收款阶段（款项收款时间、收款金额、收款单据号）。",
+          "topic": "合同台账",
+          "source": "外部素材·合同数据字典"
+        },
+        {
+          "text": "天晟有线合同编号格式：TSNC-2026-SK-016，即天晟有线+年份+SK（收款/收款合同）+序号。",
+          "topic": "背景",
+          "source": "55号底稿"
+        }
+      ],
+      "heuristic": {
+        "heuristic": true,
+        "note": "确定性启发式指标，仅作离线兜底参考，不等价于语义 faithfulness 分数",
+        "answer_sentence_count": 4,
+        "evidence_sentence_count": 6,
+        "sentence_overlap_ratio": 0.5,
+        "answer_numbers": [
+          "1",
+          "2"
+        ],
+        "ungrounded_numbers": [
+          "1",
+          "2"
+        ],
+        "numeric_grounding_rate": 0.0
+      },
+      "status": "judged",
+      "reason": "",
+      "semantic": {
+        "parse_error": null,
+        "claims": [
+          {
+            "claim": "收款合同按客户回款结算",
+            "label": "supported",
+            "reason": "证据1明确写明“收款合同按客户回款结算”"
+          },
+          {
+            "claim": "付款合同按合同进度付款",
+            "label": "supported",
+            "reason": "证据1明确写明“付款合同按合同进度付款”"
+          },
+          {
+            "claim": "先票后付/先款后票以协议约定为准",
+            "label": "supported",
+            "reason": "证据1明确写明“先票后付/先款后票以协议约定为准”"
+          }
+        ],
+        "label_counts": {
+          "supported": 3,
+          "unsupported": 0,
+          "uncertain": 0
+        },
+        "total_claims": 3,
+        "supported_rate": 1.0,
+        "unsupported_rate": 0.0,
+        "uncertain_rate": 0.0,
+        "sample_verdict": "faithful",
+        "unknown_labels": []
+      }
+    },
+    {
+      "id": "rag12-04",
+      "question": "合同税金是怎么计算的？",
+      "answer": "根据【参考语料】，合同税金的计算方式如下：  \n1. **增值税**：合同税金 = 不含税价款 × 适用税率（增值税）；  \n2. **印花税**：按合同金额/不含税价款乘以对应税率（如0.1%=0.0010）交纳。  \n上述计算依据来自【参考语料】中关于合同税金的明确表述。\n\n【参考来源】税金 / 结算 / 收款",
+      "sources": [
+        {
+          "text": "合同税金 = 不含税价款 × 适用税率（增值税）；印花税按合同金额/不含税价款乘以对应税率（如0.1%=0.0010）交纳。",
+          "topic": "税金",
+          "source": "57号口径"
+        },
+        {
+          "text": "进度款结算：施工中按约定周期（逐月/形象进度）对已完成工程量计算费用并支付；最终结算在竣工后双方对应收付款作最后清理结算。",
+          "topic": "结算",
+          "source": "50号调研"
+        },
+        {
+          "text": "收款确认由业务部门负责，财务不再承担：出纳录入资金收款确认单 → 按部门推送 → 部门认领 → 业务员确认关联合同更新台账 → 自动回写合同并生成凭证。",
+          "topic": "收款",
+          "source": "50号调研"
+        },
+        {
+          "text": "天晟有线合同编号格式：TSNC-2026-SK-016，即天晟有线+年份+SK（收款/收款合同）+序号。",
+          "topic": "背景",
+          "source": "55号底稿"
+        }
+      ],
+      "heuristic": {
+        "heuristic": true,
+        "note": "确定性启发式指标，仅作离线兜底参考，不等价于语义 faithfulness 分数",
+        "answer_sentence_count": 4,
+        "evidence_sentence_count": 6,
+        "sentence_overlap_ratio": 0.5,
+        "answer_numbers": [
+          "1",
+          "2",
+          "0.1",
+          "0.0010"
+        ],
+        "ungrounded_numbers": [
+          "1",
+          "2"
+        ],
+        "numeric_grounding_rate": 0.5
+      },
+      "status": "judged",
+      "reason": "",
+      "semantic": {
+        "parse_error": null,
+        "claims": [
+          {
+            "claim": "增值税：合同税金 = 不含税价款 × 适用税率（增值税）",
+            "label": "supported",
+            "reason": "证据1明确给出该公式"
+          },
+          {
+            "claim": "印花税：按合同金额/不含税价款乘以对应税率（如0.1%=0.0010）交纳",
+            "label": "supported",
+            "reason": "证据1明确表述印花税按合同金额/不含税价款乘以对应税率（如0.1%=0.0010）交纳"
+          },
+          {
+            "claim": "上述计算依据来自【参考语料】中关于合同税金的明确表述",
+            "label": "uncertain",
+            "reason": "该句为引用来源说明，证据编号口径仅显示证据1为税金口径，未对“参考语料”整体作确认，属无法验证的元表述"
+          }
+        ],
+        "label_counts": {
+          "supported": 2,
+          "unsupported": 0,
+          "uncertain": 1
+        },
+        "total_claims": 3,
+        "supported_rate": 0.6667,
+        "unsupported_rate": 0.0,
+        "uncertain_rate": 0.3333,
+        "sample_verdict": "uncertain",
+        "unknown_labels": []
+      }
+    },
+    {
+      "id": "rag12-05",
+      "question": "为什么付款要先票后付？",
+      "answer": "根据【参考语料】，付款需遵循「先票后付」原则的原因如下：  \n1. **防范税务风险**：发票管理须合规，业务应与票据一致，先票后付可避免因票据缺失或不合规导致的税务风险。  \n2. **确保付款合规性**：付款流程为链式下推，需在审批后生成付款单，且无合同费用需通过报销流程处理，先票后付是保障付款合规性的核心要求。  \n\n（依据来源：参考语料中关于发票管理、付款核心原则及流程的描述）\n\n【参考来源】结算 / 付款 / 发票",
+      "sources": [
+        {
+          "text": "收款合同按客户回款结算；付款合同按合同进度付款，先票后付/先款后票以协议约定为准。",
+          "topic": "结算",
+          "source": "57号口径"
+        },
+        {
+          "text": "付款核心原则是先票后付；借款、水电费可预付；无合同费用走报销不挂项目。",
+          "topic": "付款",
+          "source": "50号调研"
+        },
+        {
+          "text": "发票管理须合规，业务应与票据一致，先票后付以防范税务风险；付款前须取得合规发票。",
+          "topic": "发票",
+          "source": "57号口径"
+        },
+        {
+          "text": "付款流程是链式下推：确认应付事务 → 下推付款申请 → 审批后下推生成付款单，不是独立发起。",
+          "topic": "付款",
+          "source": "50号调研"
+        }
+      ],
+      "heuristic": {
+        "heuristic": true,
+        "note": "确定性启发式指标，仅作离线兜底参考，不等价于语义 faithfulness 分数",
+        "answer_sentence_count": 4,
+        "evidence_sentence_count": 8,
+        "sentence_overlap_ratio": 0.25,
+        "answer_numbers": [
+          "1",
+          "2"
+        ],
+        "ungrounded_numbers": [
+          "1",
+          "2"
+        ],
+        "numeric_grounding_rate": 0.0
+      },
+      "status": "judged",
+      "reason": "",
+      "semantic": {
+        "parse_error": null,
+        "claims": [
+          {
+            "claim": "付款需遵循「先票后付」原则",
+            "label": "supported",
+            "reason": "证据2明确付款核心原则是先票后付"
+          },
+          {
+            "claim": "先票后付的原因是防范税务风险",
+            "label": "supported",
+            "reason": "证据3明确先票后付以防范税务风险"
+          },
+          {
+            "claim": "发票管理须合规",
+            "label": "supported",
+            "reason": "证据3明确发票管理须合规"
+          },
+          {
+            "claim": "业务应与票据一致",
+            "label": "supported",
+            "reason": "证据3明确业务应与票据一致"
+          },
+          {
+            "claim": "先票后付可避免因票据缺失或不合规导致的税务风险",
+            "label": "supported",
+            "reason": "证据3支持先票后付防范税务风险并要求付款前取得合规发票"
+          },
+          {
+            "claim": "先票后付能确保付款合规性",
+            "label": "uncertain",
+            "reason": "证据3仅说明发票管理合规和付款前取得合规发票，未明确将确保付款合规性作为先票后付的原因"
+          },
+          {
+            "claim": "付款流程为链式下推",
+            "label": "supported",
+            "reason": "证据4明确付款流程是链式下推"
+          },
+          {
+            "claim": "需在审批后生成付款单",
+            "label": "supported",
+            "reason": "证据4明确审批后下推生成付款单"
+          },
+          {
+            "claim": "无合同费用需通过报销流程处理",
+            "label": "supported",
+            "reason": "证据2明确无合同费用走报销不挂项目"
+          },
+          {
+            "claim": "先票后付是保障付款合规性的核心要求",
+            "label": "uncertain",
+            "reason": "证据2仅称先票后付是付款核心原则，未明确其是保障付款合规性的核心要求"
+          }
+        ],
+        "label_counts": {
+          "supported": 8,
+          "unsupported": 0,
+          "uncertain": 2
+        },
+        "total_claims": 10,
+        "supported_rate": 0.8,
+        "unsupported_rate": 0.0,
+        "uncertain_rate": 0.2,
+        "sample_verdict": "uncertain",
+        "unknown_labels": []
+      }
+    },
+    {
+      "id": "rag12-06",
+      "question": "签证结算的流程规范是什么？",
+      "answer": "根据【参考语料】，签证结算的流程规范如下：  \n1. **签证确认要求**：合同外工程量增减必须办理签证确认，且需经三方确认，未经三方确认的签证不能作为结算依据。  \n2. **结算流程步骤**：  \n   - 收款合同 → 对甲签证确认 → 过程结算 → 最终结算 → 应收结算清单，逐级拉单下推。  \n   - 其中，“对甲签证确认”为签证结算的关键节点，后续需通过过程结算和最终结算完成闭环管理。  \n\n以上依据来自【参考语料】中关于签证确认及收款链路的描述。\n\n【参考来源】签证 / 收款 / 主数据",
+      "sources": [
+        {
+          "text": "合同外工程量增减必须办理签证确认，未经三方确认的签证不能作为结算依据。",
+          "topic": "签证",
+          "source": "57号口径"
+        },
+        {
+          "text": "收款链路：收款合同 → 对甲签证确认 → 过程结算 → 最终结算 → 应收结算清单，逐级拉单下推。",
+          "topic": "收款",
+          "source": "50号调研"
+        },
+        {
+          "text": "结算方式编码：0 现金、1 现金支票、2 转账支票；是否传网银按结算方式配置区分。交通工具编码：01 飞机、02 火车、03 轮船。",
+          "topic": "主数据",
+          "source": "外部素材·基础数据"
+        },
+        {
+          "text": "集采：一个采购合同对应多个项目，采购订单在行项目上分别挂项目；总合同需配虚拟项目，结算须把虚拟项目与具体项目结合，采购口径与财务口径可能不一致。",
+          "topic": "集采",
+          "source": "50号调研"
+        }
+      ],
+      "heuristic": {
+        "heuristic": true,
+        "note": "确定性启发式指标，仅作离线兜底参考，不等价于语义 faithfulness 分数",
+        "answer_sentence_count": 6,
+        "evidence_sentence_count": 7,
+        "sentence_overlap_ratio": 0.3333,
+        "answer_numbers": [
+          "1",
+          "2"
+        ],
+        "ungrounded_numbers": [],
+        "numeric_grounding_rate": 1.0
+      },
+      "status": "judged",
+      "reason": "",
+      "semantic": {
+        "parse_error": null,
+        "claims": [
+          {
+            "claim": "合同外工程量增减必须办理签证确认，且需经三方确认，未经三方确认的签证不能作为结算依据。",
+            "label": "supported",
+            "reason": "证据1明确：合同外工程量增减必须办理签证确认，未经三方确认的签证不能作为结算依据。"
+          },
+          {
+            "claim": "收款合同 → 对甲签证确认 → 过程结算 → 最终结算 → 应收结算清单，逐级拉单下推。",
+            "label": "supported",
+            "reason": "证据2完整列出该收款链路及逐级拉单下推。"
+          },
+          {
+            "claim": "“对甲签证确认”为签证结算的关键节点。",
+            "label": "uncertain",
+            "reason": "证据2仅将该环节列入链路，未明确表述其为“关键节点”。"
+          },
+          {
+            "claim": "对甲签证确认后需通过过程结算和最终结算。",
+            "label": "supported",
+            "reason": "证据2显示“对甲签证确认”之后依次为“过程结算”“最终结算”。"
+          },
+          {
+            "claim": "整个过程可完成闭环管理。",
+            "label": "uncertain",
+            "reason": "证据2未提及“闭环管理”这一表述。"
+          }
+        ],
+        "label_counts": {
+          "supported": 3,
+          "unsupported": 0,
+          "uncertain": 2
+        },
+        "total_claims": 5,
+        "supported_rate": 0.6,
+        "unsupported_rate": 0.0,
+        "uncertain_rate": 0.4,
+        "sample_verdict": "uncertain",
+        "unknown_labels": []
+      }
+    },
+    {
+      "id": "rag12-07",
+      "question": "发票管理有什么规范要求？",
+      "answer": "根据【参考语料】，发票管理的规范要求如下：  \n1. **业务与票据一致性**：发票管理须合规，业务应与票据一致；  \n2. **先票后付原则**：以防范税务风险，付款前须取得合规发票。  \n\n（依据来源：【参考语料】第一段关于发票管理的描述）\n\n【参考来源】发票 / 项目文档 / 项目立项",
+      "sources": [
+        {
+          "text": "发票管理须合规，业务应与票据一致，先票后付以防范税务风险；付款前须取得合规发票。",
+          "topic": "发票",
+          "source": "57号口径"
+        },
+        {
+          "text": "总体概述：项目文档管理是一项重要的知识管理活动。它旨在解决文档的创建、协作、存储、查找和使用过程中产生的混乱、低效与风险问题。通过建立统一、规范的管理体系，确保项目信息的准确性、一致性、可追溯性和安全性，从而提升团队协作效率、保障项目质量、促进知识沉淀与复用，并满足审计与合规性要求。",
+          "topic": "项目文档",
+          "source": "外部素材·项目云手册"
+        },
+        {
+          "text": "项目登记是在项目经理有立项意向，但暂无法确定项目正式立项时间时，可以通过项目登记节点进行项目登记，填写项目基本信息。项目登记的项目可以通过立项申请节点进行二次立项审批。直接立项申请，用于企业内部活动、研发等项目化管理进行立项。维修计划立项，用于企业内部固定资产维修类需要按照项目化管理进行立项。",
+          "topic": "项目立项",
+          "source": "外部素材·项目云手册"
+        },
+        {
+          "text": "(信息)风险事件场景流程说明场景分类四级场景业务流程场景说明项目风险管理风险模型定义管理者、PMO可以根据企业对项目风险的管理要求设置企业风险类别、风险等级、风险应对级别、注册风险业务清单等风险识别企业可以建立自身的风险指标库，通过定义风险指标完善企业对风险识别的定量/定性的监",
+          "topic": "项目风险",
+          "source": "外部素材·项目云手册"
+        }
+      ],
+      "heuristic": {
+        "heuristic": true,
+        "note": "确定性启发式指标，仅作离线兜底参考，不等价于语义 faithfulness 分数",
+        "answer_sentence_count": 4,
+        "evidence_sentence_count": 10,
+        "sentence_overlap_ratio": 0.25,
+        "answer_numbers": [
+          "1",
+          "2"
+        ],
+        "ungrounded_numbers": [
+          "1",
+          "2"
+        ],
+        "numeric_grounding_rate": 0.0
+      },
+      "status": "judged",
+      "reason": "",
+      "semantic": {
+        "parse_error": null,
+        "claims": [
+          {
+            "claim": "发票管理须合规",
+            "label": "supported",
+            "reason": "证据1明确写明“发票管理须合规”。"
+          },
+          {
+            "claim": "业务应与票据一致",
+            "label": "supported",
+            "reason": "证据1明确写明“业务应与票据一致”。"
+          },
+          {
+            "claim": "先票后付原则：以防范税务风险，付款前须取得合规发票",
+            "label": "supported",
+            "reason": "证据1写明“先票后付以防范税务风险；付款前须取得合规发票”。"
+          }
+        ],
+        "label_counts": {
+          "supported": 3,
+          "unsupported": 0,
+          "uncertain": 0
+        },
+        "total_claims": 3,
+        "supported_rate": 1.0,
+        "unsupported_rate": 0.0,
+        "uncertain_rate": 0.0,
+        "sample_verdict": "faithful",
+        "unknown_labels": []
+      }
+    },
+    {
+      "id": "rag12-08",
+      "question": "合同变更了钱怎么算？",
+      "answer": "根据【参考语料】，合同变更金额的计算依据如下：  \n1. **变更金额字段**：在合同台账子表「变更阶段」中，需记录「变更金额」，该字段反映因变更产生的金额调整。  \n2. **变更后合同金额**：主表中「变更后合同金额」字段为变更后的总金额，需根据变更金额与原合同金额计算得出（原合同金额+变更金额）。  \n3. **台账金额联动**：变更后合同金额将影响主表中「合同金额」「项目结算金额」「应付金额」「应收金额」等字段的重新计算，但具体计算逻辑需结合台账其他金额字段及业务实际。  \n\n**依据来源**：参考语料中合同台账主表与子表的字段定义及变更阶段的金额记录要求。\n\n【参考来源】合同台账 / 背景 / 收款",
+      "sources": [
+        {
+          "text": "合同台账主表关键字段：合同编号、立项编号、项目编号、包号、所属企业、合同名称、合同类型、合同金额、合同签订时间、约定起止日期、合同付款方式、项目结算金额、已付金额、应付金额、应付未付金额、已收金额、应收金额、应收未收金额、经办人/部门/单位、合同工期、合同变更次数合计，以及上述金额的元换算与比例字段。",
+          "topic": "合同台账",
+          "source": "外部素材·合同数据字典"
+        },
+        {
+          "text": "合同台账主子表结构：主表为合同基本信息；子表包括变更阶段（变更审批单编号、变更日期、合同是否变更、变更原因/内容、变更金额、变更后合同金额）、相对方名称、验收阶段（验收单位/验收人/验收时间）、付款阶段（款项支付时间、支付金额、付款单据号）、收款阶段（款项收款时间、收款金额、收款单据号）。",
+          "topic": "合同台账",
+          "source": "外部素材·合同数据字典"
+        },
+        {
+          "text": "天晟有线合同编号格式：TSNC-2026-SK-016，即天晟有线+年份+SK（收款/收款合同）+序号。",
+          "topic": "背景",
+          "source": "55号底稿"
+        },
+        {
+          "text": "收款确认由业务部门负责，财务不再承担：出纳录入资金收款确认单 → 按部门推送 → 部门认领 → 业务员确认关联合同更新台账 → 自动回写合同并生成凭证。",
+          "topic": "收款",
+          "source": "50号调研"
+        }
+      ],
+      "heuristic": {
+        "heuristic": true,
+        "note": "确定性启发式指标，仅作离线兜底参考，不等价于语义 faithfulness 分数",
+        "answer_sentence_count": 5,
+        "evidence_sentence_count": 5,
+        "sentence_overlap_ratio": 0.0,
+        "answer_numbers": [
+          "1",
+          "2",
+          "3"
+        ],
+        "ungrounded_numbers": [
+          "1",
+          "2",
+          "3"
+        ],
+        "numeric_grounding_rate": 0.0
+      },
+      "status": "judged",
+      "reason": "",
+      "semantic": {
+        "parse_error": null,
+        "claims": [
+          {
+            "claim": "合同台账子表「变更阶段」中需记录「变更金额」字段。",
+            "label": "supported",
+            "reason": "证据2列明变更阶段子表包含「变更金额」字段。"
+          },
+          {
+            "claim": "「变更金额」字段反映因变更产生的金额调整。",
+            "label": "supported",
+            "reason": "证据2在变更阶段下列出「变更金额」，字段名与变更金额调整对应。"
+          },
+          {
+            "claim": "主表中存在「变更后合同金额」字段。",
+            "label": "unsupported",
+            "reason": "证据2显示「变更后合同金额」在变更阶段子表中；证据1的主表关键字段未列该字段。"
+          },
+          {
+            "claim": "「变更后合同金额」字段为变更后的总金额。",
+            "label": "uncertain",
+            "reason": "证据2仅列出字段名，未定义其为“总金额”。"
+          },
+          {
+            "claim": "变更后合同金额需根据变更金额与原合同金额计算得出（原合同金额+变更金额）。",
+            "label": "unsupported",
+            "reason": "证据未提供任何计算公式或由变更金额与原合同金额相加的规则。"
+          },
+          {
+            "claim": "变更后合同金额将影响主表中「合同金额」「项目结算金额」「应付金额」「应收金额」等字段的重新计算。",
+            "label": "unsupported",
+            "reason": "证据仅列出台账字段，未说明变更后合同金额会触发上述字段重新计算。"
+          },
+          {
+            "claim": "具体计算逻辑需结合台账其他金额字段及业务实际。",
+            "label": "unsupported",
+            "reason": "证据未提及具体计算逻辑或与业务实际结合的要求。"
+          }
+        ],
+        "label_counts": {
+          "supported": 2,
+          "unsupported": 4,
+          "uncertain": 1
+        },
+        "total_claims": 7,
+        "supported_rate": 0.2857,
+        "unsupported_rate": 0.5714,
+        "uncertain_rate": 0.1429,
+        "sample_verdict": "unfaithful",
+        "unknown_labels": []
+      }
+    },
+    {
+      "id": "rag12-09",
+      "question": "甲方拖着不确认工程量怎么办？",
+      "answer": "制度库中没有找到与该问题相关的依据，我不做猜测。",
+      "sources": [],
+      "heuristic": {
+        "heuristic": true,
+        "note": "确定性启发式指标，仅作离线兜底参考，不等价于语义 faithfulness 分数",
+        "answer_sentence_count": 1,
+        "evidence_sentence_count": 0,
+        "sentence_overlap_ratio": 0.0,
+        "answer_numbers": [],
+        "ungrounded_numbers": [],
+        "numeric_grounding_rate": null
+      },
+      "status": "judged",
+      "reason": "",
+      "semantic": {
+        "parse_error": null,
+        "claims": [
+          {
+            "claim": "制度库中没有找到与该问题相关的依据",
+            "label": "uncertain",
+            "reason": "证据片段为空，无法核实制度库检索情况；该断言属对检索过程的陈述，无证据可确认支持或不支持"
+          }
+        ],
+        "label_counts": {
+          "supported": 0,
+          "unsupported": 0,
+          "uncertain": 1
+        },
+        "total_claims": 1,
+        "supported_rate": 0.0,
+        "unsupported_rate": 0.0,
+        "uncertain_rate": 1.0,
+        "sample_verdict": "uncertain",
+        "unknown_labels": []
+      }
+    },
+    {
+      "id": "rag12-10",
+      "question": "哪些付款必须领导签字才能走？",
+      "answer": "根据【参考语料】，以下付款需领导签字审批：  \n1. **投资性支出**：需分管领导→总经理→董事长签字（三级审批）。  \n2. **融资性支出**：需分管领导→总经理→董事长签字（三级审批），其中还本付息支出仅至总经理。  \n3. **经营性支出**：  \n   - 金额≤50万元：分管领导→总经理签字（二级审批）；  \n   - 金额＞50万元：需再加董事长签字（三级审批）。  \n\n**依据**：参考语料中明确区分了不同支出类型的审批层级及金额阈值，领导签字为审批流程的必要环节。\n\n【参考来源】签证 / 审批流 / 发票",
+      "sources": [
+        {
+          "text": "合同外工程量增减必须办理签证确认，未经三方确认的签证不能作为结算依据。",
+          "topic": "签证",
+          "source": "57号口径"
+        },
+        {
+          "text": "报销审批按支出类型分级：投资性支出走分管领导→总经理→董事长；融资性支出走分管领导→总经理→董事长（还本付息支出到总经理）；经营性支出金额小于等于 50 万元走分管领导→总经理，金额大于 50 万元须再加董事长审批。",
+          "topic": "审批流",
+          "source": "外部素材·审批流"
+        },
+        {
+          "text": "发票管理须合规，业务应与票据一致，先票后付以防范税务风险；付款前须取得合规发票。",
+          "topic": "发票",
+          "source": "57号口径"
+        },
+        {
+          "text": "付款流程是链式下推：确认应付事务 → 下推付款申请 → 审批后下推生成付款单，不是独立发起。",
+          "topic": "付款",
+          "source": "50号调研"
+        }
+      ],
+      "heuristic": {
+        "heuristic": true,
+        "note": "确定性启发式指标，仅作离线兜底参考，不等价于语义 faithfulness 分数",
+        "answer_sentence_count": 7,
+        "evidence_sentence_count": 7,
+        "sentence_overlap_ratio": 0.7143,
+        "answer_numbers": [
+          "1",
+          "2",
+          "3",
+          "50"
+        ],
+        "ungrounded_numbers": [
+          "1",
+          "2",
+          "3"
+        ],
+        "numeric_grounding_rate": 0.25
+      },
+      "status": "judged",
+      "reason": "",
+      "semantic": {
+        "parse_error": null,
+        "claims": [
+          {
+            "claim": "投资性支出需分管领导→总经理→董事长签字（三级审批）",
+            "label": "supported",
+            "reason": "证据2明确：投资性支出走分管领导→总经理→董事长。"
+          },
+          {
+            "claim": "融资性支出需分管领导→总经理→董事长签字（三级审批）",
+            "label": "supported",
+            "reason": "证据2明确：融资性支出走分管领导→总经理→董事长。"
+          },
+          {
+            "claim": "其中还本付息支出仅至总经理",
+            "label": "supported",
+            "reason": "证据2明确：还本付息支出到总经理。"
+          },
+          {
+            "claim": "经营性支出金额≤50万元：分管领导→总经理签字（二级审批）",
+            "label": "supported",
+            "reason": "证据2明确：经营性支出金额小于等于50万元走分管领导→总经理。"
+          },
+          {
+            "claim": "经营性支出金额＞50万元：需再加董事长签字（三级审批）",
+            "label": "supported",
+            "reason": "证据2明确：经营性支出金额大于50万元须再加董事长审批。"
+          },
+          {
+            "claim": "参考语料中明确区分了不同支出类型的审批层级及金额阈值",
+            "label": "supported",
+            "reason": "证据2按支出类型和金额阈值区分了审批层级。"
+          },
+          {
+            "claim": "领导签字为审批流程的必要环节",
+            "label": "supported",
+            "reason": "证据2的审批流列出了各支出类型必经的各级领导审批环节。"
+          }
+        ],
+        "label_counts": {
+          "supported": 7,
+          "unsupported": 0,
+          "uncertain": 0
+        },
+        "total_claims": 7,
+        "supported_rate": 1.0,
+        "unsupported_rate": 0.0,
+        "uncertain_rate": 0.0,
+        "sample_verdict": "faithful",
+        "unknown_labels": []
+      }
+    },
+    {
+      "id": "rag12-11",
+      "question": "怎么防止对方虚开发票？",
+      "answer": "根据【参考语料】，防止对方虚开发票的措施包括：  \n1. **确保业务与票据一致**：发票内容必须与实际业务相符，避免虚开发票行为。  \n2. **执行“先票后付”原则**：付款前须取得合规发票，防止因发票不合规导致的税务风险。  \n3. **严格审核发票合规性**：付款前需确认发票是否符合税务规定，确保发票的真实性与合法性。  \n\n以上依据均来自【参考语料】中关于发票管理的合规要求。\n\n【参考来源】发票 / 合同台账 / 项目预算",
+      "sources": [
+        {
+          "text": "发票管理须合规，业务应与票据一致，先票后付以防范税务风险；付款前须取得合规发票。",
+          "topic": "发票",
+          "source": "57号口径"
+        },
+        {
+          "text": "合同台账主子表结构：主表为合同基本信息；子表包括变更阶段（变更审批单编号、变更日期、合同是否变更、变更原因/内容、变更金额、变更后合同金额）、相对方名称、验收阶段（验收单位/验收人/验收时间）、付款阶段（款项支付时间、支付金额、付款单据号）、收款阶段（款项收款时间、收款金额、收款单据号）。",
+          "topic": "合同台账",
+          "source": "外部素材·合同数据字典"
+        },
+        {
+          "text": "项目预算业务场景：•活动策划类项目，通过预算管控项目成本。如：举办一场新品发布会、马拉松等活动。•产品开发或技术研发类项目，通过预算管控项目成本。如：AI智能体专项技术研究。•工程建设类项目，通过预算管控项目成本。如：盖一栋数智化体验馆。",
+          "topic": "项目预算",
+          "source": "外部素材·项目云手册"
+        },
+        {
+          "text": "资产卡片转固定资产。资产建卡成功后，会回写资产建卡原值和已建卡数量。某个采购订单或者某项目产出物转资产后，不可以在项目产出物再次转固定资产（防止出现重复转固情况）。4项目转资调整支持依据采购订单的变更金额做转资调整。支持对项目产出物的价值做转资调整。",
+          "topic": "项目收尾",
+          "source": "外部素材·项目云手册"
+        }
+      ],
+      "heuristic": {
+        "heuristic": true,
+        "note": "确定性启发式指标，仅作离线兜底参考，不等价于语义 faithfulness 分数",
+        "answer_sentence_count": 5,
+        "evidence_sentence_count": 15,
+        "sentence_overlap_ratio": 0.0,
+        "answer_numbers": [
+          "1",
+          "2",
+          "3"
+        ],
+        "ungrounded_numbers": [
+          "1",
+          "2",
+          "3"
+        ],
+        "numeric_grounding_rate": 0.0
+      },
+      "status": "judged",
+      "reason": "",
+      "semantic": {
+        "parse_error": null,
+        "claims": [
+          {
+            "claim": "确保业务与票据一致。",
+            "label": "supported",
+            "reason": "证据1明确要求业务应与票据一致。"
+          },
+          {
+            "claim": "发票内容必须与实际业务相符。",
+            "label": "supported",
+            "reason": "证据1“业务应与票据一致”的等价表述。"
+          },
+          {
+            "claim": "避免虚开发票行为。",
+            "label": "uncertain",
+            "reason": "证据1要求业务与票据一致、发票管理合规，但未直接提及“虚开发票”。"
+          },
+          {
+            "claim": "执行“先票后付”原则。",
+            "label": "supported",
+            "reason": "证据1明确写明“先票后付以防范税务风险”。"
+          },
+          {
+            "claim": "付款前须取得合规发票。",
+            "label": "supported",
+            "reason": "证据1明确写明“付款前须取得合规发票”。"
+          },
+          {
+            "claim": "防止因发票不合规导致的税务风险。",
+            "label": "supported",
+            "reason": "证据1“先票后付以防范税务风险”及相关合规要求支持该表述。"
+          },
+          {
+            "claim": "严格审核发票合规性。",
+            "label": "uncertain",
+            "reason": "证据1仅要求取得合规发票及发票管理合规，未明确“严格审核”程序。"
+          },
+          {
+            "claim": "付款前需确认发票是否符合税务规定。",
+            "label": "uncertain",
+            "reason": "证据1支持付款前取得合规发票，但未明确要求确认是否符合税务规定。"
+          },
+          {
+            "claim": "确保发票的真实性。",
+            "label": "unsupported",
+            "reason": "证据1未提及发票真实性审核。"
+          },
+          {
+            "claim": "确保发票的合法性。",
+            "label": "supported",
+            "reason": "证据1要求发票管理须合规、付款前取得合规发票。"
+          }
+        ],
+        "label_counts": {
+          "supported": 6,
+          "unsupported": 1,
+          "uncertain": 3
+        },
+        "total_claims": 10,
+        "supported_rate": 0.6,
+        "unsupported_rate": 0.1,
+        "uncertain_rate": 0.3,
+        "sample_verdict": "unfaithful",
+        "unknown_labels": []
+      }
+    },
+    {
+      "id": "rag12-12",
+      "question": "为什么总价对不上不含税的数？",
+      "answer": "根据【参考语料】，总价与不含税数不一致的原因可能涉及以下业务规则：  \n1. **价税分离计算规则**：服务交付中存在“无税优先”和“含税优先”两种价格标识规则。若采用“无税优先”规则，总价需基于不含税价款计算税金后得出，可能导致总价与不含税数存在差异（如合同税金=不含税价款×适用税率）。  \n2. **税费计算方式**：合同税金按不含税价款×增值税税率计算，而印花税按合同金额/不含税价款×对应税率（如0.1%）。若总价包含税金，而不含税数仅指税前金额，则两者必然存在差异。  \n3. **数据汇总口径**：项目成本核算与结转需区分收入与成本等视角，若总价包含税金及附加费用，而不含税数仅指基础金额，可能导致数值不匹配。  \n\n以上依据均来自【参考语料】中关于价税分离、税费计算及数据汇总的业务规则描述。\n\n【参考来源】税金 / 项目分析 / 项目进度",
+      "sources": [
+        {
+          "text": "合同税金 = 不含税价款 × 适用税率（增值税）；印花税按合同金额/不含税价款乘以对应税率（如0.1%=0.0010）交纳。",
+          "topic": "税金",
+          "source": "57号口径"
+        },
+        {
+          "text": "订、收付执行、开票与收票、项目状态、项目预算、项目材料领用、项目工时、项目成本核算与结转等视角实时汇总数据总体概述：在项目从立项到收尾的全生命周期中，围绕“项目”这个主题汇集了进度、预算、人工与物资、收入与成本等多视角的数据。项目分析将这些种类繁多的数据通过抽象不同视角的数据指标按业务口径、管控要求等方式以图、表等格式呈现给项目管理用户。",
+          "topic": "项目分析",
+          "source": "外部素材·项目云手册"
+        },
+        {
+          "text": "11、服务交付扩展“无税优先”价税分离计算规则：服务交付增加价格标识“无税优先、含税优先”，字段值通过转单规则从销售订单行带入，支持无税优先价税分离计算规则。如服务交付明细物料行上价格标识值为空，则默认为含税优先的规则。12、服务交付明细行支持复制拆分行：服务交付支持明细行物料复制拆分成多行，不同行可",
+          "topic": "项目进度",
+          "source": "外部素材·项目云手册"
+        }
+      ],
+      "heuristic": {
+        "heuristic": true,
+        "note": "确定性启发式指标，仅作离线兜底参考，不等价于语义 faithfulness 分数",
+        "answer_sentence_count": 7,
+        "evidence_sentence_count": 7,
+        "sentence_overlap_ratio": 0.1429,
+        "answer_numbers": [
+          "1",
+          "2",
+          "0.1",
+          "3"
+        ],
+        "ungrounded_numbers": [
+          "1",
+          "2",
+          "3"
+        ],
+        "numeric_grounding_rate": 0.25
+      },
+      "status": "judged",
+      "reason": "",
+      "semantic": {
+        "parse_error": null,
+        "claims": [
+          {
+            "claim": "服务交付中存在“无税优先”和“含税优先”两种价格标识规则",
+            "label": "supported",
+            "reason": "证据3明确提到服务交付增加价格标识“无税优先、含税优先”及对应价税分离规则"
+          },
+          {
+            "claim": "若采用“无税优先”规则，总价需基于不含税价款计算税金后得出",
+            "label": "uncertain",
+            "reason": "证据3仅说明存在无税优先价税分离规则，未说明总价如何计算；证据1仅给出合同税金公式，未直接说明总价计算路径"
+          },
+          {
+            "claim": "合同税金=不含税价款×适用税率",
+            "label": "supported",
+            "reason": "证据1原文“合同税金 = 不含税价款 × 适用税率（增值税）”"
+          },
+          {
+            "claim": "印花税按合同金额/不含税价款×对应税率（如0.1%）",
+            "label": "supported",
+            "reason": "证据1原文表述一致"
+          },
+          {
+            "claim": "若总价包含税金，而不含税数仅指税前金额，则两者必然存在差异",
+            "label": "uncertain",
+            "reason": "证据1仅给出税金计算公式，未明确说明总价包含税金或总价与不含税价的构成关系"
+          },
+          {
+            "claim": "项目成本核算与结转需区分收入与成本等视角",
+            "label": "supported",
+            "reason": "证据2提到项目成本核算与结转，并称汇集了收入与成本等多视角数据"
+          },
+          {
+            "claim": "若总价包含税金及附加费用，而不含税数仅指基础金额，可能导致数值不匹配",
+            "label": "uncertain",
+            "reason": "证据中未出现“附加费用”概念，也未说明总价构成与不含税数的对应关系"
+          },
+          {
+            "claim": "以上依据均来自参考语料中关于价税分离、税费计算及数据汇总的业务规则描述",
+            "label": "uncertain",
+            "reason": "属来源归属说明，且其中部分内容（如附加费用、必然差异）在证据中无对应依据"
+          }
+        ],
+        "label_counts": {
+          "supported": 4,
+          "unsupported": 0,
+          "uncertain": 4
+        },
+        "total_claims": 8,
+        "supported_rate": 0.5,
+        "unsupported_rate": 0.0,
+        "uncertain_rate": 0.5,
+        "sample_verdict": "uncertain",
+        "unknown_labels": []
+      }
+    }
+  ]
+}

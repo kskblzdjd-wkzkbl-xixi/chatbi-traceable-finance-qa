@@ -339,10 +339,35 @@ def _build_llm():
     return ChatOllama(model=MODEL, base_url=OLLAMA, temperature=0.1, client_kwargs={'timeout': 180.0})
 
 
-llm = _build_llm()
 class Intent(TypedDict):
     intent: Literal['sql','rag','chat']
-intent_llm =llm.with_structured_output(Intent)
+
+
+# ---- 懒加载：import graph 时不再创建 LLM 客户端 / Embedding / 加载向量库，首次实际用到才初始化 ----
+# 仍支持模块属性访问（graph.llm / graph.rag_chain / graph.store 等）与测试 monkeypatch.setattr。
+_LAZY_LOCK = threading.RLock()
+
+
+def _get_llm():
+    obj = globals().get('llm')
+    if obj is None:
+        with _LAZY_LOCK:
+            obj = globals().get('llm')
+            if obj is None:
+                obj = _build_llm()
+                globals()['llm'] = obj
+    return obj
+
+
+def _get_intent_llm():
+    obj = globals().get('intent_llm')
+    if obj is None:
+        with _LAZY_LOCK:
+            obj = globals().get('intent_llm')
+            if obj is None:
+                obj = _get_llm().with_structured_output(Intent)
+                globals()['intent_llm'] = obj
+    return obj
 sql_examples = [
     {"q":"二季度服务类收款合同有多少个？",
      "a":"SELECT COUNT(*) FROM contract_tb WHERE source_month='2026Q2' AND contract_type='服务' "},
@@ -478,7 +503,17 @@ gen_sql_prompt = ChatPromptTemplate.from_messages([
     few_shot,                                            # few-shot 块整体注入
     ('human', '{history_block}{slots_block}\n问题:{question}\n{retry_note}答：'),
 ])
-gen_sql_chain = gen_sql_prompt | llm | StrOutputParser()
+def _get_gen_sql_chain():
+    obj = globals().get('gen_sql_chain')
+    if obj is None:
+        with _LAZY_LOCK:
+            obj = globals().get('gen_sql_chain')
+            if obj is None:
+                obj = gen_sql_prompt | _get_llm() | StrOutputParser()
+                globals()['gen_sql_chain'] = obj
+    return obj
+
+
 rag_prompt = ChatPromptTemplate.from_messages([
     ('system', """你是一位企业财务制度专家。严格基于以下真实业务口径回答问题，回答需专业、分条：
 - 以【参考语料】为唯一依据作答，不要编造语料之外的具体规定、数字或流程。
@@ -489,23 +524,75 @@ rag_prompt = ChatPromptTemplate.from_messages([
 {context}"""),
     ('human', '{history_block}问题：{question}\n'),
 ])
-rag_chain = rag_prompt | llm | StrOutputParser()
-embeddings = settings.make_embeddings()  # Embedding 适配层：Ollama / Xinference / OpenAI 兼容接口
-# 向量库适配层：auto 优先 Qdrant（本地持久化），不可用时回退 FAISS 基线；两者都没有则 BM25 保底
-import vector_store
-try:
-    VECTOR_BACKEND = vector_store.resolve_backend(settings.RAG_INDEX_DIR)
-    store = vector_store.load_store(settings.RAG_INDEX_DIR, embeddings, backend=VECTOR_BACKEND)
-    VECTOR_OK = True
-except Exception:
-    store = None
-    VECTOR_BACKEND = ''
-    VECTOR_OK = False
-chat_chain = (
-    ChatPromptTemplate.from_template('你是财务智能助手，简短友好回答。涉及具体金额/合同/项目数据时不要编造数字，可直接引导用户提出数据查询问题。\n{history_block}问题：{question}')
-    | llm
-    | StrOutputParser()
-    )
+def _get_rag_chain():
+    obj = globals().get('rag_chain')
+    if obj is None:
+        with _LAZY_LOCK:
+            obj = globals().get('rag_chain')
+            if obj is None:
+                obj = rag_prompt | _get_llm() | StrOutputParser()
+                globals()['rag_chain'] = obj
+    return obj
+
+
+_VECTOR_LOCK = threading.RLock()
+_VECTOR_READY = False
+
+
+def _get_embeddings():
+    """Embedding 适配层（Ollama / Xinference / OpenAI 兼容接口），首次检索/建索引时再创建"""
+    obj = globals().get('embeddings')
+    if obj is None:
+        with _VECTOR_LOCK:
+            obj = globals().get('embeddings')
+            if obj is None:
+                obj = settings.make_embeddings()
+                globals()['embeddings'] = obj
+    return obj
+
+
+def _ensure_vector_store():
+    """首次检索时加载向量库：auto 优先 Qdrant（本地持久化），不可用时回退 FAISS；都失败则 BM25 保底"""
+    global _VECTOR_READY
+    if _VECTOR_READY:
+        return
+    with _VECTOR_LOCK:
+        if _VECTOR_READY:
+            return
+        import vector_store
+        st, backend = None, ''
+        try:
+            embeddings_obj = _get_embeddings()
+            backend = vector_store.resolve_backend(settings.RAG_INDEX_DIR)
+            st = vector_store.load_store(settings.RAG_INDEX_DIR, embeddings_obj, backend=backend)
+        except Exception:
+            st, backend = None, ''
+        globals()['store'] = st
+        globals()['VECTOR_BACKEND'] = backend
+        globals()['VECTOR_OK'] = st is not None
+        _VECTOR_READY = True
+
+
+def _vector_state():
+    """返回 (VECTOR_OK, store)；显式 monkeypatch 的 VECTOR_OK/store 优先，否则触发懒加载"""
+    if 'VECTOR_OK' not in globals():
+        _ensure_vector_store()
+    return bool(globals().get('VECTOR_OK')), globals().get('store')
+
+
+chat_chain_prompt = ChatPromptTemplate.from_template(
+    '你是财务智能助手，简短友好回答。涉及具体金额/合同/项目数据时不要编造数字，可直接引导用户提出数据查询问题。\n{history_block}问题：{question}')
+
+
+def _get_chat_chain():
+    obj = globals().get('chat_chain')
+    if obj is None:
+        with _LAZY_LOCK:
+            obj = globals().get('chat_chain')
+            if obj is None:
+                obj = chat_chain_prompt | _get_llm() | StrOutputParser()
+                globals()['chat_chain'] = obj
+    return obj
 
 _FIN_KEYWORDS_SQL = ['金额','税额','合同','已付','未付','税率','税','项目','合计','多少','累计','收入','成本','资产','负债','本月','本年','报表','汇总']
 _FIN_KEYWORDS_RAG = ['签证','结算','确认','规则','流程','办法','制度','口径','区别','为什么','如何','要求','审批','依据','规范','发票','指标','哪些','报告','健康度','看什么','包含','构成']
@@ -727,7 +814,7 @@ def _classify_intent(q: str) -> str:
     if _is_obvious_chat(q):
         return 'chat'
     try:
-        o = intent_llm.invoke(
+        o = _get_intent_llm().invoke(
             f"你是财务问答系统的意图分类器，判断用户问题走哪条路：\n"
             f"- sql  : 查具体数据/金额/汇总/查询类（如合同金额、税额、已付款、三表数字）\n"
             f"- rag  : 问制度/规则/流程/口径类（如签证确认、结算规则、报表口径、差旅报销/费用标准/审批规定）；"
@@ -990,9 +1077,10 @@ def _hybrid_search(q: str, k: int = 4):
     """向量 topN + BM25 topN → RRF 融合（按问句领域加权）→ [(text, meta, rrf_score)]"""
     want = _query_domain(q)
     vec_rank = []
-    if VECTOR_OK and store is not None:
+    vector_ok, vec_store = _vector_state()
+    if vector_ok and vec_store is not None:
         try:
-            docs = store.similarity_search(q, k=max(k * 2, 8))
+            docs = vec_store.similarity_search(q, k=max(k * 2, 8))
             vec_rank = [(d.page_content, {'source': (d.metadata or {}).get('source', ''),
                                           'topic': (d.metadata or {}).get('topic', ''),
                                           'domain': (d.metadata or {}).get('domain', '')}) for d in docs]
@@ -1030,7 +1118,8 @@ def _rewrite_for_retrieval(state: FinanceState) -> str:
 def retrieve(q: str, k: int = None) -> list:
     """检索两阶段：混合召回（向量+BM25→RRF）+ 领域加权 → 轻量重排（reranker.rerank）"""
     k = k or RAG_TOP_K
-    if not (VECTOR_OK or _bm25 is not None):
+    vector_ok, _ = _vector_state()
+    if not (vector_ok or _bm25 is not None):
         return []
     cand = _hybrid_search(q, k=max(k * 2, 8))
     try:
@@ -1110,8 +1199,8 @@ def rag_answer(state:FinanceState) -> dict:
     if hits:
         try:
             context = '\n'.join(t for t, _, _ in hits)
-            ans = rag_chain.invoke({'history_block': _history_block(state),
-                                    'question': q, 'context': context})
+            ans = _get_rag_chain().invoke({'history_block': _history_block(state),
+                                           'question': q, 'context': context})
             topics = []
             for _, meta, _ in hits:
                 tp = meta.get('topic') or meta.get('source') or ''
@@ -1164,7 +1253,7 @@ def gen_sql(state:FinanceState) -> dict:
         retry_note = f'上次校验失败，错误：{prev_err}。重新输出正确的 SQL。\n'
     selected_tables = schema_index.select_tables(q)
     try:
-        sql = gen_sql_chain.invoke({
+        sql = _get_gen_sql_chain().invoke({
             'history_block': _history_block(state),
             'slots_block': _slots_block(state, selected_tables),
             'question':q,
@@ -1345,7 +1434,7 @@ def sql_fail(state: FinanceState) -> dict:
 def chat_reply(state:FinanceState) -> dict:
     q = state['question']
     try:
-        ans = chat_chain.invoke({'history_block': _history_block(state),'question': q})
+        ans = _get_chat_chain().invoke({'history_block': _history_block(state),'question': q})
     except Exception:
         ans = '你好！我是财务智能助手，可帮你查询合同/收付款/财务三表数据或了解制度口径。'
     return {'answer': clamp(ans),'source':'闲聊', 'sql': '', **_turn_record(state, ans)}
@@ -1395,6 +1484,26 @@ def _make_checkpointer():
         return SqliteSaver(conn)
     except Exception:
         return MemorySaver()
+_LAZY_ATTRS = {
+    'llm': _get_llm,
+    'intent_llm': _get_intent_llm,
+    'gen_sql_chain': _get_gen_sql_chain,
+    'rag_chain': _get_rag_chain,
+    'chat_chain': _get_chat_chain,
+    'embeddings': _get_embeddings,
+}
+
+
+def __getattr__(name):
+    """模块属性兼容：首次访问 graph.llm / graph.rag_chain / graph.store / graph.VECTOR_OK 时才初始化"""
+    if name in _LAZY_ATTRS:
+        return _LAZY_ATTRS[name]()
+    if name in ('store', 'VECTOR_OK', 'VECTOR_BACKEND'):
+        _ensure_vector_store()
+        return globals()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 if __name__ == '__main__':
     app = build_graph()
     app.get_graph().print_ascii()

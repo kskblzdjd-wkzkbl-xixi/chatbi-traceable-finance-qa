@@ -6,7 +6,7 @@
 >
 > **3 个硬指标**（仓库已有实测，不重新吹大）：
 > 1. **答案准确率**：开发集 **96.7%（87/90）** / 留出集 **91.7%（22/24）**（118 题分层评估，qwen3:8b + 真实 MySQL；留出集三轮同为 22/24）。
-> 2. **测试**：pytest 单测 **497 项** / 58 个测试文件（本机实测 496 passed / 1 skipped，跳过项需外部 MySQL 开关）。
+> 2. **测试**：pytest 单测 **498 项** / 58 个测试文件（本机实测 497 passed / 1 skipped，跳过项需外部 MySQL 开关）。
 > 3. **并发边界**：本地闭环历史 **20 并发 7/20 done（35%）**；2026-12-23 单 Agent 路径重测 **20 并发 20/20 done**（e2e P50 85.1s / P95 151.9s，单 worker 串行排队；多 Agent 深审模式仍慢，50 并发未重跑；不是生产高可用）。
 >
 > **1 个真实端到端演示入口**：`.\start-chatbi.ps1` → 打开 `http://127.0.0.1:8000`；完整验收路径与证据见 [本地闭环验收](docs/deploy_acceptance_local_ollama_xinference.md) 与 [P0 场景实测](eval_reports/deploy_acceptance/user_usage_scenarios_20261222/isolation_runs_20261223/P0_ISOLATION_RESULTS.md)。（仓库暂未附录屏文件。）
@@ -166,7 +166,7 @@ Spark SQL 离线分析（spark_analytics.py，独立脚本不在在线请求链�
 - **澄清节点**：`sql` 意图下「既无时间、又无对象」的泛问（如"付了多少钱？"）→ 反问补齐时间范围/对象，不硬猜
 - **多轮对话记忆（持久化）**：LangGraph Checkpointer = `SqliteSaver`（重启不丢）+ `history` Reducer（问题+意图+答案摘要）+ 轻量实体槽位（季度/合同类型/公司/报表月份），对"那施工类呢"式追问做显式指代消解；追问意图漂移用确定性规则兜底
 - **多用户并发（排队不雪崩）**：`POST /api/chat` 立即返回 `job_id`（提交/轮询分离，避开网关 ~100s 超时被动断连），后端默认**单 worker 串行队列**执行（本地 Ollama 单实例不被并发抢崩）；部署升级支持 `CHATBI_STATE_BACKEND=mysql` + 进程内多 worker 池（`CHATBI_WORKERS`，租约/心跳/崩溃回收，已离线单测并完成真实 MySQL 与 vLLM 联合验收），前端轮询 `/api/job/{id}` 显示排队位次 + 预计等待（`eta_s` 基于最近 20 个任务平均耗时）；同 session 防重（429）、全局队列上限默认 30（满 503 且前端自动等 5s 重试；2026-12-23 已修复 SQLite/MySQL 入队的 TOCTOU 竞态：槽位检查与占位在同一临界区，见 `tests/test_p0_queue_rbac_endpoints.py`）、审批类问题在 classify 直接短路进确定性规则引擎（不调 LLM，毫秒级）、可选访问口令、前端轮询容错
-- **工程化底座**：任务/审计/反馈/审核队列落状态库（默认 SQLite WAL；`CHATBI_STATE_BACKEND=mysql` 切 MySQL 共享表；`auth.py` 身份令牌/反代头绑定）；`scripts/deploy_smoke.py` 与 `scripts/load_test.py` 提供部署冒烟/并发压测脚本；结构化 JSON 日志（含 request_id）；`/api/health` 依赖探活 + `/api/metrics`；pytest 单测 **497 项**（58 个测试文件）+ GitHub Actions CI；Dockerfile + docker-compose 一键起
+- **工程化底座**：任务/审计/反馈/审核队列落状态库（默认 SQLite WAL；`CHATBI_STATE_BACKEND=mysql` 切 MySQL 共享表；`auth.py` 身份令牌/反代头绑定）；`scripts/deploy_smoke.py` 与 `scripts/load_test.py` 提供部署冒烟/并发压测脚本；结构化 JSON 日志（含 request_id）；`/api/health` 依赖探活 + `/api/metrics`；pytest 单测 **498 项**（58 个测试文件）+ GitHub Actions CI；Dockerfile + docker-compose 一键起
 - **数据与知识持续更新（版本联动，不静默漂移）**：`finance_rules.py` 统一数据清洗/标注/口径规则源；`scripts/update_data_pipeline.py` 批次 sha256 diff + 版本联动台账（默认 dry-run，`--apply` 幂等）；`rag_policy.py` + `scripts/check_rag_ingest.py` 管来源白名单/单块长度/top-k 预算/语料变更→相关评测题；`scripts/update_kb.py` 知识库更新工作流（dry-run 预估 full/incremental/noop、备份、探针、失败自动回滚、history）；`knowledge_assets/asset_manifest.json` 资产指纹校验（损坏可检出，`--update` 修复）
 - **独立答题模型评测（不自问自答、不自我验证）**：`scripts/run_public_answer_eval.py` 对公开固定评测集（51 题，文本/数值/空值/布尔）——固定题面 + `source_records` 白名单输入（不泄露 truth / rubric / evidence）交给独立答题模型（qwen3:4b）作答 → 确定性规则判分 → 另一独立模型（qwen3:8b，强制 solver≠reviewer）盲评 + canary 检查 → JSONL 可恢复落盘与分来源/题型/陷阱统计；dry-run/fake 只算链路演练，报告明确标注 `independent_answer_eval_not_human_gold`
 - **可观测性（P0 增强）**：`/metrics` 输出 **Prometheus 文本格式**（手写实现，不引入 `prometheus_client` 依赖）——`chatbi_jobs_total` / `chatbi_jobs_failed_total` / `chatbi_queue_depth` / `chatbi_request_duration_seconds`（summary：`_count`/`_sum`）/ `chatbi_llm_calls_total` / `chatbi_sql_rejected_total`，另附运行时长与当前告警数；`alerting.py` 用**纯函数**实现 3 条阈值规则（队列深度 > 20 / 单请求耗时 > 60s / 失败率 > 20%，样本 < 5 不判失败率），命中结果同时出现在 `/api/metrics` 的 `alerts` 字段
@@ -277,7 +277,7 @@ OPENAI_MODEL=deepseek-flash           # DeepSeek Flash 1214
 ### 6. 测试与评估
 
 ```bash
-python -m pytest -q        # 单测 497 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控告警/RBAC/变更/调度/口径/幻觉防线/人工确认与别名/领域 schema/数据更新/RAG 边界/Qdrant 与更新工作流/独立答题评测/公开 ADS 湖仓与问答映射/多 Agent 监督闭环/RAG 新知识块/评测版本绑定/P0 并发与 RBAC 回归）
+python -m pytest -q        # 单测 498 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控告警/RBAC/变更/调度/口径/幻觉防线/人工确认与别名/领域 schema/数据更新/RAG 边界/Qdrant 与更新工作流/独立答题评测/公开 ADS 湖仓与问答映射/多 Agent 监督闭环/RAG 新知识块/评测版本绑定/P0 并发与 RBAC 回归）
 python eval_harness.py     # 一键回归：pytest + 15 个评估/自检步骤（共 16 步）→ reports/eval_summary.txt
 ```
 
@@ -347,7 +347,7 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 - **RBAC AST 化**：`security.py` 用 `sqlglot` 重写 `apply_row_scope`/`referenced_tables`，解析失败/多语句/非只读/越权表 fail-closed；finance 角色无论 SQL 是否出现 `dept` 字符串、别名或已有 `dept` 条件，都被强制追加本部门条件；多表/JOIN 用 AND，子查询/派生表/CTE 逐作用域覆盖；`/api/table_sample`、`/api/query_rows` 已补表级权限 + 行级过滤（认证开启时角色/部门只取自身份）。
 - **多 Agent 诚实化与性能**：`run_reviewers` 改为 `ThreadPoolExecutor` 并发且保持输入顺序；`build_llm` 进程内缓存复用；新增 `MULTI_AGENT_LLM_TIMEOUT_S`（默认 60s）与轻量熔断环境变量；把“回炉重查”统一改称**多轮复审**（`review_mode="re_review_only"`，不重检索/不重生成/不重执行 SQL），不再宣称不存在的行为。
 - **细节修复**：RAG 明确拒答时不再追加【参考来源】、清空命中语料卡片；`/api/health` 在多 Agent 开启且配置外部 Key 时增加 `external_llm` 探活；修正合成报表比率类科目量级（资产负债率由脏值改为合理值 43.94，`eval_set.py` 锚点同步；历史评测报告保留作历史证据）。
-- **回归**：`python -m pytest -q` 全量 497 项（496 passed / 1 skipped，58 个测试文件）；`python check_docs.py` 通过。
+- **回归**：`python -m pytest -q` 全量 498 项（497 passed / 1 skipped，58 个测试文件）；`python check_docs.py` 通过。
 - **补完与 live 复验（2026-12-23 第二轮）**：`graph.py` 的 `check_sql_whitelist` 改 `sqlglot` AST（只读/单语句/表白名单/系统库拒绝/CTE/窗口/别名），4 处 `pymysql.connect` 改线程本地复用连接（`ping(reconnect=True)` + 异常回滚重建）；新增 `bench_v2_holdout_sql.py`（14 题 JOIN/窗口/同比/环比率复杂 SQL，**真实 MySQL 复验 14/14**）与 `eval_faithfulness.py`（独立 judge；无配置明确 `skipped`，不伪造分数）；根目录历史报告/日志归档到 `reports/archive/2026-12-23/`，README 首屏改为“面试官 10 秒看懂”；`eval_summary` 等脚本默认输出改 `reports/`（`eval_set.py`/`eval_bench.py` 受绑定约束暂留原路径）。
 - **live 冒烟结果**：真实服务 `/api/health` → 200（mysql/ollama/external_llm 均 ok）；RBAC 开启后 auditor 拉 `fin_report_tb` 403、finance 跨部门 `query_rows` 0 行、缺角色 403；单轮图链路 SQL **8.7s** / RAG **6.0s**；多 Agent 全链路 SQL **127.77s** / RAG **46.65s**（`review_mode=re_review_only`、`rerun=false`）——**仍未达 10s 目标**，瓶颈在外部 planner/supervisor 多轮串联，不能宣称延迟已解决。**交互演示/10s 目标请保持 `CHATBI_MULTI_AGENT=0`**（走单轮链路，实测 8.7s/6.0s）；多 Agent 仅作为显式开启的“深审模式”，不混称实时链路。
 - **复杂 SQL + faithfulness 实测补记**：`bench_v2_holdout_sql.py --verify-db` 真实 MySQL **14/14 PASS**；`eval_faithfulness.py` 用独立 DeepSeek judge 对 2 条真实 RAG 冒烟输出评测：17 claims → **15 supported / 2 uncertain / 0 unsupported**，claim 支持率 **0.8824**，样本忠实率 1/2（1 条 uncertain；仅 2 条冒烟，不是正式基准分数）；无独立 judge 时明确 `skipped`、不伪造分数。
@@ -428,7 +428,7 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 | **可追溯评估层（10 条）** | **10/10 = 100%**（`python eval_trace.py`：口径 / 来源表 / 数据截止 / SQL 四件套齐全；数据类 8 条 + 制度类 2 条） |
 | **幻觉 / 拒答压力集（20 条）** | **20/20 = 100%**（`python eval_hallucination.py`：实体不存在 5 / 指标不存在 5 / 超范围时间 4 / 库外语料 6；判分要求澄清、0 行或拒答，答案数字必须能在依据里找到；幻觉/越界作答率 0/20，报告见 `reports/archive/2026-12-23/eval_hallucination_report.txt`） |
 | 前端冒烟（17 项） | **17/17**（`python smoke_ui.py`：无头 Edge 真点 5 个示例 + 命中行 + 样本弹层翻页/只看负值行 + 参考依据原文 + Agent 报告卡 + 无 JS 异常/console error/4xx/5xx） |
-| pytest 单测 | 497 项（本机实测 496 passed / 1 skipped；1 项跳过需 `CHATBI_TEST_MYSQL=1` 且可访问 MySQL；58 个测试文件；护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退 + 监控告警 8 / RBAC 11 / 变更场景 7 / 定时调度 5 / 评估暴露问题修复 9 / 语义路由与口径 5 / 指标口径与可追溯 4 / 幻觉防线 6 / 人工确认与别名 5 / 领域 schema 与切片导入 / 数据更新流水线 / RAG 边界与资产指纹 / Qdrant 后端与知识库更新工作流 / 独立答题评测 / 公开 ADS 湖仓与问答映射 / 多 Agent 监督闭环 / RAG 新知识块 / 评测版本绑定 / P0 并发与 RBAC AST 回归） |
+| pytest 单测 | 498 项（本机实测 497 passed / 1 skipped；1 项跳过需 `CHATBI_TEST_MYSQL=1` 且可访问 MySQL；58 个测试文件；护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退 + 监控告警 8 / RBAC 11 / 变更场景 7 / 定时调度 5 / 评估暴露问题修复 9 / 语义路由与口径 5 / 指标口径与可追溯 4 / 幻觉防线 6 / 人工确认与别名 5 / 领域 schema 与切片导入 / 数据更新流水线 / RAG 边界与资产指纹 / Qdrant 后端与知识库更新工作流 / 独立答题评测 / 公开 ADS 湖仓与问答映射 / 多 Agent 监督闭环 / RAG 新知识块 / 评测版本绑定 / P0 并发与 RBAC AST 回归） |
 | 知识库换库与持续更新 | FAISS → Qdrant 本地持久化迁移 **118/118** 块（向量复用 118、embedded=0、离线逐条核对一致）；`scripts/compare_vector_backends.py` 20 题 top-5 顺序一致 20/20、Hit@3 均 20/20（纯检索延迟 FAISS 0.268ms / Qdrant 1.072ms，本地小规模）；`update_kb.py` 生产 dry-run `mode=noop`；RAG 入库边界检查 118 块 PASS（财务制度 33 / 项目云手册 85）；`check_knowledge_assets.py` 指纹校验通过；公开数据批次 diff/版本联动与切片对账有单测覆盖 |
 | **公开固定评测集 v1 · 独立答题评测（51 题）** | **qwen3:4b 独立作答 49/51 = 96.1%**（solver_errors=0、parse_failures=0；来源：SEC FSDS 10/10、companyfacts 10/10、submissions 10/10、USAspending Contracts 10/11、Assistance 9/10；题型：lookup 34/34、filter 11/11、compare 1/1、aggregate 3/5=60%；陷阱薄弱项：aggregate 60%、zero/zero_negative_obligation 71.4%、negative 75%、currency 85.7%）。**盲评模型 qwen3:8b（solver≠reviewer）**：pass/fail/uncertain = 43/6/2，canary 2/2；判分 vs 盲评：同过 43 / 判对盲评非 pass 6（其中 4 条为盲评按 rubric 严格要求去尾零格式、判分按数值等价接受；2 条盲评因证据未含字段原文记 uncertain）/ 判错盲评非 pass 2 / 判错盲评 pass 0。solver 输入仅 question+source_records，不泄露 truth/rubric/evidence；结果标签 `independent_answer_eval_not_human_gold`（非人工金标）；dry-run/fake 仅链路演练。报告：`eval_reports/public/independent_answer_eval_v1.md` |
 | **公开数据湖仓与 ADS 问答映射（15）** | ODS 3.54 亿行 → Spark/Parquet DWD（合同全量 3,671,500 行，剔除作废 27,296 行后 3,644,204 行；SEC 8-ZIP 抽样 661,937 行；5 源 clean 抽样 81,163 条）→ DWS 5 表 → MySQL ADS 5 表：`pub_contract_agency_year_tb` 951 / `pub_contract_naics_year_tb` 10,000（DWS 12,451 按金额取前万） / `pub_contract_state_year_tb` 1,689 / `pub_fsds_tag_year_tb` 10,000（DWS 58,338 截断抽样） / `pub_assistance_agency_year_tb` 122；DWS↔ADS 与 MySQL 对账差异 0；`check_public_ads.py --with-db` PASS；真实 Ollama 问答 3 题（机构年度 TopN=DoD 193,428,602,003.20 USD / 交易数 117,890 / NAICS 336411=31,389,150,274.96 USD）带来源/scope/batch 可追溯 |
@@ -488,7 +488,7 @@ chatbi/
 ├── demo.py                   # 三场景演示 → demo_out.txt
 ├── static/index.html         # 极光玻璃拟态前端（多 Agent 监督结果卡/可追溯卡/Agent 报告卡；备份：index_aurora / index_magazine / index_classic.html）
 ├── static/review.html        # 人工确认审核台（待确认/已批准/已驳回队列 + 多 Agent 复核详情 + 审计日志）
-├── tests/                    # pytest 单测 497 项（58 个文件：护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度/口径/幻觉防线/多 Agent 监督/人工确认/别名/领域 schema/数据更新/RAG 边界/Qdrant/更新工作流/独立答题评测/公开 ADS 湖仓/问答接入/评测版本绑定/季度槽位归一化/P0 并发与 RBAC 回归）
+├── tests/                    # pytest 单测 498 项（58 个文件：护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度/口径/幻觉防线/多 Agent 监督/人工确认/别名/领域 schema/数据更新/RAG 边界/Qdrant/更新工作流/独立答题评测/公开 ADS 湖仓/问答接入/评测版本绑定/季度槽位归一化/P0 并发与 RBAC 回归）
 ├── scripts/                  # 数据/知识治理脚本（build_public_warehouse.py、import_public_ads.py、check_public_ads.py、build_public_ads_eval.py、check_eval_versions.py、plan_eval_expansion.py、build_knowledge_blocks.py、update_kb.py、migrate_faiss_to_qdrant.py、update_data_pipeline.py、check_rag_ingest.py、check_knowledge_assets.py、run_public_answer_eval.py、schema_v2_additive.sql 等）
 ├── knowledge_assets/         # 知识资产清单与指纹（asset_manifest.json、public_ads/ ADS manifest/字典/评测集、rag_blocks/ 新知识块快照、别名表、SQL 切片清单）
 ├── eval_reports/             # 评测报告与证据（公开评测集、schema/RAG/独立答题评测）

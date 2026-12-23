@@ -734,7 +734,7 @@ def evaluate_result(
         payload["report"] = result.get("report") or {}
         payload["trace_count"] = len(result.get("trace") or [])
 
-    plan = build_plan(question, intent, planner_llm=planner_llm)
+    plan = build_plan(question, intent, planner_llm=None)  # 模板兜底；LLM 规划在每轮与复核并发执行
     rounds: list[dict] = []
     final_reviews: list[dict] = []
     final_supervisor: dict | None = None
@@ -745,9 +745,16 @@ def evaluate_result(
     reason = "未配置或未执行复核模型"
 
     for idx in range(1, max_rounds + 1):
-        if idx > 1 and planner_llm is not None:
-            plan = build_plan(question, intent, planner_llm=planner_llm, feedback=feedback)
-        reviews = run_reviewers(payload, reviewer_llms, feedback=feedback)
+        if planner_llm is not None:
+            # 规划只依赖问题/反馈，复核只依赖 payload/反馈：两者无依赖关系 → 并发执行降低单轮延迟
+            with ThreadPoolExecutor(max_workers=1, thread_name_prefix="ma-planner") as pool:
+                plan_future = pool.submit(
+                    build_plan, question, intent, planner_llm,
+                    feedback if idx > 1 else None)
+                reviews = run_reviewers(payload, reviewer_llms, feedback=feedback)
+                plan = plan_future.result()
+        else:
+            reviews = run_reviewers(payload, reviewer_llms, feedback=feedback)
         supervisor = run_supervisor(payload, plan, det, reviews, supervisor_llm, feedback=feedback)
         final_reviews, final_supervisor = reviews, supervisor
 
