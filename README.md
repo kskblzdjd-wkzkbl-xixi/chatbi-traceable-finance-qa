@@ -18,17 +18,21 @@
 **架构一图流**（完整架构与状态机见下方 [架构](#架构)，交互式全景图：[`docs/architecture-map.html`](docs/architecture-map.html)）：
 
 ```
-浏览器 static/index.html（轮询 + 排队位次 + SQL/报告卡 + 多 Agent 监督卡 + 审核台）
-   │ POST /api/chat → job_id；POST /api/agent/review → job_id；GET /api/job/{id}
-FastAPI server.py（任务队列 / 多 worker 池 / 审计 / 人工确认台 /review.html）
-   │ LangGraph 状态机 graph.py：问题 → classify 路由
-   ├─ SQL：生成 → 五层护栏 → MySQL 真数 → 口径/来源表/数据截止/SQL 四件套
-   ├─ RAG：Qdrant 向量（本地持久化，可回退 FAISS）+ BM25 → RRF → 轻量重排 → 参考来源原文
-   ├─ 审批规则引擎（确定性）／澄清／闲聊
-   └─ 合同审查 Agent：定位合同 → 子表取数 → 规则体检 → 制度取证 → 报告
-多 Agent 监督复核（可选，默认关闭）→ 分歧/高风险 → 人工确认队列
+浏览器 static/index.html（轮询 + 排队位次 + SQL/报告卡 + 多 Agent 监督卡 + 审核台 /review.html）
+   │ POST /api/chat → job_id；POST /api/agent/review → job_id；GET /api/job/{id} → 结果
+FastAPI server.py（任务队列 / 多 worker 线程池 / 审计 / 人工确认 / 指标 /metrics）
+   ├─ /api/chat → worker → LangGraph 状态机 graph.py（classify 路由）
+   │      ├─ rule   审批规则引擎（确定性，不调 LLM）
+   │      ├─ clarify 泛问反问补齐 / 实体或指标不存在 → 明确说没有
+   │      ├─ rag    Qdrant 向量 + BM25 → RRF → 轻量重排 → LLM + 参考来源
+   │      ├─ gen_sql → validate（五层护栏 + AST）↔ 反思重试 ≤3 → run_sql → 四件套 / fail
+   │      └─ chat   闲聊
+   ├─ /api/agent/review → worker → contract_agent.run_review（独立于 LangGraph 的有界工具链）
+   │      定位合同 → 主子表取数 → 审批流推导 → 11 条规则体检 → 制度取证 → 报告 + trace
+   └─ 结果产出后：可选多 Agent 旁路复核（multi_agent.evaluate_result，默认关闭；不篡改原回答）
+          分歧 / 复核失败 / 高风险 → requires_human → review_queue（/review.html 人工确认）
 依赖：MySQL（只读业务库）｜Ollama（qwen3:8b + qwen3:4b + bge-m3）｜DeepSeek Flash（多 Agent 规划/审查）
-      可选：vLLM（云上 8B/4B 双端点）｜Qdrant｜Spark SQL 离线分析
+      可选：vLLM（云上 8B/4B 双端点）｜Qdrant 本地持久化（默认向量库）/ FAISS 回退 ｜ Spark SQL 离线分析
 ```
 
 ## 为什么不让模型直接回答
@@ -67,25 +71,42 @@ FastAPI server.py（任务队列 / 多 worker 池 / 审计 / 人工确认台 /re
 > 交互式全架构全景图：[`docs/architecture-map.html`](docs/architecture-map.html)（浏览器直接打开，离线单文件）：8 层架构树 + 5 条端到端链路 + 多 Agent 监督/人工确认 + 数据湖仓→ADS 映射 + 评测治理 + 技术栈/仓库地图。
 
 ```
-浏览器 static/index.html（极光玻璃态：轮询 + 排队位次 + 重试 + SQL/报告卡 + 反馈闭环 + 服务探活）
+浏览器 static/index.html（极光玻璃态：轮询 + 排队位次 + 重试 + SQL/报告卡 + 多 Agent 监督卡 + 反馈闭环 + 服务探活）
         │  POST /api/chat → job_id ；POST /api/agent/review → job_id ；GET /api/job/{id} → 结果
 FastAPI 网关 server.py（X-Request-Id + JSON 日志 + 安全响应头；/api/health、/api/metrics、/metrics、/api/feedback；LLM 180s 超时保护）
-        │  持久化 state_store.py → data/chatbi.sqlite（jobs / audit / feedback；检查点独立 SqliteSaver）
-        │  MySQL 状态后端时：jobs 队列 + 租约/心跳 + 多 worker 池（CHATBI_WORKERS）+ MySQL 检查点
-后台 worker 线程（队列上限 · 同 session 429 · 会话淘汰 · 审批短路）
-        │  app_graph.invoke（checkpointer = SqliteSaver / MySQL Saver）
-LangGraph 状态机（graph.py）
-  START → classify（信号路由 + 实体校验/指标校验）─┬─ rule（审批流规则引擎：支出类型/金额/单据 → 确定性审批链）
-                    ├─ clarify（泛问反问补齐 / 实体或指标不存在 → 明确说没有，不做猜测）
-                    ├─ rag   [混合检索: Qdrant 向量(bge-m3，可回退 FAISS) + BM25 → RRF → 轻量重排 → LLM + 参考来源 + 命中原文]
-                    │        └ 数字落地校验（答案数字必须能在语料原文找到，否则退回原文摘录）→ 无命中则如实拒答
-                    ├─ gen_sql(LLM) → validate(黑名单/白名单/AST/语义) ─┬─ ok → run_sql(超时/缓存/LIKE回退)
-                    │                                                   ├─ retry → gen_sql（≤3）
-                    │                                                   └─ fail
-                    └─ chat（闲聊）
-外部依赖：MySQL(只读业务库) ｜ Ollama(qwen3:8b + qwen3:4b + bge-m3) ｜ DeepSeek API(openai/deepseek-flash，多 Agent)
-          可选：vLLM(OpenAI 兼容双端点) ｜ FAISS 回退 ｜ Spark(PySpark 3.5 离线分析)
+        │  持久化 state_store.py → data/chatbi.sqlite（jobs / audit / feedback / review_queue）
+        │  MySQL 状态后端时：jobs 队列 + 租约/心跳 + 多 worker 线程池（CHATBI_WORKERS）+ MySQL 检查点
+后台 worker 线程（队列上限 30 · 同 session 429 · 会话淘汰 · JOB_TTL 过期清理）
+        │
+        ├── kind=chat  → app_graph.invoke（LangGraph；checkpointer = SqliteSaver / MySQL Saver）
+        │     START → classify（信号路由 + 实体校验/指标校验）
+        │        ├─ rule    审批规则引擎（支出类型/金额/单据 → 确定性审批链）
+        │        ├─ clarify 泛问反问补齐 / 实体或指标不存在 → 明确说没有，不做猜测
+        │        ├─ rag     [Qdrant 向量(bge-m3，可回退 FAISS) + BM25 → RRF → 领域加权 → 轻量重排 → LLM + 参考来源 + 命中原文]
+        │        │           └ 数字落地校验（答案数字必须能在语料原文找到，否则退回原文摘录）→ 无命中如实拒答
+        │        ├─ gen_sql(LLM) → validate(黑名单/白名单/AST/语义) ─┬─ ok → run_sql(超时/缓存/LIKE回退) → END
+        │        │                                                   ├─ retry → gen_sql（≤3）
+        │        │                                                   └─ fail → END
+        │        └─ chat    闲聊
+        │
+        ├── kind=agent → contract_agent.run_review（独立于 LangGraph 的确定性工具链，不经过 graph 节点）
+        │     resolve_contract → get_contract_facts（主表 + 相对方/变更/验收/付款/收款子表）
+        │       → approval_flow（签约/变更后/单笔付款三阶段审批链）→ rule_check（11 条确定性规则）
+        │       → policy_retrieve（混合检索 + 重排取证）→ [可选] llm_comment → compose_report + trace
+        │
+        └── 结果产出后（chat / agent 均适用）：可选多 Agent 旁路复核 multi_agent.evaluate_result
+              Planner(DeepSeek Flash) → Executors(qwen3:8b + qwen3:4b 并发) → 确定性检查 → Reviewer(DeepSeek Flash)
+              → flag/uncertain/分歧/高风险 → 多轮复审（re_review_only）→ requires_human → review_queue
+              （旁路只校验、不篡改原回答；CHATBI_MULTI_AGENT=1 开启，默认关闭）
+
+离线：spark_analytics.py（PySpark local[2]）读 MySQL 6 张台账表 → spark_contract_metrics / spark_project_summary
+      → 在线合同审查 Agent 读取结果表（缺失自动回退明细层）
+外部依赖：MySQL(只读业务库) ｜ Ollama(qwen3:8b + qwen3:4b + bge-m3) ｜ DeepSeek API(openai/deepseek-flash；未配 Key 时多 Agent 规划/审查回退 qwen3:8b)
+          可选：vLLM(OpenAI 兼容双端点) ｜ Qdrant 本地持久化(默认) / FAISS(回退) ｜ Spark(PySpark 3.5 离线分析)
 ```
+
+状态机 `FinanceState`（15 个字段）：`question / intent / sql / validation / retry_count / answer / source / slots(实体槽位) / history(Reducer 累加，含答案摘要) / sources(命中语料原文) / entity_missing / metric_missing / sql_rows / sql_columns / sql_row_count`。
+三层职责边界：**LangGraph 管控制流、LangChain 管能力层、裸 Python 管规则层**。
 
 ### 关键设计取舍（ADR 摘要）
 
@@ -174,7 +195,7 @@ python build_index.py                    # 重建 FAISS 基线索引（rag_index
 python build_index.py --backend qdrant   # 重建 / 增量更新 Qdrant 本地持久化索引（rag_index_qdrant/）
 ```
 
-> 仓库已附带 `rag_index_qdrant/`（Qdrant 本地持久化，**当前默认检索后端**）与 `rag_index/`（FAISS 基线/回退），向量模型 bge-m3（1024 维）；语料变更（`rag_corpus.py` / `rag_corpus_ext.py` / `rag_corpus_pdf.py`）后需重建。后端选择由 `CHATBI_VECTOR_BACKEND=auto`（默认：Qdrant 可用优先，否则 FAISS）/ `qdrant` / `faiss` 控制；配置 `QDRANT_URL` 可切 Qdrant Server。
+> 仓库已附带 `rag_index/`（FAISS 基线/回退，入库）；**`rag_index_qdrant/`（Qdrant 本地持久化）不入 Git，需本地构建**（本机已构建，故本机默认走 Qdrant；新克隆后请先跑 `python build_index.py --backend qdrant`，或 `scripts/migrate_faiss_to_qdrant.py` 从 FAISS 迁移）。向量模型 bge-m3（1024 维）；语料变更（`rag_corpus.py` / `rag_corpus_ext.py` / `rag_corpus_pdf.py`）后需重建。后端选择由 `CHATBI_VECTOR_BACKEND=auto`（默认：Qdrant 索引就绪则用 Qdrant，否则回退 FAISS）/ `qdrant` / `faiss` 控制；配置 `QDRANT_URL` 可切 Qdrant Server。
 
 ### 4. Spark SQL 离线分析（可选，约 25s）
 
@@ -208,11 +229,12 @@ python server.py      # 或：.\start-chatbi.ps1（幂等启动 + 健康自检�
 
 ```bash
 CHATBI_MULTI_AGENT=1
-OPENAI_API_KEY=sk-...                 # DeepSeek API Key
+OPENAI_API_KEY=sk-...                 # DeepSeek API Key（未配置时规划/审查回退 ollama/qwen3:8b）
 OPENAI_BASE_URL=https://api.deepseek.com
-OPENAI_MODEL=deepseek-flash           # DeepSeek Flash 1214
-# 可选：覆盖多 Agent 角色与超时/熔断
+OPENAI_MODEL=deepseek-flash           # 示例；settings 默认值 deepseek-chat，按需覆盖
+# 可选：覆盖多 Agent 角色与超时/熔断（注意 MAX_ROUNDS 无 CHATBI_ 前缀）
 # MULTI_AGENT_EXECUTORS=ollama/qwen3:8b,ollama/qwen3:4b
+# MULTI_AGENT_MAX_ROUNDS=2
 # MULTI_AGENT_LLM_TIMEOUT_S=60.0
 # MULTI_AGENT_CIRCUIT_FAIL_THRESHOLD=3
 # MULTI_AGENT_CIRCUIT_COOLDOWN_S=30.0
@@ -293,7 +315,7 @@ docker compose up --build      # app:8000 + mysql:3306；Ollama / Spark 离线�
 
 - **公开真实数据（主数据源，用于清洗标注 / 数据画像 / 规模验证；采集在仓库外，不进 Git）**：只采官方公开来源，来源 URL、许可、大小、sha256 与边界见 [docs/数据源与数据边界说明.md](docs/数据源与数据边界说明.md)。SEC FSDS / submissions / companyfacts 与 USAspending Contracts / Assistance 归档共 75 个文件约 9.99 GiB；全量清洗扫描 354,067,666 条原始行/记录（clean 345,984,509、quarantine 8,083,157），规则预标注不是人工金标。
 - **合成演示数据（不冒充真实数据）**：由 `generate_synthetic_data.py` / `generate_ledger_synthetic.py` 生成，保留真实企业台账 schema 与业务形态，公司与金额全部虚构：`contract_tb` 100 条、`payment_tb` 7 条、`fin_report_tb` 78 条；合同台账主子表 6 张（主表 8 / 变更 7 / 相对方 16 / 验收 5 / 付款阶段 10 / 收款阶段 2）；领域 schema v2 增量 13 表 + 3 视图。
-- 知识语料共 **118 段**：`rag_corpus.py` 22 段（财务口径/业务规则/背景）+ `rag_corpus_ext.py` 15 段脱敏行业扩展语料 + `rag_corpus_pdf.py` 81 段项目云（YonBIP）业务手册摘要；上述制度语料（共 118 段）默认用 Qdrant 本地持久化索引（`rag_index_qdrant/`），FAISS 索引（`rag_index/`）保留作基线/回退；向量模型 bge-m3。
+- 知识语料共 **118 段**：`rag_corpus.py` 22 段（财务口径/业务规则/背景）+ `rag_corpus_ext.py` 15 段脱敏行业扩展语料 + `rag_corpus_pdf.py` 81 段项目云（YonBIP）业务手册摘要；上述制度语料（共 118 段）本机默认用 Qdrant 本地持久化索引（`rag_index_qdrant/`，本地生成、不入 Git），仓库内附带 FAISS 索引（`rag_index/`）作基线/回退；向量模型 bge-m3。
 - **审批流规则引擎**：`approval_rules.py` 把审批口径做成确定性规则（见「核心能力」）。
 - **公开数据 ADS 湖仓映射**：ODS 3.54 亿行 → Spark/Parquet DWD → DWS 5 表 → MySQL ADS 5 表（`pub_contract_agency_year_tb` 951 / `pub_contract_naics_year_tb` 10,000 / `pub_contract_state_year_tb` 1,689 / `pub_fsds_tag_year_tb` 10,000 / `pub_assistance_agency_year_tb` 122），DWS↔ADS 与 MySQL 对账差异 0。
 
@@ -364,8 +386,8 @@ chatbi/
 ├── eval_reports/             # 评测报告与证据（含云上运维测试矩阵证据）
 ├── docs/                     # 架构全景图、评审材料、运维测试矩阵、部署手册
 ├── synthetic/                # 合成数据 CSV
-├── rag_index_qdrant/         # Qdrant 本地持久化索引（bge-m3，默认检索后端）
-├── rag_index/                # FAISS 索引（bge-m3，基线/回退）
+├── rag_index_qdrant/         # Qdrant 本地持久化索引（bge-m3，本地生成、不入 Git；本机默认检索后端）
+├── rag_index/                # FAISS 索引（bge-m3，入库；基线/回退）
 ├── data/                     # 运行时状态库（不入库）
 ├── Dockerfile / docker-compose.yml
 ├── .github/workflows/ci.yml  # GitHub Actions：pytest + 确定性评估 + check_docs
