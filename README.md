@@ -1,11 +1,27 @@
 ﻿# CHATBI — 可追溯的财务问答系统（含合同审查 Agent）
 
+> **60 秒速览（面试官 / 新同学先看这一节）**
+>
+> **是什么**：用自然语言查合同台账、付款进度和财务指标，也能问制度、问审批流、审查合同；每个数字答案都必须带「口径 / 来源表 / 数据截止 / 执行 SQL」四件套。
+>
+> **主链路**：`问题 → LangGraph 路由 → SQL(五层护栏) / RAG(向量+BM25+RRF+重排) / 审批规则 / 合同 Agent → 多 Agent 交叉复核 → 人工确认队列 → 可追溯四件套`
+>
+> **3 个硬数字**：开发集 **96.7%** / 留出集 **91.7%**；**410 项单测 / 49 个测试文件**（本机实测 409 passed / 1 skipped，跳过项需外部 MySQL 开关）；本地闭环 **5 并发 5/5 done**、**20 并发 7/20 done（35%）**。
+>
+> **先看证据**：[本地闭环验收](docs/deploy_acceptance_local_ollama_xinference.md) · [P0 场景实测](eval_reports/deploy_acceptance/user_usage_scenarios_20261222/isolation_runs_20261223/P0_ISOLATION_RESULTS.md) · [量化评估](#量化评估) · [快速开始](#快速开始约-10-分钟) · [项目结构](#项目结构)
+>
+> **封盘边界（不吹牛）**：当前是**本地闭环验收 / 面试封盘版**，不是生产高可用上线。本地 20 并发仅 7/20；SQLite `MAX_QUEUE` 未真正拒单；DeepSeek 死端点时任务会超过 60s 未结束；本地未鉴权。完整边界见[本地闭环封盘状态](#本地闭环封盘状态2026-12-23)与[不做什么](#不做什么边界)。
+>
+> **数据口径**：在线演示库是**合成数据**；3.54 亿条公开数据只在仓库外做清洗/离线验证，**没有进在线问答链路**。
+>
+> 下面是完整版说明（原版全文保留，按需查细节）。
+
 > 基于 **LangGraph 状态机工作流 + 混合检索 RAG + NL2SQL 安全护栏 + 有界工具 Agent + 多 Agent 监督审查 + 人工确认队列 + Spark SQL 离线分析** 的企业财务场景 AI 应用（个人项目）：用自然语言查合同台账、付款进度与财务报表指标，也能问制度口径、问审批规则，还能对合同做多步审查并输出带证据与工具轨迹的风险报告；每个数字级回答都经多 Agent 交叉复核，分歧/高风险结果进入人工确认台批准或驳回。
 > **核心定位：可追溯** —— 每个数字答案都附「口径 / 来源表 / 数据截止 / 执行 SQL」四件套（`metrics.py` 指标口径字典），业务方拿去汇报经得起追问；不让模型直接编数字，而是模型生成 SQL → 五层护栏校验 → 数据库执行 → 拿真数回来。
 > 前端为极光玻璃拟态动态界面（历史三套主题已备份）；数据层按「真实公开数据为主、调研/schema 补缺」组织：以 SEC 公开财报（FSDS / submissions / companyfacts）与 USAspending 联邦合同/援助归档等公开真实数据做清洗、标注、画像与规模验证（已完成 75 个原始 ZIP 约 9.99 GiB / 解压 69.35 GiB 的全量扫描清洗与规则预标注，3.54 亿条原始记录，状态见文档），用真实集团财务调研 + 公开模型调研补企业内部合同/付款 schema，演示行数据明确标注为合成、不冒充真实企业数据；仓库不包含任何真实企业敏感信息或客户数据（见 [数据与知识域](#数据与知识域)）。
 > 业务背景与数据边界说明：[docs/业务背景与数据边界.md](docs/业务背景与数据边界.md)（真实集团财务调研背景 + 真实台账 schema + 合成行数据）；公开数据源、许可、清洗标注与边界见 [docs/数据源与数据边界说明.md](docs/数据源与数据边界说明.md)。
 
-## 特性
+## 详细特性（完整版，按需查阅）
 
 - **可追溯四件套（口径 / 来源表 / 数据截止 / SQL）**：`metrics.py` 定义 20 个核心指标的口径字典（定义、公式、来源表、负责方、更新时间）；答案下方自动带出「可追溯信息」卡片，SQL 路另附执行 SQL 卡片；数据截止日期 `CHATBI_DATA_AS_OF` 可配置；`eval_trace.py` 单独评估「可追溯通过率」（10 条）
 - **多 Agent 监督审查（防错数 / 防假数）**：`multi_agent.py` 实现三角色协同——**DeepSeek Flash 1214**（`openai/deepseek-flash`）负责总体规划（拆步骤、选工具、定检查点）与最终审查；**qwen3:8b + qwen3:4b** 两个独立执行模型做交叉复核；中间叠加确定性检查（SQL 只读/白名单、数据库执行行 `db_rows` 真值、RAG 证据/数字落地、审批规则）。任一模型 `flag/uncertain`、模型分歧、确定性检查失败或复核失败 → 带上一轮原因回炉重规划重查（默认最多 2 轮）→ 仍不通过或财务 SQL/规则/Agent 高风险结果 → `requires_human=True` 自动进入人工确认队列。覆盖**查数（SQL/RAG）、审批规则、合同审查 Agent** 全链路；复核只校验不篡改原回答，数字真值按 intent 取对应证据；`CHATBI_MULTI_AGENT=1` 开启（默认关闭，测试通过 `tests/conftest.py` 默认关闭真实外呼）。前端在回答下方展示「**多 Agent 监督结果**」卡片：verdict/consensus、Planner/Executors/Reviewer 模型分工、复核轮次、执行模型理由、最终审查理由/建议、人工确认状态与 `review_id` 跳转
@@ -18,7 +34,7 @@
 - **澄清节点**：`sql` 意图下「既无时间、又无对象」的泛问（如"付了多少钱？"）→ 反问补齐时间范围/对象，不硬猜
 - **多轮对话记忆（持久化）**：LangGraph Checkpointer = `SqliteSaver`（重启不丢）+ `history` Reducer（问题+意图+答案摘要）+ 轻量实体槽位（季度/合同类型/公司/报表月份），对"那施工类呢"式追问做显式指代消解；追问意图漂移用确定性规则兜底
 - **多用户并发（排队不雪崩）**：`POST /api/chat` 立即返回 `job_id`（提交/轮询分离，避开网关 ~100s 超时被动断连），后端默认**单 worker 串行队列**执行（本地 Ollama 单实例不被并发抢崩）；部署升级支持 `CHATBI_STATE_BACKEND=mysql` + 进程内多 worker 池（`CHATBI_WORKERS`，租约/心跳/崩溃回收，已离线单测并完成真实 MySQL 与 vLLM 联合验收），前端轮询 `/api/job/{id}` 显示排队位次 + 预计等待（`eta_s` 基于最近 20 个任务平均耗时）；同 session 防重（429）、全局队列上限默认 30（设计满 503 且前端自动等 5s 重试；2026-12-23 隔离实测本地 SQLite API 层未真正执行队列上限拒单，见下方本地闭环封盘状态）、审批类问题在 classify 直接短路进确定性规则引擎（不调 LLM，毫秒级）、可选访问口令、前端轮询容错
-- **工程化底座**：任务/审计/反馈/审核队列落状态库（默认 SQLite WAL；`CHATBI_STATE_BACKEND=mysql` 切 MySQL 共享表；`auth.py` 身份令牌/反代头绑定）；`scripts/deploy_smoke.py` 与 `scripts/load_test.py` 提供部署冒烟/并发压测脚本；结构化 JSON 日志（含 request_id）；`/api/health` 依赖探活 + `/api/metrics`；pytest 单测 **408 项**（49 个测试文件）+ GitHub Actions CI；Dockerfile + docker-compose 一键起
+- **工程化底座**：任务/审计/反馈/审核队列落状态库（默认 SQLite WAL；`CHATBI_STATE_BACKEND=mysql` 切 MySQL 共享表；`auth.py` 身份令牌/反代头绑定）；`scripts/deploy_smoke.py` 与 `scripts/load_test.py` 提供部署冒烟/并发压测脚本；结构化 JSON 日志（含 request_id）；`/api/health` 依赖探活 + `/api/metrics`；pytest 单测 **410 项**（49 个测试文件）+ GitHub Actions CI；Dockerfile + docker-compose 一键起
 - **数据与知识持续更新（版本联动，不静默漂移）**：`finance_rules.py` 统一数据清洗/标注/口径规则源；`scripts/update_data_pipeline.py` 批次 sha256 diff + 版本联动台账（默认 dry-run，`--apply` 幂等）；`rag_policy.py` + `scripts/check_rag_ingest.py` 管来源白名单/单块长度/top-k 预算/语料变更→相关评测题；`scripts/update_kb.py` 知识库更新工作流（dry-run 预估 full/incremental/noop、备份、探针、失败自动回滚、history）；`knowledge_assets/asset_manifest.json` 资产指纹校验（损坏可检出，`--update` 修复）
 - **独立答题模型评测（不自问自答、不自我验证）**：`scripts/run_public_answer_eval.py` 对公开固定评测集（51 题，文本/数值/空值/布尔）——固定题面 + `source_records` 白名单输入（不泄露 truth / rubric / evidence）交给独立答题模型（qwen3:4b）作答 → 确定性规则判分 → 另一独立模型（qwen3:8b，强制 solver≠reviewer）盲评 + canary 检查 → JSONL 可恢复落盘与分来源/题型/陷阱统计；dry-run/fake 只算链路演练，报告明确标注 `independent_answer_eval_not_human_gold`
 - **可观测性（P0 增强）**：`/metrics` 输出 **Prometheus 文本格式**（手写实现，不引入 `prometheus_client` 依赖）——`chatbi_jobs_total` / `chatbi_jobs_failed_total` / `chatbi_queue_depth` / `chatbi_request_duration_seconds`（summary：`_count`/`_sum`）/ `chatbi_llm_calls_total` / `chatbi_sql_rejected_total`，另附运行时长与当前告警数；`alerting.py` 用**纯函数**实现 3 条阈值规则（队列深度 > 20 / 单请求耗时 > 60s / 失败率 > 20%，样本 < 5 不判失败率），命中结果同时出现在 `/api/metrics` 的 `alerts` 字段
@@ -240,7 +256,7 @@ OPENAI_MODEL=deepseek-flash           # DeepSeek Flash 1214
 ### 6. 测试与评估
 
 ```bash
-python -m pytest -q        # 单测 408 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控告警/RBAC/变更/调度/口径/幻觉防线/人工确认与别名/领域 schema/数据更新/RAG 边界/Qdrant 与更新工作流/独立答题评测/公开 ADS 湖仓与问答映射/多 Agent 监督闭环/RAG 新知识块/评测版本绑定）
+python -m pytest -q        # 单测 410 项（护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控告警/RBAC/变更/调度/口径/幻觉防线/人工确认与别名/领域 schema/数据更新/RAG 边界/Qdrant 与更新工作流/独立答题评测/公开 ADS 湖仓与问答映射/多 Agent 监督闭环/RAG 新知识块/评测版本绑定）
 python eval_harness.py     # 一键回归：pytest + 15 个评估/自检步骤（共 16 步）→ eval_summary.txt
 ```
 
@@ -379,7 +395,7 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 | **可追溯评估层（10 条）** | **10/10 = 100%**（`python eval_trace.py`：口径 / 来源表 / 数据截止 / SQL 四件套齐全；数据类 8 条 + 制度类 2 条） |
 | **幻觉 / 拒答压力集（20 条）** | **20/20 = 100%**（`python eval_hallucination.py`：实体不存在 5 / 指标不存在 5 / 超范围时间 4 / 库外语料 6；判分要求澄清、0 行或拒答，答案数字必须能在依据里找到；幻觉/越界作答率 0/20，报告见 `eval_hallucination_report.txt`） |
 | 前端冒烟（17 项） | **17/17**（`python smoke_ui.py`：无头 Edge 真点 5 个示例 + 命中行 + 样本弹层翻页/只看负值行 + 参考依据原文 + Agent 报告卡 + 无 JS 异常/console error/4xx/5xx） |
-| pytest 单测 | 408 项全过（49 个测试文件；护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退 + 监控告警 8 / RBAC 11 / 变更场景 7 / 定时调度 5 / 评估暴露问题修复 9 / 语义路由与口径 5 / 指标口径与可追溯 4 / 幻觉防线 6 / 人工确认与别名 5 / 领域 schema 与切片导入 / 数据更新流水线 / RAG 边界与资产指纹 / Qdrant 后端与知识库更新工作流 / 独立答题评测 / 公开 ADS 湖仓与问答映射 / 多 Agent 监督闭环 / RAG 新知识块 / 评测版本绑定） |
+| pytest 单测 | 410 项（本机实测 409 passed / 1 skipped；1 项跳过需 `CHATBI_TEST_MYSQL=1` 且可访问 MySQL；49 个测试文件；护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退 + 监控告警 8 / RBAC 11 / 变更场景 7 / 定时调度 5 / 评估暴露问题修复 9 / 语义路由与口径 5 / 指标口径与可追溯 4 / 幻觉防线 6 / 人工确认与别名 5 / 领域 schema 与切片导入 / 数据更新流水线 / RAG 边界与资产指纹 / Qdrant 后端与知识库更新工作流 / 独立答题评测 / 公开 ADS 湖仓与问答映射 / 多 Agent 监督闭环 / RAG 新知识块 / 评测版本绑定） |
 | 知识库换库与持续更新 | FAISS → Qdrant 本地持久化迁移 **118/118** 块（向量复用 118、embedded=0、离线逐条核对一致）；`scripts/compare_vector_backends.py` 20 题 top-5 顺序一致 20/20、Hit@3 均 20/20（纯检索延迟 FAISS 0.268ms / Qdrant 1.072ms，本地小规模）；`update_kb.py` 生产 dry-run `mode=noop`；RAG 入库边界检查 118 块 PASS（财务制度 33 / 项目云手册 85）；`check_knowledge_assets.py` 指纹校验通过；公开数据批次 diff/版本联动与切片对账有单测覆盖 |
 | **公开固定评测集 v1 · 独立答题评测（51 题）** | **qwen3:4b 独立作答 49/51 = 96.1%**（solver_errors=0、parse_failures=0；来源：SEC FSDS 10/10、companyfacts 10/10、submissions 10/10、USAspending Contracts 10/11、Assistance 9/10；题型：lookup 34/34、filter 11/11、compare 1/1、aggregate 3/5=60%；陷阱薄弱项：aggregate 60%、zero/zero_negative_obligation 71.4%、negative 75%、currency 85.7%）。**盲评模型 qwen3:8b（solver≠reviewer）**：pass/fail/uncertain = 43/6/2，canary 2/2；判分 vs 盲评：同过 43 / 判对盲评非 pass 6（其中 4 条为盲评按 rubric 严格要求去尾零格式、判分按数值等价接受；2 条盲评因证据未含字段原文记 uncertain）/ 判错盲评非 pass 2 / 判错盲评 pass 0。solver 输入仅 question+source_records，不泄露 truth/rubric/evidence；结果标签 `independent_answer_eval_not_human_gold`（非人工金标）；dry-run/fake 仅链路演练。报告：`eval_reports/public/independent_answer_eval_v1.md` |
 | **公开数据湖仓与 ADS 问答映射（15）** | ODS 3.54 亿行 → Spark/Parquet DWD（合同全量 3,671,500 行，剔除作废 27,296 行后 3,644,204 行；SEC 8-ZIP 抽样 661,937 行；5 源 clean 抽样 81,163 条）→ DWS 5 表 → MySQL ADS 5 表：`pub_contract_agency_year_tb` 951 / `pub_contract_naics_year_tb` 10,000（DWS 12,451 按金额取前万） / `pub_contract_state_year_tb` 1,689 / `pub_fsds_tag_year_tb` 10,000（DWS 58,338 截断抽样） / `pub_assistance_agency_year_tb` 122；DWS↔ADS 与 MySQL 对账差异 0；`check_public_ads.py --with-db` PASS；真实 Ollama 问答 3 题（机构年度 TopN=DoD 193,428,602,003.20 USD / 交易数 117,890 / NAICS 336411=31,389,150,274.96 USD）带来源/scope/batch 可追溯 |
@@ -439,7 +455,7 @@ chatbi/
 ├── demo.py                   # 三场景演示 → demo_out.txt
 ├── static/index.html         # 极光玻璃拟态前端（多 Agent 监督结果卡/可追溯卡/Agent 报告卡；备份：index_aurora / index_magazine / index_classic.html）
 ├── static/review.html        # 人工确认审核台（待确认/已批准/已驳回队列 + 多 Agent 复核详情 + 审计日志）
-├── tests/                    # pytest 单测 408 项（49 个文件：护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度/口径/幻觉防线/多 Agent 监督/人工确认/别名/领域 schema/数据更新/RAG 边界/Qdrant/更新工作流/独立答题评测/公开 ADS 湖仓/问答接入/评测版本绑定/季度槽位归一化）
+├── tests/                    # pytest 单测 410 项（49 个文件：护栏/路由/槽位/检索/API/审批/Agent/Spark 回退/告警/RBAC/变更/调度/口径/幻觉防线/多 Agent 监督/人工确认/别名/领域 schema/数据更新/RAG 边界/Qdrant/更新工作流/独立答题评测/公开 ADS 湖仓/问答接入/评测版本绑定/季度槽位归一化）
 ├── scripts/                  # 数据/知识治理脚本（build_public_warehouse.py、import_public_ads.py、check_public_ads.py、build_public_ads_eval.py、check_eval_versions.py、plan_eval_expansion.py、build_knowledge_blocks.py、update_kb.py、migrate_faiss_to_qdrant.py、update_data_pipeline.py、check_rag_ingest.py、check_knowledge_assets.py、run_public_answer_eval.py、schema_v2_additive.sql 等）
 ├── knowledge_assets/         # 知识资产清单与指纹（asset_manifest.json、public_ads/ ADS manifest/字典/评测集、rag_blocks/ 新知识块快照、别名表、SQL 切片清单）
 ├── eval_reports/             # 评测报告与证据（公开评测集、schema/RAG/独立答题评测）

@@ -9,8 +9,11 @@ __pycache__/
 # 开发期临时探针（归档目录，保留开发轨迹但不对外）
 _dev_tools/
 
-# 运行产物（每次运行重新生成，无需入库）
+# 运行产物（每次运行重新生成，无需入库；本地保留、不进 Git）
 demo_out.txt
+eval_summary.txt
+# 2MB 级数据库备份原文不入库；保留 .sql.meta.json 与恢复摘要作为可复核证据
+eval_reports/**/finance_chatbi_backup_*.sql
 
 # Runtime artifacts (regenerated locally, not source)
 data/

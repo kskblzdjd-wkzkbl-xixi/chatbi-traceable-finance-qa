@@ -2,7 +2,7 @@
 """文档数字自检（不调 LLM / 不连 MySQL）：从代码实测关键数字，比对 README / 评审材料 / eval_harness 注释。
 
 实测来源：
-  - pytest 用例数：AST 统计 tests/test_*.py 里的 test_* 函数
+  - pytest 用例数：运行 `pytest --collect-only` 统计参数化展开后的真实收集数（避免 AST 漏算 parametrize）
   - eval_*.py 文件数：glob 实测
   - eval_harness STEPS 步数：AST 解析 STEPS 列表长度
   - contract_agent.check_rules 规则数：AST 统计 check_rules 内 add(...) 调用数
@@ -18,6 +18,7 @@ import ast
 import glob
 import os
 import re
+import subprocess
 import sys
 
 sys.stdout.reconfigure(encoding='utf-8')
@@ -42,14 +43,16 @@ def _parse(rel: str):
 # 代码实测
 # ---------------------------------------------------------------------------
 def pytest_count() -> int:
-    n = 0
-    for path in sorted(glob.glob(os.path.join(HERE, 'tests', 'test_*.py'))):
-        with open(path, encoding='utf-8') as f:
-            tree = ast.parse(f.read(), filename=path)
-        n += sum(1 for node in ast.walk(tree)
-                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-                 and node.name.startswith('test_'))
-    return n
+    proc = subprocess.run(
+        [sys.executable, '-m', 'pytest', '--collect-only', '-q', '-p', 'no:warnings',
+         '-o', 'addopts='],
+        cwd=HERE, capture_output=True, text=True, encoding='utf-8', errors='replace',
+    )
+    m = re.search(r'(\d+)\s+tests?\s+collected', proc.stdout + '\n' + proc.stderr)
+    if not m:
+        raise RuntimeError(f'pytest 收集数解析失败（exit={proc.returncode}）: '
+                           f'{(proc.stdout + proc.stderr)[-400:]}')
+    return int(m.group(1))
 
 
 def eval_file_count() -> int:
@@ -118,9 +121,9 @@ def build_checks() -> list:
         ('pytest 用例数', pytest_count(), [
             (README, r'pytest 单测 \*\*(\d+) 项\*\*', 'num'),
             (README, r'单测 (\d+) 项', 'num'),
-            (README, r'(\d+) 项全过', 'num'),
+            (README, r'pytest 单测 \| (\d+) 项', 'num'),
             (REVIEW, r'(\d+) 个单元测试', 'num'),
-            (REVIEW, r'(\d+) 个全绿', 'num'),
+            (REVIEW, r'\*\*(\d+) 项（本机实测', 'num'),
             (REVIEW, r'(\d+) 个单测', 'num'),
         ]),
         ('eval_*.py 文件数', eval_file_count(), [

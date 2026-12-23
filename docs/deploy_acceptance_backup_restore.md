@@ -245,7 +245,7 @@ python scripts/backup_restore.py restore-qdrant --url http://127.0.0.1:16333 `
 
 | 文件 | 内容 |
 |---|---|
-| `finance_chatbi_backup_20261222.sql` | MySQL 全量备份（结构+数据+视图，2,134,167 字节；不含 `.env`/密钥；仅 CHATBI 库表数据） |
+| `finance_chatbi_backup_20261222.sql` | MySQL 全量备份（结构+数据+视图，2,134,167 字节；不含 `.env`/密钥；仅 CHATBI 库表数据）；**大体积备份原文本地保留、不入 Git**，sha256 见 sidecar，可用 `scripts/backup_restore.py` 重新生成 |
 | `finance_chatbi_backup_20261222.sql.meta.json` | 上述备份的 sidecar：38 对象逐表行数/内容摘要、源库名、字符集、sha256、耗时 |
 | `mysql_backup_summary.json` | `backup-mysql` 输出摘要 |
 | `mysql_restore_summary.json` | `restore-mysql` 结果：38/38、23283/23283、逐表行数与摘要校验明细 |
