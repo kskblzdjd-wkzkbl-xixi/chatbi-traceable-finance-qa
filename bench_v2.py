@@ -287,6 +287,12 @@ def check_holdout(module_name: str = 'bench_v2_holdout', expected_n: int = 10,
     return 0 if failed == 0 else 1
 
 
+def check_holdout_sql(expected_n: int = 14) -> int:
+    """校验 bench-v2.3 复杂 SQL 留出集结构（委托 bench_v2_holdout_sql；不跑模型/不连 DB）"""
+    from bench_v2_holdout_sql import check_holdout_sql as _check
+    return _check(expected_n)
+
+
 def run_open_eval(report: str = None) -> int:
     """用 v1 与 v2 判分同时评同一批模型输出（仅 RAG制度 开卷开发集 23 题）"""
     import os
@@ -345,7 +351,9 @@ def run_open_eval(report: str = None) -> int:
                f'v1 失败→v2 通过: {stat["changed_ok"]}；v1 通过→v2 失败: {stat["v2_regressed"]}')
     lines.append(summary)
     out_path = report or os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                      'bench_v2_open_eval_report.txt')
+                                      'reports', 'bench_v2_open_eval_report.txt')
+    if os.path.dirname(out_path):
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
     print('\n' + '=' * 60)
@@ -406,7 +414,10 @@ def run_holdout_eval(report: str = None, module_name: str = 'bench_v2_holdout',
     default_report = ('bench_v2_holdout_v2_eval_report.txt'
                       if module_name == 'bench_v2_holdout_v2'
                       else 'bench_v2_holdout_eval_report.txt')
-    out_path = report or os.path.join(os.path.dirname(os.path.abspath(__file__)), default_report)
+    out_path = report or os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                      'reports', default_report)
+    if os.path.dirname(out_path):
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
     print('\n' + '=' * 60)
@@ -421,6 +432,7 @@ if __name__ == '__main__':
     ap.add_argument('--selftest', action='store_true', help='跑判分器自检')
     ap.add_argument('--holdout-check', action='store_true', help='校验 v2.1 新留出集结构（不跑模型）')
     ap.add_argument('--holdout-check-v2', action='store_true', help='校验 v2.2 30 题留出集结构（不跑模型）')
+    ap.add_argument('--holdout-sql-check', action='store_true', help='校验 v2.3 复杂 SQL 留出集结构（不跑模型）')
     ap.add_argument('--run-open', action='store_true', help='在 23 道开卷开发题上对照 v1/v2 判分')
     ap.add_argument('--run-holdout', action='store_true', help='跑 v2.1 的 10 题留出集验收（历史 pilot）')
     ap.add_argument('--run-holdout-v2', action='store_true', help='跑 v2.2 的 30 题留出集正式验收（一次性）')
@@ -433,6 +445,8 @@ if __name__ == '__main__':
     if args.holdout_check_v2:
         sys.exit(check_holdout('bench_v2_holdout_v2', 30, 'v2.2 30 题留出集',
                                avoid_modules=('bench_v2_holdout',)))
+    if args.holdout_sql_check:
+        sys.exit(check_holdout_sql())
     if args.run_open:
         sys.exit(run_open_eval(report=args.report))
     if args.run_holdout:

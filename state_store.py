@@ -690,6 +690,81 @@ def _mysql_reclaim_expired_jobs(now=None):
         return cur.rowcount
 
 
+_ENQUEUE_LOCK_NAME = 'chatbi_enqueue_queue'
+
+
+@_mysql_retry
+def _mysql_enqueue_job_atomic(job_id, session_id, question, max_queue, created=None,
+                              role=None, dept=None, kind=None, request_id=None, ua='',
+                              lock_timeout=5):
+    """MySQL 事务原子入队占位：GET_LOCK 串行化「同会话活跃检查 + 队列容量检查 + 插入」
+
+    返回 {'status': 'ok'|'session_active'|'queue_full'|'busy', ...}：
+      - ok：job 与 query_log 已在同一事务写入（返回 log_id）；
+      - session_active / queue_full：未写入任何行；
+      - busy：锁等待超时（并发入队繁忙），调用方按 503 重试处理。
+    """
+    conn = _mysql_connect()
+    cur = None
+    locked = False
+    invalidated = False
+    try:
+        cur = conn.cursor()
+        cur.execute('SELECT GET_LOCK(%s, %s)', (_ENQUEUE_LOCK_NAME, int(lock_timeout)))
+        got = cur.fetchone()
+        try:
+            locked = bool(got and int(got[0]) == 1)
+        except (TypeError, ValueError):
+            locked = False
+        if not locked:
+            conn.rollback()
+            return {'status': 'busy'}
+        cur.execute(
+            "SELECT job_id FROM jobs WHERE session_id=%s AND status IN ('queued','running') "
+            'ORDER BY created ASC, job_id ASC LIMIT 1', (session_id,))
+        if cur.fetchone():
+            conn.rollback()
+            return {'status': 'session_active'}
+        cur.execute("SELECT COUNT(*) FROM jobs WHERE status='queued'")
+        row = cur.fetchone()
+        waiting = int(row[0]) if row and row[0] is not None else 0
+        if waiting >= int(max_queue):
+            conn.rollback()
+            return {'status': 'queue_full', 'waiting': waiting}
+        cur.execute(
+            'INSERT INTO query_log(ts, job_id, session_id, question, ua) VALUES(%s,%s,%s,%s,%s)',
+            (time.time(), job_id, session_id, question, (ua or '')[:300]))
+        log_id = cur.lastrowid
+        cur.execute(
+            '''INSERT INTO jobs(job_id, session_id, question, status, created,
+                                role, dept, kind, request_id, log_id)
+               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
+            (job_id, session_id, question, 'queued',
+             created if created is not None else time.time(),
+             role, dept, kind, request_id, log_id))
+        conn.commit()
+        return {'status': 'ok', 'job_id': job_id, 'log_id': log_id}
+    except _MYSQL_CONN_ERRORS:
+        _mysql_rollback_quiet(conn)
+        _mysql_invalidate(conn)
+        invalidated = True
+        raise
+    except Exception:
+        _mysql_rollback_quiet(conn)
+        raise
+    finally:
+        if locked and not invalidated and cur is not None:
+            try:
+                cur.execute('SELECT RELEASE_LOCK(%s)', (_ENQUEUE_LOCK_NAME,))
+            except Exception:
+                pass
+        if not invalidated:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
 # ---------------- 公共 API ----------------
 
 def log_query(job_id: str, session_id: str, question: str, ua: str = '') -> int:
@@ -1107,3 +1182,17 @@ def session_active_job(session_id: str):
 
 def session_has_active_job(session_id: str) -> bool:
     return session_active_job(session_id) is not None
+
+
+def enqueue_job_atomic(job_id: str, session_id: str, question: str, max_queue: int,
+                       created: float = None, role: str = None, dept: str = None,
+                       kind: str = None, request_id: str = None, ua: str = '') -> dict:
+    """原子入队占位（MySQL）：同会话唯一 + 队列上限检查 + job/query_log 写入同一临界区。
+
+    返回 {'status': 'ok'|'session_active'|'queue_full'|'busy', ...}；SQLite 内存队列不走此函数。
+    """
+    if _use_mysql():
+        return _mysql_enqueue_job_atomic(job_id, session_id, question, max_queue,
+                                         created=created, role=role, dept=dept, kind=kind,
+                                         request_id=request_id, ua=ua)
+    raise RuntimeError('enqueue_job_atomic 仅用于 MySQL 后端（SQLite 内存队列由 server 在锁内占位）')

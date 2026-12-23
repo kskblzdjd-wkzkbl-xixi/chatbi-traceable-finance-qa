@@ -64,7 +64,9 @@ def run():
     lines.append(f'可追溯通过率 : {ok}/{len(CASES)} = {ok/len(CASES)*100:.1f}%')
     report = '\n'.join(lines)
     print(report)
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'eval_trace_report.txt'),
+    reports_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reports')
+    os.makedirs(reports_dir, exist_ok=True)
+    with open(os.path.join(reports_dir, 'eval_trace_report.txt'),
               'w', encoding='utf-8') as f:
         f.write(report)
     print(f'  done: trace={ok}/{len(CASES)}')

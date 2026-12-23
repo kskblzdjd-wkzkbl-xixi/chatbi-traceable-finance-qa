@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 一键回归（P3）：顺序执行 pytest + 15 个评估/自检步骤（共 16 步），汇总为 eval_summary.txt
+# 一键回归（P3）：顺序执行 pytest + 15 个评估/自检步骤（共 16 步），汇总为 reports/eval_summary.txt
 # 用法：python eval_harness.py（需要本机 MySQL + Ollama 在跑；单测部分离线可跑）
 import os
 import subprocess
@@ -43,7 +43,9 @@ for name, cmd in STEPS:
 
 lines.append(f'\n总计: {len(STEPS) - failed}/{len(STEPS)} 通过')
 out = '\n'.join(lines)
-with open(os.path.join(HERE, 'eval_summary.txt'), 'w', encoding='utf-8') as f:
+reports_dir = os.path.join(HERE, 'reports')
+os.makedirs(reports_dir, exist_ok=True)
+with open(os.path.join(reports_dir, 'eval_summary.txt'), 'w', encoding='utf-8') as f:
     f.write(out + '\n')
 print('\n' + out)
 sys.exit(1 if failed else 0)

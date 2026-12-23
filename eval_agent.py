@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 合同审查 Agent 评估集：8 个场景的确定性断言（定位合同 / 工具取数 / 审批流 / 规则体检 / 制度取证 / 报告）
-# 不调 LLM，秒级可回归；运行后同时生成人可读的 eval_agent_report.txt
+# 不调 LLM，秒级可回归；运行后同时生成人可读的 reports/eval_agent_report.txt
 # 用法：python eval_agent.py
 import os
 import sys
@@ -9,7 +9,8 @@ import time
 sys.stdout.reconfigure(encoding='utf-8')
 from contract_agent import run_review
 
-REPORT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'eval_agent_report.txt')
+REPORT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reports',
+                           'eval_agent_report.txt')
 
 CASES = [
     {
@@ -186,6 +187,7 @@ def main():
     lines.append('-' * 72)
     lines.append(f'结果：{passed}/{len(CASES)} 通过  耗时 {elapsed}s')
     lines.append('=' * 72)
+    os.makedirs(os.path.dirname(REPORT_PATH), exist_ok=True)
     with open(REPORT_PATH, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
 

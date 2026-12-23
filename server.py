@@ -13,9 +13,11 @@
 #   - 可观测：结构化 JSON 日志（含 request_id）、/api/health、/api/metrics
 #   - 重启策略：上次中断的排队/执行中任务标记为 error（不自动重放，避免重复执行）
 import asyncio
+import inspect
 import json
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -591,6 +593,12 @@ class ChatRequest(BaseModel):
     dept: str = ''             # 可选：部门（finance 角色按此做行级过滤）
 
 
+def _state_store_atomic_ready() -> bool:
+    """真实 state_store 后端支持事务原子入队（GET_LOCK + 事务占位）；
+    测试/嵌入注入的内存假 store（公开函数被替换为绑定方法）沿用分步检查路径。"""
+    return not inspect.ismethod(getattr(state_store, 'save_job', None))
+
+
 def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat',
              role: str = '', dept: str = ''):
     q = (question or '').strip()
@@ -604,6 +612,40 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
     dept_meta = dept or None
     if _use_mysql_backend():
         # MySQL 后端：DB 是队列唯一事实源，不依赖进程内 _job_q/_jobs
+        job_id = uuid.uuid4().hex[:12]
+        created = time.time()
+        if _state_store_atomic_ready():
+            # 原子入队占位：同会话唯一 + 队列上限检查 + job/query_log 写入同一临界区（防并发 TOCTOU）
+            try:
+                res = state_store.enqueue_job_atomic(
+                    job_id, session_id, q, MAX_QUEUE, created=created,
+                    role=role_meta, dept=dept_meta, kind=kind, request_id=request_id,
+                    ua=request.headers.get('user-agent', ''))
+            except Exception as e:
+                _log('ERROR', 'job_enqueue_failed', job=job_id, err=str(e)[:200])
+                raise HTTPException(status_code=503, headers={'Retry-After': '5'},
+                                    detail='任务队列暂不可用，请稍后重试')
+            st = (res or {}).get('status')
+            if st == 'session_active':
+                raise HTTPException(status_code=429, headers={'Retry-After': '5'},
+                                    detail='这个会话还有问题在排队，等它答完再问')
+            if st == 'queue_full':
+                waiting = (res or {}).get('waiting', MAX_QUEUE)
+                raise HTTPException(status_code=503, headers={'Retry-After': '5'},
+                                    detail=f'当前排队人数较多（{waiting} 个问题在等），请稍后再试')
+            if st != 'ok':
+                raise HTTPException(status_code=503, headers={'Retry-After': '5'},
+                                    detail='任务队列繁忙，请稍后重试')
+            _counters['jobs_submitted'] += 1
+            try:
+                pos = state_store.queue_position(job_id)
+            except Exception:
+                pos = None
+            pos = pos if pos is not None else 0
+            _log('INFO', 'job_enqueued', job=job_id, session=session_id, kind=kind,
+                 queue_pos=pos, backend='mysql')
+            return {'job_id': job_id, 'status': 'queued', 'queue_position': pos}
+        # 内存假 store（测试注入）/不支持原子入队：保留分步检查路径
         try:
             active = state_store.session_has_active_job(session_id)
             waiting = int(state_store.queue_size())
@@ -617,8 +659,6 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
         if waiting >= MAX_QUEUE:
             raise HTTPException(status_code=503, headers={'Retry-After': '5'},
                                 detail=f'当前排队人数较多（{waiting} 个问题在等），请稍后再试')
-        job_id = uuid.uuid4().hex[:12]
-        created = time.time()
         # 真实提问日志（脱敏后入库），任务完成时再补 intent/source/status
         try:
             log_id = state_store.log_query(job_id, session_id, security.redact_pii(q),
@@ -648,34 +688,38 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
             if j['session_id'] == session_id and j['status'] in ('queued', 'running'):
                 raise HTTPException(status_code=429, headers={'Retry-After': '5'},
                                     detail='这个会话还有问题在排队，等它答完再问')
-        waiting = _job_q.qsize()
-        if waiting >= MAX_QUEUE:
+        # 队列槽位 = 排队中 + 执行中的任务：在锁内检查并创建 queued 占位（防并发请求同时看到空队列）
+        active = sum(1 for j in _jobs.values() if j['status'] in ('queued', 'running'))
+        if active >= MAX_QUEUE:
             raise HTTPException(status_code=503, headers={'Retry-After': '5'},
-                                detail=f'当前排队人数较多（{waiting} 个问题在等），请稍后再试')
+                                detail=f'当前排队人数较多（{active} 个问题在等），请稍后再试')
         job_id = uuid.uuid4().hex[:12]
         created = time.time()
         _jobs[job_id] = {'status': 'queued', 'session_id': session_id,
                          'question': q, 'created': created, 'kind': kind,
                          'job_id': job_id, 'role': role, 'dept': dept,
                          'request_id': request_id, 'log_id': None}
-    _counters['jobs_submitted'] += 1
-    # 真实提问日志（脱敏后入库），任务完成时再补 intent/source/status
     try:
-        log_id = state_store.log_query(job_id, session_id, security.redact_pii(q),
-                                       ua=request.headers.get('user-agent', ''))
-    except Exception:
-        log_id = None
-    with _jobs_lock:
-        if job_id in _jobs:
-            _jobs[job_id]['log_id'] = log_id
-    try:
+        # 真实提问日志（脱敏后入库），任务完成时再补 intent/source/status
+        try:
+            log_id = state_store.log_query(job_id, session_id, security.redact_pii(q),
+                                           ua=request.headers.get('user-agent', ''))
+        except Exception:
+            log_id = None
+        with _jobs_lock:
+            if job_id in _jobs:
+                _jobs[job_id]['log_id'] = log_id
         state_store.save_job(job_id, session_id, q, 'queued', created=created,
                              role=role_meta, dept=dept_meta, kind=kind,
                              request_id=request_id, log_id=log_id)
-    except Exception:
+        _counters['jobs_submitted'] += 1
+    except Exception as e:
+        # 入队失败：释放锁内占位，避免内存 job/队列槽位泄漏
         with _jobs_lock:
             _jobs.pop(job_id, None)
-        raise
+        _log('ERROR', 'job_persist_failed', job=job_id, err=str(e)[:200])
+        raise HTTPException(status_code=503, headers={'Retry-After': '5'},
+                            detail='任务队列暂不可用，请稍后重试')
     _job_q.put(job_id)
     pos = _queue_pos(job_id)
     _log('INFO', 'job_enqueued', job=job_id, session=session_id, kind=kind,
@@ -896,6 +940,17 @@ def _ping_llm() -> bool:
     return _ping_ollama()
 
 
+def _ping_external_llm():
+    """多 Agent 外部审查模型（OpenAI 兼容/DeepSeek）探活：未开启多 Agent 或未配置地址/Key 时返回 None（不探活）"""
+    if not getattr(settings, 'MULTI_AGENT_ENABLED', False):
+        return None
+    base = (OPENAI_BASE_URL or '').strip()
+    key = (OPENAI_API_KEY or '').strip()
+    if not base or not key:
+        return None
+    return _ping_openai_compatible(base, key)
+
+
 def _ping_embedding() -> bool:
     if EMBED_PROVIDER == 'ollama':
         return _ping_ollama()
@@ -910,6 +965,7 @@ def health():
     mysql_ok = _ping_mysql()
     llm_ok = _ping_llm()
     embed_ok = _ping_embedding()
+    external_ok = _ping_external_llm()
     if LLM_PROVIDER == 'ollama' and EMBED_PROVIDER == 'ollama':
         checks = {'mysql': 'ok' if mysql_ok else 'down',
                   'ollama': 'ok' if (llm_ok and embed_ok) else 'down'}
@@ -917,7 +973,10 @@ def health():
         checks = {'mysql': 'ok' if mysql_ok else 'down',
                   'llm': 'ok' if llm_ok else 'down',
                   'embedding': 'ok' if embed_ok else 'down'}
-    return {'status': 'ok' if (mysql_ok and llm_ok and embed_ok) else 'degraded',
+    if external_ok is not None:
+        checks['external_llm'] = 'ok' if external_ok else 'down'
+    healthy = mysql_ok and llm_ok and embed_ok and (external_ok is None or external_ok)
+    return {'status': 'ok' if healthy else 'degraded',
             'version': VERSION, 'uptime_s': round(time.time() - START_TIME, 1),
             'checks': checks,
             'queue_len': _queue_depth(),
@@ -940,17 +999,52 @@ def metrics(request: Request):
             'alerts': alerting.check_alerts(_alert_state())}
 
 
+def _extract_where_cond(sql: str) -> str:
+    """从 apply_row_scope 改写后的单表 SELECT 中取出 WHERE 条件（无 WHERE 返回空串）"""
+    m = re.search(r'\bwhere\b\s*(.+)$', sql or '', re.I | re.S)
+    return m.group(1).strip().rstrip(';').strip() if m else ''
+
+
+def _where_clause(*conds) -> str:
+    """把多个过滤条件以 AND 组合成 WHERE 子句（空条件忽略；无条件返回空串）"""
+    parts = [str(c).strip() for c in conds if c and str(c).strip()]
+    if not parts:
+        return ''
+    return ' WHERE ' + ' AND '.join(f'({p})' for p in parts)
+
+
+def _rbac_table_scope(table: str, role: str, dept: str) -> str:
+    """RBAC 表级权限校验 + 部门行级条件生成（返回应追加到 WHERE 的条件；无行级限制返回空串）"""
+    role = (role or '').strip().lower()
+    dept = (dept or '').strip()
+    if not role:
+        raise HTTPException(status_code=403, detail='RBAC 开启时必须提供角色（role）')
+    if role not in security.ROLE_DEFS:
+        raise HTTPException(status_code=403, detail=f'未知角色：{role}')
+    if not security.can_access_table(table, role):
+        raise HTTPException(status_code=403, detail=f'角色 {role} 无权访问表：{table}')
+    try:
+        scoped = security.apply_row_scope(f'SELECT * FROM {table}', role, dept or None)
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    return _extract_where_cond(scoped)
+
+
 @app.get('/api/table_sample')
-def table_sample(request: Request, table: str, limit: int = 10, offset: int = 0, negative: int = 0):
+def table_sample(request: Request, table: str, limit: int = 10, offset: int = 0, negative: int = 0,
+                 role: str = '', dept: str = ''):
     """源表样本：可追溯卡片的「查看样本」——让人点开来源表看原始记录，自己验算答案
 
     安全：表名走 graph.SAFE_TABLES 白名单（防注入），行数上限 50，只读查询。
     参数：offset 分页翻完全表；negative=1 只看负值行（红字冲销），用于核对"合计为什么对不上"。
+    RBAC 开启时按 role/dept 做表级权限校验 + 部门行级过滤（认证开启时身份取自令牌/反代头）。
     """
     _check_token(request)
+    role, dept = _identity_role_dept(request, role, dept)
     from graph import SAFE_TABLES
     if table not in SAFE_TABLES:
         raise HTTPException(status_code=400, detail=f'表名不在白名单：{table}')
+    scope_cond = _rbac_table_scope(table, role, dept) if RBAC_ENABLED else ''
     limit = max(1, min(int(limit or 10), 50))
     offset = max(0, int(offset or 0))
     only_neg = str(negative) in ('1', 'true', 'True')
@@ -958,7 +1052,7 @@ def table_sample(request: Request, table: str, limit: int = 10, offset: int = 0,
         conn = pymysql.connect(**DB)
         try:
             with conn.cursor() as cur:
-                cur.execute(f'SELECT COUNT(*) FROM {table}')
+                cur.execute(f'SELECT COUNT(*) FROM {table}{_where_clause(scope_cond)}')
                 total = int(cur.fetchone()[0])
                 # 负值行（红字冲销/退货冲销）会让"样本手加"与"全表合计"对不上，
                 # 因此把负值行数一并返回，前端据此提示"合计为净额"，并可只看负值行核对
@@ -968,13 +1062,15 @@ def table_sample(request: Request, table: str, limit: int = 10, offset: int = 0,
                     "AND data_type IN ('decimal','numeric','int','bigint','smallint','tinyint','double','float')",
                     (table,))
                 num_cols = [r[0] for r in cur.fetchall()]
-                neg_where = ''
+                neg_cond = ''
                 negative_rows = 0
                 if num_cols:
-                    neg_where = ' WHERE (' + ' OR '.join(f'`{c}` < 0' for c in num_cols) + ')'
-                    cur.execute(f'SELECT COUNT(*) FROM {table}{neg_where}')
+                    neg_cond = '(' + ' OR '.join(f'`{c}` < 0' for c in num_cols) + ')'
+                    cur.execute(f'SELECT COUNT(*) FROM {table}{_where_clause(neg_cond, scope_cond)}')
                     negative_rows = int(cur.fetchone()[0])
-                scope = neg_where if (only_neg and neg_where) else ''
+                # 负值过滤与部门行级条件同时保留（AND）；仅看负值行时两者都要生效
+                scope = _where_clause(neg_cond, scope_cond) if (only_neg and neg_cond) \
+                    else _where_clause(scope_cond)
                 cur.execute(f'SELECT COUNT(*) FROM {table}{scope}')
                 matched = int(cur.fetchone()[0])
                 cur.execute(f'SELECT * FROM {table}{scope} LIMIT %s OFFSET %s', (limit, offset))
@@ -988,7 +1084,7 @@ def table_sample(request: Request, table: str, limit: int = 10, offset: int = 0,
     # 统一成 JSON 友好形态：Decimal/date/bytes 一律转字符串（原值语义不变）
     rows = [[v if isinstance(v, (int, float)) or v is None else str(v) for v in r] for r in rows]
     _log('INFO', 'table_sample', table=table, rows=len(rows), total=total,
-         offset=offset, negative=only_neg)
+         offset=offset, negative=only_neg, role=role, dept=dept)
     return {'table': table, 'total': total, 'matched': matched, 'limit': limit, 'offset': offset,
             'negative_only': only_neg, 'columns': columns, 'rows': rows,
             'negative_rows': negative_rows}
@@ -1022,12 +1118,16 @@ def _rows_sql_from(sql: str):
 
 
 @app.get('/api/query_rows')
-def query_rows(request: Request, sql: str, limit: int = 50):
+def query_rows(request: Request, sql: str, limit: int = 50, role: str = '', dept: str = ''):
     """本次查询命中行：把答案所用 SQL 的 WHERE 条件还原成明细行，让人看到「答案用到的到底是哪几行」。
 
     安全：原 SQL 过白名单校验；仅允许单表 SELECT；只读；行数上限 50。
+    RBAC 开启时按 role/dept 强制表级权限 + 部门行级范围（认证开启时身份取自令牌/反代头）。
     """
     _check_token(request)
+    role, dept = _identity_role_dept(request, role, dept)
+    role = (role or '').strip().lower()
+    dept = (dept or '').strip()
     from graph import SAFE_TABLES, check_sql_whitelist, find_block_keyword
     sql = (sql or '').strip()
     if not sql:
@@ -1037,12 +1137,33 @@ def query_rows(request: Request, sql: str, limit: int = 50):
     why = check_sql_whitelist(sql)
     if why != 'ok':
         raise HTTPException(status_code=400, detail=why)
+    if RBAC_ENABLED:
+        if not role:
+            raise HTTPException(status_code=403, detail='RBAC 开启时必须提供角色（role）')
+        if role not in security.ROLE_DEFS:
+            raise HTTPException(status_code=403, detail=f'未知角色：{role}')
+        try:
+            sql = security.apply_row_scope(sql, role, dept or None)
+        except PermissionError as e:
+            raise HTTPException(status_code=403, detail=str(e))
     parsed = _rows_sql_from(sql)
     if not parsed:
         return {'fallback': True, 'table': '', 'matched': 0, 'columns': [], 'rows': [], 'limit': limit}
     table, cond = parsed
     if table not in SAFE_TABLES:
         raise HTTPException(status_code=400, detail=f'表名不在白名单：{table}')
+    forced_dept = ''
+    if RBAC_ENABLED:
+        if not security.can_access_table(table, role):
+            raise HTTPException(status_code=403, detail=f'角色 {role} 无权访问表：{table}')
+        # 部门行级强制：即使原 SQL 自带 dept 条件（如 WHERE dept='其他部门'）也必须叠加本部门范围，
+        # 防止用显式 dept 条件绕过 apply_row_scope 的注入
+        role_def = security.ROLE_DEFS.get(role) or {}
+        dept_col = security.TABLE_DEPT_COLUMNS.get(table)
+        if role_def.get('dept_scope') == 'dept' and dept and dept_col:
+            safe_dept = str(dept).replace("'", "''")
+            forced_dept = f"{dept_col} = '{safe_dept}'"
+    cond = ' AND '.join(f'({c})' for c in (cond, forced_dept) if c)
     limit = max(1, min(int(limit or 50), 50))
     scope = f' WHERE {cond}' if cond else ''
     try:
@@ -1060,7 +1181,7 @@ def query_rows(request: Request, sql: str, limit: int = 50):
         _log('ERROR', 'query_rows_failed', err=str(e))
         raise HTTPException(status_code=500, detail='命中行查询失败')
     rows = [[v if isinstance(v, (int, float)) or v is None else str(v) for v in r] for r in rows]
-    _log('INFO', 'query_rows', table=table, matched=matched, rows=len(rows))
+    _log('INFO', 'query_rows', table=table, matched=matched, rows=len(rows), role=role, dept=dept)
     return {'fallback': False, 'table': table, 'where': cond, 'matched': matched,
             'columns': columns, 'rows': rows, 'limit': limit}
 

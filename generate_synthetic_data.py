@@ -10,7 +10,8 @@ generate_synthetic_data.py — 财务检索项目开源版数据生成器（脱�
     服务类税额合计恰 = 2402.49（锚点），含印花税率 0.1% = 0.0010 的合同（锚点）。
   - payment_tb：7 条付款合同（金额本就是造数，保留；只虚构公司/项目/人名）。
     锚点：滨海应急指挥平台 200 万/已付 80 万/未付 120 万；临港停车已付 60万+65万=125 万。
-  - fin_report_tb：78 条通用会计科目 + 随机金额（单位万元）。
+  - fin_report_tb：78 条通用会计科目 + 随机金额（单位万元）；比率类指标按合理量级生成
+    （百分数 % / 周转率次 / 倍数倍），不套用金额随机范围。
     锚点：营业总收入本年累计 1564、资产总额 289978、应交所得税 32。
   - 全脚本固定随机种子，可复现；生成后内置断言校验锚点，不达标直接报错。
 
@@ -128,6 +129,30 @@ def build_payment_rows() -> list:
     ]
 
 
+# ↓ 比率/指标类科目合理量级：(下限, 上限)；比率为百分数(%)，周转率为次，倍数为倍
+RATIO_RANGES = {
+    '国有资产保值增值率': ('100.00', '150.00'),
+    '资产负债率': ('30.00', '75.00'),
+    '流动比率': ('1.00', '3.00'),
+    '速动比率': ('0.50', '2.50'),
+    '存货周转率': ('1.00', '10.00'),
+    '应收账款周转率': ('2.00', '12.00'),
+    '总资产周转率': ('0.30', '2.00'),
+    '销售利润率': ('5.00', '30.00'),
+    '成本费用利润率': ('5.00', '35.00'),
+    '有息负债率': ('10.00', '55.00'),
+    '带息负债占比': ('10.00', '55.00'),
+    '利息保障倍数': ('1.50', '20.00'),
+    '现金比率': ('0.20', '1.50'),
+}
+
+
+def ratio_value(raw: Decimal, lo: str, hi: str, cap: int) -> Decimal:
+    # ↓ 把原金额随机数确定性映射到合理区间（不额外消耗随机流，后续科目数据保持不变）
+    frac = (Decimal(raw) / Decimal(cap)) % Decimal('1')
+    return (Decimal(lo) + (Decimal(hi) - Decimal(lo)) * frac).quantize(Decimal('0.01'))
+
+
 def build_fin_report_rows(r: random.Random) -> list:
     # ↓ 78 条财务月报科目：通用会计科目名（公共知识，无敏感），金额随机；3 个锚点固定
     items = ['货币资金', '交易性金融资产', '应收票据', '应收账款', '预付账款', '其他应收款', '存货',
@@ -154,6 +179,14 @@ def build_fin_report_rows(r: random.Random) -> list:
             ytd = rnd_amount(r, 1, 400000)          # 随机本年累计（万元）
             month = rnd_amount(r, 1, 40000) if r.random() < 0.3 else None
         prev = rnd_amount(r, 1, 300000) if r.random() < 0.7 else None
+        # ↓ 比率类科目：沿用已消耗的随机数映射到合理量级（随机流不变，其他科目不受影响）
+        if item in RATIO_RANGES:
+            lo, hi = RATIO_RANGES[item]
+            ytd = ratio_value(ytd, lo, hi, 400000)
+            if month is not None:
+                month = ratio_value(month, lo, hi, 40000)
+            if prev is not None:
+                prev = ratio_value(prev, lo, hi, 300000)
         rows.append(['天津企业财务月报', item, i,
                      str(month) if month is not None else '',
                      str(ytd), str(prev) if prev is not None else '', '202608'])

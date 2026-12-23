@@ -5,6 +5,9 @@
 #   3) RBAC：角色 → 可访问表 + 部门级行级过滤（不改数据库表结构，只在 SQL 上收窄）
 import re
 
+import sqlglot
+from sqlglot import exp
+
 _PII_PATTERNS = [
     # 身份证（18 位，保留前 4 后 2）
     (re.compile(r'(?<!\d)(\d{4})\d{10}(\d{2}[\dXx])(?!\d)'), r'\1**********\2'),
@@ -80,17 +83,72 @@ ROLE_DEFS = {
                 'dept_scope': 'all'},
 }
 
-_TABLE_REF_RE = re.compile(r'\b(?:from|join)\s+([a-zA-Z_][a-zA-Z0-9_]*)', re.I)
-# 部门过滤条件必须插在这些子句之前（否则 SQL 语法非法）
-_TAIL_CLAUSE_RE = re.compile(r'\b(order\s+by|group\s+by|having|limit)\b', re.I)
+# SQL 解析/生成方言：本项目经 pymysql 执行 MySQL，同时兼容 MySQL 反引号写法
+_SQL_DIALECT = 'mysql'
+
+# 只读查询里不允许出现的写操作/管理类节点（fail-closed）
+_WRITE_NODE_TYPES = tuple(
+    t for t in (
+        getattr(exp, name, None) for name in (
+            'Insert', 'Update', 'Delete', 'Drop', 'Create', 'Alter', 'Merge',
+            'Command', 'TruncateTable', 'Grant', 'Revoke', 'LoadData', 'Copy', 'Into',
+        )
+    ) if isinstance(t, type)
+)
+
+
+def _parse_single_query(sql: str):
+    """解析为单条只读查询 AST；解析失败/多语句/非只读一律 PermissionError（fail-closed）"""
+    if not sql or not sql.strip():
+        raise PermissionError('SQL 为空，拒绝执行')
+    try:
+        statements = [s for s in sqlglot.parse(sql, read=_SQL_DIALECT) if s is not None]
+    except Exception as e:
+        raise PermissionError(f'SQL 解析失败，拒绝执行: {e}') from e
+    if len(statements) != 1:
+        raise PermissionError('仅允许单条只读查询语句（拒绝多语句/空语句）')
+    ast = statements[0]
+    if not isinstance(ast, exp.Query):
+        raise PermissionError(f'仅允许只读查询，拒绝执行: {type(ast).__name__}')
+    for node in ast.walk():
+        if isinstance(node, _WRITE_NODE_TYPES):
+            raise PermissionError(f'仅允许只读查询，拒绝执行: {type(node).__name__}')
+    return ast
+
+
+def _is_cte_reference(table: exp.Table) -> bool:
+    """FROM/JOIN 中的表引用是否为当前作用域可见的 CTE 名（CTE 不是真实表）"""
+    name = (table.name or '').lower()
+    if not name or table.db or table.catalog:
+        return False
+    visible: set[str] = set()
+    own_cte_names: set[str] = set()
+    node = table.parent
+    while node is not None:
+        if isinstance(node, exp.CTE):
+            # CTE 自身定义体里同名标识默认按真实表处理（非 RECURSIVE 语义），避免自引用绕过
+            own_cte_names.add((node.alias_or_name or '').lower())
+        with_ = node.args.get('with_')
+        if isinstance(with_, exp.With):
+            for cte in with_.expressions:
+                visible.add((cte.alias_or_name or '').lower())
+        node = node.parent
+    return name in (visible - own_cte_names)
+
+
+def _real_tables(ast) -> list[exp.Table]:
+    """SQL 中真正引用的表节点（跳过 CTE 名称与字符串/注释里的伪表名）"""
+    return [t for t in ast.find_all(exp.Table) if not _is_cte_reference(t)]
 
 
 def referenced_tables(sql: str) -> list[str]:
-    """抽取 SQL 里引用的表名（from/join 后的标识符，去重保序）"""
+    """抽取 SQL 里引用的真实表名（AST 解析，跳过 CTE 名称，去重保序）"""
+    ast = _parse_single_query(sql or '')
     out: list[str] = []
-    for t in _TABLE_REF_RE.findall(sql or ''):
-        if t not in out:
-            out.append(t)
+    for tbl in _real_tables(ast):
+        name = tbl.name
+        if name and name not in out:
+            out.append(name)
     return out
 
 
@@ -99,46 +157,102 @@ def can_access_table(table: str, role: str) -> bool:
     role_def = ROLE_DEFS.get(role)
     if not role_def or not table:
         return False
+    t = str(table).strip().lower()
     allowed = role_def['allowed_tables']
     if '*' in allowed:
-        return table in BUSINESS_TABLES
-    return table in allowed
+        return t in BUSINESS_TABLES
+    return t in {a.lower() for a in allowed}
 
 
-def _insert_condition(sql: str, cond: str) -> str:
-    """把过滤条件插到 SQL 的 ORDER BY / GROUP BY / HAVING / LIMIT 之前"""
-    m = _TAIL_CLAUSE_RE.search(sql)
-    head = sql[:m.start()].rstrip() if m else sql.rstrip()
-    tail = ' ' + sql[m.start():].strip() if m else ''
-    joiner = ' AND ' if re.search(r'\bwhere\b', head, re.I) else ' WHERE '
-    return f'{head}{joiner}({cond}){tail}'
+def _check_table_access(ast, role: str) -> None:
+    """表级校验：系统库/跨库表、未知角色、无权表一律拒绝"""
+    denied: list[str] = []
+    for tbl in _real_tables(ast):
+        raw = tbl.name or ''
+        if tbl.db or tbl.catalog:
+            qual = '.'.join(x for x in (tbl.catalog, tbl.db, raw) if x)
+            raise PermissionError(f'角色 {role} 无权访问系统库/跨库表: {qual}')
+        if not raw or not can_access_table(raw, role):
+            if raw not in denied:
+                denied.append(raw)
+    if denied:
+        raise PermissionError(f'角色 {role} 无权访问: {", ".join(denied)}')
+
+
+def _dept_condition(table: exp.Table, dept_value: str, dept_col: str) -> exp.Expression:
+    """构造带别名/表名限定的部门等值条件：p.dept = '当前部门'"""
+    alias = table.args.get('alias')
+    if alias is not None and getattr(alias, 'this', None) is not None:
+        qualifier = alias.this.copy()
+    elif isinstance(table.this, exp.Identifier):
+        qualifier = table.this.copy()
+    else:
+        qualifier = exp.to_identifier(table.name or '')
+    col = exp.Column(this=exp.to_identifier(dept_col), table=qualifier)
+    return exp.Paren(this=exp.EQ(this=col, expression=exp.Literal.string(str(dept_value))))
+
+
+def _apply_dept_scope(ast, dept_value: str) -> bool:
+    """对所有直接引用 dept 字段表的 SELECT 作用域强制追加部门条件（AND 连接）"""
+    changed = False
+    for sel in list(ast.find_all(exp.Select)):
+        sources: list[exp.Expression] = []
+        from_ = sel.args.get('from_')
+        if isinstance(from_, exp.From) and from_.this is not None:
+            sources.append(from_.this)
+            sources.extend(from_.args.get('expressions') or [])
+        for join in sel.args.get('joins') or []:
+            if isinstance(join, exp.Join) and join.this is not None:
+                sources.append(join.this)
+        conds: list[exp.Expression] = []
+        for src in sources:
+            if not isinstance(src, exp.Table) or _is_cte_reference(src):
+                continue
+            if src.db or src.catalog:
+                continue
+            dept_col = TABLE_DEPT_COLUMNS.get((src.name or '').lower())
+            if not dept_col:
+                continue
+            conds.append(_dept_condition(src, dept_value, dept_col))
+        if not conds:
+            continue
+        where = sel.args.get('where')
+        if where is None:
+            node = conds[0]
+            for c in conds[1:]:
+                node = exp.and_(node, c, copy=False)
+            sel.set('where', exp.Where(this=node))
+        else:
+            node = where.this
+            for c in conds:
+                node = exp.and_(node, c, copy=False)
+            where.set('this', node)
+        changed = True
+    return changed
 
 
 def apply_row_scope(sql: str, role: str, dept: str | None = None) -> str:
     """按角色/部门给 SQL 追加行级过滤，返回改写后的 SQL
 
     规则：
-      1) 未知角色 / 引用了角色无权访问的表 → 抛 PermissionError（越权拒绝，由调用方转成失败结果）
+      1) 未知角色 / 解析失败 / 多语句 / 非只读 / 引用了系统库或角色无权访问的表
+         → 抛 PermissionError（越权拒绝，由调用方转成失败结果）
       2) 角色 dept_scope != 'dept'（admin/auditor）或未传部门 → 原样返回
       3) 只对带 dept 字段的表注入；表里没有 dept 字段 → 无法按部门收窄，原样返回
-      4) SQL 里已显式写了 dept 条件 → 不重复注入（避免条件冲突）
+      4) 无论原 SQL 是否出现 dept 字符串/别名/已有 dept 条件，都对 DEPT 表强制追加
+         「限定列 = 当前部门」，多表/JOIN 用 AND 连接，嵌套子查询/派生表逐作用域覆盖
     """
     sql = sql or ''
-    tables = referenced_tables(sql)
     role_def = ROLE_DEFS.get(role)
     if role_def is None:
         raise PermissionError(f'未知角色: {role!r}（可选: {"/".join(ROLE_DEFS)}）')
-    denied = [t for t in tables if not can_access_table(t, role)]
-    if denied:
-        raise PermissionError(f'角色 {role} 无权访问: {", ".join(denied)}')
+    if not sql.strip():
+        return sql
+    ast = _parse_single_query(sql)
+    _check_table_access(ast, role)
     if role_def['dept_scope'] != 'dept' or not dept:
         return sql
-    if 'dept' in sql.lower():          # 已有部门条件，交给原 SQL 与后续规则
+    if not _apply_dept_scope(ast, str(dept)):
         return sql
-    scoped = [t for t in tables if t in TABLE_DEPT_COLUMNS]
-    if not scoped:
-        return sql
-    safe_dept = str(dept).replace("'", "''")       # 单引号转义，防注入
-    cond = ' OR '.join(f'{t}.{TABLE_DEPT_COLUMNS[t]} = \'{safe_dept}\'' for t in scoped)
-    return _insert_condition(sql, cond)
+    return ast.sql(dialect=_SQL_DIALECT)
 

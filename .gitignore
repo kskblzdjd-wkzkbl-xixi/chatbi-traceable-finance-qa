@@ -12,6 +12,9 @@ _dev_tools/
 # 运行产物（每次运行重新生成，无需入库；本地保留、不进 Git）
 demo_out.txt
 eval_summary.txt
+# 评估脚本运行产物（默认输出到 reports/；历史报告已归档到 reports/archive/，归档仍入库）
+reports/*.txt
+reports/*.json
 # 2MB 级数据库备份原文不入库；保留 .sql.meta.json 与恢复摘要作为可复核证据
 eval_reports/**/finance_chatbi_backup_*.sql
 

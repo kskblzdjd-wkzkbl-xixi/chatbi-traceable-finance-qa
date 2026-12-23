@@ -101,7 +101,7 @@ Pop-Location
 
 ### 4.2 `eval_retrieval.py` 指标
 
-在两个独立子目录 cwd 运行 `python C:\Users\26647\Desktop\CHATBI-github\eval_retrieval.py`（报告写入证据子目录，未覆盖仓库根目录既有 `eval_retrieval_report.txt`）：
+在两个独立子目录 cwd 运行 `python C:\Users\26647\Desktop\CHATBI-github\eval_retrieval.py`（报告写入证据子目录，未覆盖仓库既有 `reports/archive/2026-12-23/eval_retrieval_report.txt`）：
 
 - Server 模式：`Hit@1=19/20=95.0%`、`Hit@3=20/20=100.0%`、`Hit@5=20/20=100.0%`、`MRR=0.975`、`Recall@5=100.0%`，退出码 0
 - 本地模式副本：同指标（`Hit@1=19/20=95.0%`、`Hit@3=20/20=100.0%`、`Hit@5=20/20=100.0%`、`MRR=0.975`、`Recall@5=100.0%`），退出码 0

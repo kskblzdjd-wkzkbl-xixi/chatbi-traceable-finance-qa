@@ -5,12 +5,13 @@
 三模型对比是模型选型/失败归因/取舍证据，不消耗留出集。
 
 用法：
-  LLM_PROVIDER=ollama LLM_MODEL=qwen3:4b  python eval_models.py --report eval_models_4b_report.txt
-  LLM_PROVIDER=ollama LLM_MODEL=qwen3:8b  python eval_models.py --report eval_models_8b_report.txt
-  LLM_PROVIDER=openai OPENAI_MODEL=deepseek-flash python eval_models.py --report eval_models_deepseek_report.txt
+  LLM_PROVIDER=ollama LLM_MODEL=qwen3:4b  python eval_models.py --report reports/eval_models_4b_report.txt
+  LLM_PROVIDER=ollama LLM_MODEL=qwen3:8b  python eval_models.py --report reports/eval_models_8b_report.txt
+  LLM_PROVIDER=openai OPENAI_MODEL=deepseek-flash python eval_models.py --report reports/eval_models_deepseek_report.txt
 """
 import argparse
 import hashlib
+import os
 import sys
 import time
 import uuid
@@ -65,7 +66,7 @@ def model_label() -> str:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--report', default='eval_models_report.txt')
+    ap.add_argument('--report', default='reports/eval_models_report.txt')
     ap.add_argument('--timeout', type=int, default=180)
     args = ap.parse_args()
 
@@ -115,6 +116,8 @@ def main():
     print(f'总通过: {ok_all}/{len(cases)} = {ok_all / len(cases) * 100:.1f}%')
     lines.append(f'总通过: {ok_all}/{len(cases)} = {ok_all / len(cases) * 100:.1f}%')
     lines.append(f'模型: {model_label()}')
+    if os.path.dirname(args.report):
+        os.makedirs(os.path.dirname(args.report), exist_ok=True)
     with open(args.report, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
     print(f'报告: {args.report}')

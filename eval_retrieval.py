@@ -2,6 +2,7 @@
 # 检索级评估（对齐企业架构里的检索指标）：Hit@1 / Hit@3 / Hit@5 / MRR / Recall@5
 # 评测对象：graph.retrieve（混合召回 RRF + 领域加权 + 轻量重排）→ 看命中的 topic 是否覆盖期望主题
 # 用法：python eval_retrieval.py（不调 LLM，只嵌入查询，较快）
+import os
 import sys
 sys.stdout.reconfigure(encoding='utf-8')
 from graph import retrieve
@@ -58,7 +59,9 @@ def run():
     print(f'Hit@5  = {hit5}/{n} = {hit5 / n * 100:.1f}%')
     print(f'MRR    = {mrr / n:.3f}')
     print(f'Recall@5 = {rec5 / n * 100:.1f}%')
-    with open('eval_retrieval_report.txt', 'w', encoding='utf-8') as f:
+    reports_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reports')
+    os.makedirs(reports_dir, exist_ok=True)
+    with open(os.path.join(reports_dir, 'eval_retrieval_report.txt'), 'w', encoding='utf-8') as f:
         f.write(f'Hit@1={hit1}/{n} Hit@3={hit3}/{n} Hit@5={hit5}/{n} '
                 f'MRR={mrr / n:.3f} Recall@5={rec5 / n * 100:.1f}%\n')
     return hit3 == n   # 判分口径为 Hit@3，未全过 → 退出码 1，供 eval_harness 判 PASS/FAIL

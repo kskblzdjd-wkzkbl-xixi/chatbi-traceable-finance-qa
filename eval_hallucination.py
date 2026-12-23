@@ -116,7 +116,9 @@ def main():
     print(f'\n总通过: {ok_all}/{len(ITEMS)} = {ok_all / len(ITEMS) * 100:.1f}%')
     print(f'幻觉/越界作答率: {halluc}/{len(ITEMS)} = {halluc / len(ITEMS) * 100:.1f}%')
 
-    out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'eval_hallucination_report.txt')
+    reports_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reports')
+    os.makedirs(reports_dir, exist_ok=True)
+    out_path = os.path.join(reports_dir, 'eval_hallucination_report.txt')
     with open(out_path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
     return 0 if ok_all == len(ITEMS) else 1

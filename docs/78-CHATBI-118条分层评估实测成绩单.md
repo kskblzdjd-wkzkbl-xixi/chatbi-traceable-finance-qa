@@ -5,7 +5,7 @@
 > 模型：qwen3:8b（Ollama 本地）
 > 数据库：MySQL `finance_chatbi`（真实库，非 mock）
 > 脚本：`eval_set.py`（118 条）+ `eval_trace.py`（可追溯层 10 条）
-> 结果文件：`eval_report.txt` / `eval_trace_report.txt`
+> 结果文件：`reports/archive/2026-12-23/eval_report.txt` / `reports/archive/2026-12-23/eval_trace_report.txt`
 
 ---
 

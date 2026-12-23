@@ -72,9 +72,12 @@ def test_apply_row_scope_all_scope_and_no_dept_unchanged():
     assert security.apply_row_scope(sql, 'admin', '工程部') == sql        # admin 全部门
     assert security.apply_row_scope(sql, 'auditor', '工程部') == sql      # 审计全部门只读
     assert security.apply_row_scope(sql, 'finance', None) == sql          # 未传部门不收窄
-    # 已显式写 dept 条件时不重复注入
+    # 即使原 SQL 自带 dept 条件（哪怕是其他部门），也必须强制追加当前部门条件收窄
     own = "SELECT SUM(paid_amount) FROM payment_tb WHERE dept='采购部'"
-    assert security.apply_row_scope(own, 'finance', '工程部') == own
+    out = security.apply_row_scope(own, 'finance', '工程部')
+    assert "dept = '采购部'" in out                     # 原过滤保留
+    assert "(payment_tb.dept = '工程部')" in out         # 仍强制追加工程部条件
+    assert " AND (payment_tb.dept = '工程部')" in out
 
 
 def test_apply_row_scope_escapes_quote():

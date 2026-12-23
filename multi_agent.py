@@ -9,7 +9,8 @@
 设计原则：
 1. 主回答仍由原 LangGraph/规则/合同 Agent 链路生成，本模块只复核，不篡改数字；
 2. SQL 数字真值来自数据库执行结果，RAG 来自证据段，审批来自确定性规则，不让 LLM 自证正确；
-3. 执行模型彼此独立，最终审查模型与执行模型分离；质疑在轮次上限内回炉重查；
+3. 执行模型彼此独立，最终审查模型与执行模型分离；质疑在轮次上限内做多轮复审
+   （仅重新规划检查步骤并复审同一结果，不重新检索/生成/执行 SQL，绝不修改原回答）；
 4. 复核失败/模型分歧/核实失败/高风险结果 → requires_human=True；
 5. 通过 settings.MULTI_AGENT_ENABLED 开关控制，默认关闭，保证旧链路和评测不受影响。
 """
@@ -18,6 +19,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
 import settings
@@ -99,42 +103,154 @@ def supervisor_spec() -> tuple[str, str]:
     return planner_spec()
 
 
+DEFAULT_LLM_TIMEOUT_S = 60.0
+DEFAULT_CIRCUIT_FAIL_THRESHOLD = 3
+DEFAULT_CIRCUIT_COOLDOWN_S = 30.0
+
+# 进程内 LLM 客户端缓存：key 包含 (provider, model, base_url, api_key, timeout)，
+# 配置（含测试 monkeypatch 的 settings / 环境变量）变化时自动失效，不会复用旧配置客户端。
+_LLM_CACHE: dict[tuple, Any] = {}
+_LLM_CACHE_LOCK = threading.Lock()
+
+# 轻量熔断：按模型名（provider/model）累计连续调用异常，达到阈值后在冷却窗口内直接跳过外呼。
+_CIRCUIT_STATE: dict[str, dict] = {}
+_CIRCUIT_LOCK = threading.Lock()
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return default
+    return val if val > 0 else default
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return default
+
+
+def llm_timeout_s() -> float:
+    """外部模型调用超时秒数：MULTI_AGENT_LLM_TIMEOUT_S，默认 60s，非法值回退默认。"""
+    return _env_float("MULTI_AGENT_LLM_TIMEOUT_S", DEFAULT_LLM_TIMEOUT_S)
+
+
+def _circuit_config() -> tuple[int, float]:
+    threshold = _env_int("MULTI_AGENT_CIRCUIT_FAIL_THRESHOLD", DEFAULT_CIRCUIT_FAIL_THRESHOLD)
+    cooldown = _env_float("MULTI_AGENT_CIRCUIT_COOLDOWN_S", DEFAULT_CIRCUIT_COOLDOWN_S)
+    return threshold, cooldown
+
+
+def _circuit_open(key: str) -> bool:
+    threshold, _ = _circuit_config()
+    if threshold <= 0:
+        return False
+    with _CIRCUIT_LOCK:
+        st = _CIRCUIT_STATE.get(key)
+        if not st:
+            return False
+        open_until = float(st.get("open_until", 0.0))
+        if open_until > time.monotonic():
+            return True
+        # 冷却窗口已过：清除失败计数，允许重新探测
+        if open_until:
+            _CIRCUIT_STATE.pop(key, None)
+        return False
+
+
+def _circuit_record(key: str, ok: bool) -> None:
+    threshold, cooldown = _circuit_config()
+    if threshold <= 0:
+        return
+    with _CIRCUIT_LOCK:
+        if ok:
+            _CIRCUIT_STATE.pop(key, None)
+            return
+        st = _CIRCUIT_STATE.setdefault(key, {"failures": 0, "open_until": 0.0})
+        st["failures"] = int(st.get("failures", 0)) + 1
+        if st["failures"] >= threshold:
+            st["open_until"] = time.monotonic() + cooldown
+
+
+def reset_circuit_breaker() -> None:
+    """清空熔断状态（测试/运维手工恢复用）。"""
+    with _CIRCUIT_LOCK:
+        _CIRCUIT_STATE.clear()
+
+
+def clear_llm_cache() -> None:
+    """清空进程内 LLM 客户端缓存（测试/配置热更新用）。"""
+    with _LLM_CACHE_LOCK:
+        _LLM_CACHE.clear()
+
+
 def build_llm(provider: str, model: str):
-    """按 provider/model 构建独立模型客户端。"""
+    """按 provider/model 构建模型客户端（进程内按配置缓存复用；配置变化自动重建）。"""
+    timeout = llm_timeout_s()
     if provider == "openai":
-        from langchain_openai import ChatOpenAI
-
-        return ChatOpenAI(
-            model=model or settings.OPENAI_MODEL,
-            base_url=settings.OPENAI_BASE_URL,
-            api_key=settings.OPENAI_API_KEY,
-            temperature=0.0,
-            timeout=120.0,
-        )
-    if provider == "vllm":
-        from langchain_openai import ChatOpenAI
-
+        resolved_model = model or settings.OPENAI_MODEL
+        base_url = settings.OPENAI_BASE_URL
+        api_key = settings.OPENAI_API_KEY
+    elif provider == "vllm":
+        resolved_model = model or settings.LLM_MODEL
         base_url = (
             settings.VLLM_BASE_URL_4B
             if "4b" in (model or "").lower()
             else settings.VLLM_BASE_URL_8B
         )
-        return ChatOpenAI(
-            model=model or settings.LLM_MODEL,
+        api_key = settings.VLLM_API_KEY
+    else:
+        resolved_model = model or settings.LLM_MODEL
+        base_url = settings.OLLAMA_URL
+        api_key = None
+
+    cache_key = (provider, resolved_model, base_url, api_key, timeout)
+    with _LLM_CACHE_LOCK:
+        cached = _LLM_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    if provider == "openai":
+        from langchain_openai import ChatOpenAI
+
+        client = ChatOpenAI(
+            model=resolved_model,
             base_url=base_url,
-            api_key=settings.VLLM_API_KEY,
+            api_key=api_key,
             temperature=0.0,
-            timeout=120.0,
+            timeout=timeout,
+        )
+    elif provider == "vllm":
+        from langchain_openai import ChatOpenAI
+
+        client = ChatOpenAI(
+            model=resolved_model,
+            base_url=base_url,
+            api_key=api_key,
+            temperature=0.0,
+            timeout=timeout,
             extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         )
-    from langchain_ollama import ChatOllama
+    else:
+        from langchain_ollama import ChatOllama
 
-    return ChatOllama(
-        model=model or settings.LLM_MODEL,
-        base_url=settings.OLLAMA_URL,
-        temperature=0.0,
-        client_kwargs={"timeout": 120.0},
-    )
+        client = ChatOllama(
+            model=resolved_model,
+            base_url=base_url,
+            temperature=0.0,
+            client_kwargs={"timeout": timeout},
+        )
+    with _LLM_CACHE_LOCK:
+        _LLM_CACHE.setdefault(cache_key, client)
+        return _LLM_CACHE[cache_key]
 
 
 def _content_of(resp: Any) -> str:
@@ -212,12 +328,14 @@ def build_plan(question: str, intent: str, planner_llm: Any = None,
                feedback: str | None = None) -> dict:
     """让规划 LLM 产出受约束的执行框架；非法/失败自动退回模板。
 
-    feedback：上一轮执行/审查未通过的原因（有值时要求规划模型据此调整检查重点）。
+    feedback：上一轮复审未通过的原因（有值时要求规划模型据此调整检查重点）。
+    注意：带 feedback 重规划仅调整步骤/检查项，不重新检索、不重新生成回答、不重新执行 SQL，
+    不产生新答案。
     """
     fallback = default_plan(question, intent)
     if planner_llm is None:
         return fallback
-    feedback_block = f"\n上一轮未通过原因（请在步骤/检查中针对性补强）：{feedback}" if feedback else ""
+    feedback_block = f"\n上一轮未通过原因（仅调整检查步骤/检查项，不重新生成回答）：{feedback}" if feedback else ""
     prompt = f"""你是财务问答系统的规划 Agent。根据用户问题和链路提示，给出一个受约束的执行框架。
 只允许使用这些 agent：{sorted(ALLOWED_AGENTS)}
 只允许这些检查：{sorted(ALLOWED_CHECKS)}
@@ -410,9 +528,49 @@ SQL：{sql}
 {evidence}"""
 
 
+def _review_one(name: str, llm: Any, prompt: str) -> dict:
+    """单个复核模型的调用（含熔断/异常隔离），返回固定结构结果。"""
+    if _circuit_open(name):
+        return {
+            "model": name,
+            "verdict": "error",
+            "numeric_issue": True,
+            "reasons": [f"复核失败: 熔断冷却中，跳过调用（{name}）"],
+            "suggested_fix": "",
+        }
+    try:
+        obj = _parse_json_object(_content_of(llm.invoke(prompt)))
+        verdict = str(obj.get("verdict", "flag")).lower()
+        if verdict not in ("pass", "flag"):
+            verdict = "flag"
+        _circuit_record(name, True)
+        return {
+            "model": name,
+            "verdict": verdict,
+            "numeric_issue": bool(obj.get("numeric_issue", False)),
+            "reasons": [str(x)[:200] for x in obj.get("reasons", [])][:5],
+            "suggested_fix": str(obj.get("suggested_fix", ""))[:300],
+        }
+    except Exception as e:
+        _circuit_record(name, False)
+        return {
+            "model": name,
+            "verdict": "error",
+            "numeric_issue": True,
+            "reasons": [f"复核失败: {str(e)[:160]}"],
+            "suggested_fix": "",
+        }
+
+
 def run_reviewers(payload: dict, reviewer_llms: list[tuple[str, Any]] | None,
                   feedback: str | None = None) -> list[dict]:
-    """调用多个独立执行/复核模型（默认 qwen3:8b + qwen3:4b）；单个失败触发人工确认。"""
+    """并发调用多个独立执行/复核模型（默认 qwen3:8b + qwen3:4b）。
+
+    - 使用线程池并发，返回结果顺序与输入 reviewer_llms 顺序一致；
+    - 单个模型异常/超时仅记为 verdict=error, numeric_issue=True，不影响其他模型；
+    - 熔断冷却期内直接返回 error，由调用方走 requires_human；
+    - 无 reviewer 时返回 []。
+    """
     if not reviewer_llms:
         return []
     prompt = REVIEW_PROMPT.format(
@@ -426,29 +584,14 @@ def run_reviewers(payload: dict, reviewer_llms: list[tuple[str, Any]] | None,
     )
     if feedback:
         prompt += f"\n上一轮审查未通过原因（请重点复核这些点）：{feedback}"
-    out = []
-    for name, llm in reviewer_llms:
-        try:
-            obj = _parse_json_object(_content_of(llm.invoke(prompt)))
-            verdict = str(obj.get("verdict", "flag")).lower()
-            if verdict not in ("pass", "flag"):
-                verdict = "flag"
-            out.append({
-                "model": name,
-                "verdict": verdict,
-                "numeric_issue": bool(obj.get("numeric_issue", False)),
-                "reasons": [str(x)[:200] for x in obj.get("reasons", [])][:5],
-                "suggested_fix": str(obj.get("suggested_fix", ""))[:300],
-            })
-        except Exception as e:
-            out.append({
-                "model": name,
-                "verdict": "error",
-                "numeric_issue": True,
-                "reasons": [f"复核失败: {str(e)[:160]}"],
-                "suggested_fix": "",
-            })
-    return out
+    if len(reviewer_llms) == 1:
+        name, llm = reviewer_llms[0]
+        return [_review_one(name, llm, prompt)]
+    with ThreadPoolExecutor(max_workers=len(reviewer_llms),
+                            thread_name_prefix="ma-reviewer") as pool:
+        futures = [pool.submit(_review_one, name, llm, prompt)
+                   for name, llm in reviewer_llms]
+        return [f.result() for f in futures]
 
 
 SUPERVISOR_PROMPT = """你是财务问答系统的最终审查 Agent（强模型），不是回答生成模型。
@@ -496,11 +639,19 @@ def run_supervisor(payload: dict, plan: dict, det: dict, reviews: list[dict],
     )
     if feedback:
         prompt += f"\n上一轮未通过原因（请重点核查这些问题是否已解决）：{feedback}"
+    if _circuit_open(name):
+        return {
+            "model": name,
+            "verdict": "uncertain",
+            "reasons": [f"审阅失败: 熔断冷却中，跳过调用（{name}）"],
+            "suggested_fix": "",
+        }
     try:
         obj = _parse_json_object(_content_of(llm.invoke(prompt)))
         verdict = str(obj.get("verdict", "uncertain")).lower()
         if verdict not in ("pass", "flag", "uncertain"):
             verdict = "uncertain"
+        _circuit_record(name, True)
         return {
             "model": name,
             "verdict": verdict,
@@ -508,6 +659,7 @@ def run_supervisor(payload: dict, plan: dict, det: dict, reviews: list[dict],
             "suggested_fix": str(obj.get("suggested_fix", ""))[:300],
         }
     except Exception as e:
+        _circuit_record(name, False)
         return {
             "model": name,
             "verdict": "uncertain",
@@ -538,11 +690,14 @@ def evaluate_result(
     max_rounds: int | None = None,
     model_info: dict | None = None,
 ) -> dict:
-    """对一条回答做「规划 → 多执行模型复核 → 强模型最终审查」的有限轮次复核 + 人工确认判定；绝不修改原回答。
+    """对一条回答做「规划 → 多执行模型并发复核 → 强模型最终审查」的有限轮次复核 + 人工确认判定；绝不修改原回答。
 
-    - reviewer_llms：执行/交叉复核模型（默认 qwen3:8b + qwen3:4b）；
+    多轮复审（返回 review_mode="re_review_only"、rerun=False）：未通过时仅带上一轮原因重新规划检查步骤，
+    并复审同一结果（同一 answer/sql/db_rows/证据），不重新检索、不重新生成回答、不重新执行 SQL。
+
+    - reviewer_llms：执行/交叉复核模型（默认 qwen3:8b + qwen3:4b），并发调用；
     - supervisor_llm：最终审查模型（默认 DeepSeek Flash 1214），可为 (name, llm) 或 llm；
-    - 任一模型标记/分歧/确定性检查失败/审查失败 → 进入下一轮（带上一轮原因重规划并复查），
+    - 任一模型标记/分歧/确定性检查失败/审查失败 → 进入下一轮（带上一轮原因重规划检查步骤并复审同一结果），
       轮次耗尽仍不通过 → requires_human=True，进入人工确认队列。
     """
     intent = str(result.get("intent", "") or "")
@@ -621,6 +776,8 @@ def evaluate_result(
             "verdict": round_verdict,
             "reason": round_reason,
             "feedback": feedback or "",
+            "review_mode": "re_review_only",
+            "rerun": False,
             "executor_reviews": reviews,
             "supervisor": supervisor,
         })
@@ -647,7 +804,8 @@ def evaluate_result(
         if not rounds:
             rounds.append({
                 "round": 1, "verdict": "degraded", "reason": reason,
-                "feedback": "", "executor_reviews": [], "supervisor": None,
+                "feedback": "", "review_mode": "re_review_only", "rerun": False,
+                "executor_reviews": [], "supervisor": None,
             })
 
     # 确定性检查失败永远不允许自动通过
@@ -678,5 +836,8 @@ def evaluate_result(
         "requires_human": requires_human,
         "human_confirmation": "pending" if requires_human else "not_required",
         "reason": reason,
-        "note": "LLM 复核不是数字真值；SQL 以数据库执行结果、RAG 以证据段、审批以确定性规则、高风险以人工确认为准",
+        "review_mode": "re_review_only",
+        "rerun": False,
+        "note": "LLM 复核不是数字真值；SQL 以数据库执行结果、RAG 以证据段、审批以确定性规则、高风险以人工确认为准；"
+                "多轮复审仅重新规划检查步骤并复审同一结果，不重新检索/生成/执行 SQL，绝不修改原回答",
     }

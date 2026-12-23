@@ -16,7 +16,7 @@
   6) 引用套件：幻觉 20、多轮 10 组、Agent 8 例存在且数量未变。
 
 用法：python verify_bench.py   （0 FAIL 退出码 0，否则 1）
-      python verify_bench.py --rag-retrieval [--k 4] [--report rag_retrieval_diagnostic_report.txt]
+      python verify_bench.py --rag-retrieval [--k 4] [--report reports/rag_retrieval_diagnostic_report.txt]
       （只读诊断：跑现有 RAG 题的实际检索 top-k，看证据段/锚点是否被召回；不改题、不改锚点、不判分）
 """
 from __future__ import annotations
@@ -390,9 +390,11 @@ def diagnose_rag_retrieval(k: int = None, report: str = None) -> int:
             detail_lines.append(f'   全锚点同段存在: {single_all}')
     lines.extend(detail_lines if detail_lines else ['没有发现问题题。'])
 
-    # 固定写报告（默认放脚本目录，便于留证据）
+    # 固定写报告（默认放 reports/，便于留证据且不污染根目录）
     out_path = report or os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                      'rag_retrieval_diagnostic_report.txt')
+                                      'reports', 'rag_retrieval_diagnostic_report.txt')
+    if os.path.dirname(out_path):
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
     print('\n' + '=' * 60)

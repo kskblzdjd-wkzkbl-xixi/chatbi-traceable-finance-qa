@@ -4,7 +4,11 @@ sys.stdout.reconfigure(encoding='utf-8')
 import math
 import re
 import time
+import threading
+from contextlib import contextmanager
 import pymysql
+import sqlglot
+from sqlglot import exp
 from typing import TypedDict, Annotated, Literal
 from operator import add
 
@@ -89,23 +93,216 @@ def find_block_keyword(sql: str) -> str:
     # 词边界匹配：只拦独立的写操作关键字，不误伤 offset/dataset/settings 这类普通标识符
     m = _BLOCK_KEYWORD_RE.search(sql or '')
     return m.group(1).lower() if m else ''
+
+
+_SYSTEM_SCHEMAS = ('mysql', 'information_schema', 'performance_schema', 'sys')
+_COMMENT_MARK_RE = re.compile(r'--|#|/\*|\*/')
+_BLOCKED_SQL_FUNCS = {
+    'sleep', 'benchmark', 'load_file', 'get_lock', 'release_lock', 'is_free_lock', 'is_used_lock',
+    'master_pos_wait', 'wait_for_executed_gtid_set',
+    'user', 'current_user', 'session_user', 'system_user',
+    'database', 'schema', 'current_schema', 'version', 'current_version', 'connection_id',
+    'uuid', 'uuid_short', 'password', 'random_bytes',
+    'aes_encrypt', 'aes_decrypt', 'des_decrypt', 'encrypt', 'decrypt', 'md5', 'sha1', 'sha2', 'sha',
+}
+
+
+def _strip_sql_literals(sql: str) -> str:
+    """去掉字符串字面量，避免注释/系统库等词法检查误伤业务文本。"""
+    sql = re.sub(r"'(?:[^'\\]|\\.|'')*'", "''", sql)
+    sql = re.sub(r'"(?:[^"\\]|\\.|"")*"', '""', sql)
+    return sql
+
+
+def _alias_has_as(sql: str, ident) -> bool:
+    """校验别名前确有 AS 关键字（沿用提示词规则：只允许显式 AS 起别名）。"""
+    meta = getattr(ident, 'meta', None) or {}
+    start = meta.get('start')
+    if start is None:
+        return True
+    return bool(re.search(r'(?is)\bas\s*$', sql[:start]))
+
+
 def check_sql_whitelist(sql: str) -> str:
-    if not sql:
+    """基于 sqlglot AST 的只读 SQL 白名单护栏（MySQL 方言）。"""
+    if not sql or not str(sql).strip():
         return '空 SQL'
-    stripped = re.sub(r"'(?:[^'\\]|\\.)*'", "''", sql)
-    stripped = re.sub(r'`([a-zA-Z_][a-zA-Z0-9_]*)`', r'\1', stripped)
-    low = stripped.lower()
+    sql = str(sql)
+    stripped = _strip_sql_literals(sql)
+    if _COMMENT_MARK_RE.search(stripped):
+        return '禁止 SQL 中包含注释'
     # 系统库/未授权 schema 一律拒绝（如 mysql.user / information_schema.tables）
-    if re.search(r'\b(mysql|information_schema|performance_schema|sys)\s*\.', low):
+    if re.search(r'\b(mysql|information_schema|performance_schema|sys)\s*\.', stripped.lower()):
         return '禁止访问系统库或未授权 schema'
-    # SQL 自己定义的别名（AS xxx）不是数据库列，不校验；ORDER BY/GROUP BY 里引用的别名同理
-    aliases = set(re.findall(r'\bas\s+([a-zA-Z_][a-zA-Z0-9_]*)', low))
-    ident_toks = re.findall(r'(?:[a-zA-Z_][a-zA-Z0-9_]*\.)?([a-zA-Z_][a-zA-Z0-9_]*)', low)
-    allowed = SQL_KEYWORDS | SAFE_COLUMNS | SAFE_TABLES | aliases
-    unknown = {t for t in ident_toks if t not in allowed}
+    try:
+        parsed = sqlglot.parse(sql, read='mysql')
+    except Exception:
+        return 'SQL 解析失败'
+    if len(parsed) != 1 or any(s is None for s in parsed):
+        return '仅允许单条 SELECT 语句（禁止多语句）'
+    stmt = parsed[0]
+    if isinstance(stmt, exp.Union):
+        return '禁止 UNION 查询注入'
+    if not isinstance(stmt, exp.Select):
+        return '仅允许 SELECT 只读查询'
+    if stmt.args.get('locks'):
+        return '禁止加锁查询（FOR UPDATE / LOCK IN SHARE MODE）'
+    if stmt.args.get('into'):
+        return '禁止 SELECT INTO'
+    for node in stmt.walk():
+        if isinstance(node, (exp.SessionParameter, exp.Parameter)):
+            return '禁止使用会话变量或参数'
+    for fn in stmt.find_all(exp.Func):
+        if isinstance(fn, exp.Anonymous):
+            fname = str(fn.name or '')
+        else:
+            try:
+                fname = str(fn.sql_name() or '')
+            except Exception:
+                fname = ''
+        if fname.lower() in _BLOCKED_SQL_FUNCS:
+            return f'禁止使用危险函数: {fname.lower()}'
+
+    cte_names = {str(cte.alias_or_name or '').strip().lower()
+                 for cte in stmt.find_all(exp.CTE)} - {''}
+    table_aliases = set()
+    column_aliases = set()
+    # 表别名 / 子查询别名：只允许显式 AS；CTE 名称不算真实表
+    for ta in stmt.find_all(exp.TableAlias):
+        alias_name = str(ta.name or '').strip().lower()
+        alias_cols = ta.args.get('columns') or []
+        if isinstance(ta.parent, exp.CTE):
+            column_aliases |= {str(c.name).strip().lower() for c in alias_cols if getattr(c, 'name', '')}
+            continue
+        if not alias_name:
+            continue
+        if not _alias_has_as(sql, ta.this):
+            return f'表/子查询别名必须使用 AS 关键字: {alias_name}'
+        table_aliases.add(alias_name)
+        column_aliases |= {str(c.name).strip().lower() for c in alias_cols if getattr(c, 'name', '')}
+    # 列别名（AS total_paid / AS rn 等），GROUP BY / ORDER BY / 外层限定列均可引用
+    for al in stmt.find_all(exp.Alias):
+        alias_name = str(al.alias or '').strip().lower()
+        if not alias_name:
+            continue
+        alias_ident = al.args.get('alias')
+        if alias_ident is not None and not _alias_has_as(sql, alias_ident):
+            return f'列别名必须使用 AS 关键字: {alias_name}'
+        column_aliases.add(alias_name)
+
+    for tbl in stmt.find_all(exp.Table):
+        name = str(tbl.name or '').strip().lower()
+        db = str(tbl.db or '').strip().lower()
+        catalog = str(tbl.catalog or '').strip().lower()
+        if db or catalog:
+            schema_name = db or catalog
+            if schema_name in _SYSTEM_SCHEMAS or db in _SYSTEM_SCHEMAS or catalog in _SYSTEM_SCHEMAS:
+                return '禁止访问系统库或未授权 schema'
+            return f'禁止跨库引用: {schema_name}.{name}'
+        if not name:
+            return 'SQL 中存在无法识别的表引用'
+        if name in cte_names:
+            continue
+        if name not in SAFE_TABLES:
+            return f'表名未在白名单内: {name}'
+
+    allowed_relations = SAFE_TABLES | table_aliases | cte_names
+    allowed_idents = SAFE_COLUMNS | SQL_KEYWORDS | SAFE_TABLES | table_aliases | column_aliases
+    unknown = set()
+    for col in stmt.find_all(exp.Column):
+        cname = str(col.name or '').strip().lower()
+        qualifier = str(col.table or '').strip().lower()
+        db = str(col.args.get('db') or '').strip().lower()
+        if db:
+            return f'禁止跨库列引用: {db}.{qualifier}.{cname}'
+        if isinstance(col.this, exp.Star) or cname == '*':
+            if qualifier and qualifier not in allowed_relations:
+                return f'未知表名或别名: {qualifier}'
+            continue
+        if not cname:
+            continue
+        if qualifier and qualifier not in allowed_relations:
+            return f'未知表名或别名: {qualifier}'
+        if cname not in allowed_idents:
+            unknown.add(cname)
     if unknown:
         return '列名/标识符未在白名单内: ' + ', '.join(sorted(unknown))[:150]
     return 'ok'
+
+
+# ---- MySQL 线程本地连接复用（只读查询；参考 state_store._mysql_tls 思路） ----
+_mysql_tls = threading.local()
+
+
+def _new_db_conn():
+    return pymysql.connect(**DB)
+
+
+def _drop_db_conn(raw=None):
+    """丢弃并安全关闭线程本地连接（异常/失联时调用，确保下条查询可重连）。"""
+    cached = getattr(_mysql_tls, 'conn', None)
+    if raw is None:
+        raw = cached
+    if cached is raw:
+        _mysql_tls.conn = None
+        _mysql_tls.connect_fn = None
+    if raw is None:
+        return
+    try:
+        raw.close()
+    except Exception:
+        pass
+
+
+def _get_db_conn():
+    """每个线程复用一条连接；取用前 ping 保活，失联或连接工厂被替换时重建。"""
+    connect_fn = pymysql.connect
+    raw = getattr(_mysql_tls, 'conn', None)
+    if raw is not None and getattr(_mysql_tls, 'connect_fn', None) is connect_fn:
+        try:
+            ping = getattr(raw, 'ping', None)
+            if callable(ping):
+                ping(reconnect=True)
+            return raw
+        except Exception:
+            _drop_db_conn(raw)
+    elif raw is not None:
+        _drop_db_conn(raw)
+    raw = connect_fn(**DB)
+    _mysql_tls.conn = raw
+    _mysql_tls.connect_fn = connect_fn
+    return raw
+
+
+@contextmanager
+def _db_cursor():
+    """借出只读游标：正常结束只关游标；异常则回滚、丢弃并关闭连接后再抛出。"""
+    conn = _get_db_conn()
+    cur = None
+    try:
+        cur = conn.cursor()
+        yield conn, cur
+    except Exception:
+        if cur is not None:
+            try:
+                cur.close()
+            except Exception:
+                pass
+            cur = None
+        rollback = getattr(conn, 'rollback', None)
+        if callable(rollback):
+            try:
+                rollback()
+            except Exception:
+                pass
+        _drop_db_conn(conn)
+        raise
+    finally:
+        if cur is not None:
+            try:
+                cur.close()
+            except Exception:
+                pass
 class FinanceState(TypedDict):
     question: str
     intent: str
@@ -426,15 +623,13 @@ def _known_entities() -> set:
         return _ENTITY_CACHE['values']
     vals = {'天晟'}
     try:
-        conn = pymysql.connect(**DB)
-        cur = conn.cursor()
-        for t, cols in (('payment_tb', ('company', 'project_name', 'dept', 'contract_name')),
-                        ('contract_main_tb', ('company', 'project_name', 'dept', 'contract_name')),
-                        ('contract_party_tb', ('party_name',))):
-            for c in cols:
-                cur.execute(f'SELECT DISTINCT {c} FROM {t}')
-                vals |= {str(r[0]) for r in cur.fetchall() if r[0]}
-        cur.close(); conn.close()
+        with _db_cursor() as (_conn, cur):
+            for t, cols in (('payment_tb', ('company', 'project_name', 'dept', 'contract_name')),
+                            ('contract_main_tb', ('company', 'project_name', 'dept', 'contract_name')),
+                            ('contract_party_tb', ('party_name',))):
+                for c in cols:
+                    cur.execute(f'SELECT DISTINCT {c} FROM {t}')
+                    vals |= {str(r[0]) for r in cur.fetchall() if r[0]}
     except Exception:
         for cov in schema_index.COVERAGE.values():
             for vs in cov.values():
@@ -495,11 +690,9 @@ def _known_metrics() -> set:
         pass
     vals |= set(schema_index.FIELD_CN.values())
     try:
-        conn = pymysql.connect(**DB)
-        cur = conn.cursor()
-        cur.execute('SELECT DISTINCT item FROM fin_report_tb')
-        vals |= {str(r[0]) for r in cur.fetchall() if r[0]}
-        cur.close(); conn.close()
+        with _db_cursor() as (_conn, cur):
+            cur.execute('SELECT DISTINCT item FROM fin_report_tb')
+            vals |= {str(r[0]) for r in cur.fetchall() if r[0]}
     except Exception:
         pass
     _METRIC_CACHE.update(ts=now, values=vals)
@@ -865,6 +1058,21 @@ def _norm_nums(text: str) -> set:
     return out
 
 
+# ---- RAG 拒答识别：模型明确表示制度库无依据时，不再拼接【参考来源】（否则前端自相矛盾） ----
+_RAG_REFUSAL_RE = re.compile(
+    r'没有找到[^。\n，,；;！!？?]{0,12}(依据|相关|规定|制度|内容|条款)'
+    r'|未找到[^。\n，,；;！!？?]{0,12}(依据|相关|规定|制度|内容|条款)'
+    r'|没有检索到|未检索到'
+    r'|制度库中没有|制度库中未|制度库里没有|制度库中无'
+    r'|没有相关规定|无相关规定|没有相关制度|无相关制度'
+    r'|无法回答|无法确认|不做猜测')
+
+
+def _is_rag_refusal(text: str) -> bool:
+    """判断 RAG 模型回答是否属于「制度库无依据」拒答"""
+    return bool(_RAG_REFUSAL_RE.search(text or ''))
+
+
 def _ungrounded_numbers(answer: str, allowed_text: str) -> list:
     """返回答案里「在依据文本中找不到」的数字列表；空列表 = 全部有依据"""
     cleaned = _LIST_MARK_RE.sub('', answer or '')
@@ -910,8 +1118,15 @@ def rag_answer(state:FinanceState) -> dict:
                 if tp and tp not in topics:
                     topics.append(tp)
             if ans.strip() and topics:
-                ans = ans.rstrip() + '\n\n【参考来源】' + ' / '.join(topics[:3])
-            src = 'RAG混合检索(向量+BM25)'
+                if _is_rag_refusal(ans):
+                    # 拒答：保留拒答正文，不挂参考来源，也不展示命中的语料卡片
+                    ans = ans.strip()
+                    sources = []
+                    src = 'RAG混合检索(未找到依据)'
+                else:
+                    ans = ans.rstrip() + '\n\n【参考来源】' + ' / '.join(topics[:3])
+            if src == '静态话术保底':
+                src = 'RAG混合检索(向量+BM25)'
             # 数字落地校验：回答里的数字必须能在命中语料/问题里找到，否则视为编造 → 退回原文摘录
             allowed_text = ' '.join([q] + [t for t, _, _ in hits] +
                                     [f"{(m or {}).get('topic','')} {(m or {}).get('source','')}" for _, m, _ in hits])
@@ -1003,12 +1218,10 @@ def validate_sql(state:FinanceState) -> dict:
     try:
         if 'limit' not in low:
             sql += ' LIMIT 50'
-        conn = pymysql.connect(**DB)
-        cur = conn.cursor()
-        cur.execute('SET SESSION max_execution_time=5000')   # 查询超时护栏：单条 SQL 最多 5s
-        cur.execute(sql)
-        cur.fetchall()
-        cur.close(); conn.close()
+        with _db_cursor() as (_conn, cur):
+            cur.execute('SET SESSION max_execution_time=5000')   # 查询超时护栏：单条 SQL 最多 5s
+            cur.execute(sql)
+            cur.fetchall()
         return {'validation': 'ok'}
     except Exception as e:
         return {'validation': f'SQL执行失败: {str(e)[:120]}'}
@@ -1069,27 +1282,25 @@ def run_sql(state:FinanceState) -> dict:
     if cached and now - cached[0] < _SQL_CACHE_TTL:
         rows, cols = cached[1], cached[2]
     else:
-        conn = pymysql.connect(**DB)
-        cur = conn.cursor()
-        cur.execute(f'SET SESSION max_execution_time={_SQL_TIMEOUT_MS}')   # 查询超时护栏（同 validate）
-        cur.execute(sql)
-        rows = cur.fetchall()
-        cols = [d[0] for d in cur.description]
-        # 语义自检：聚合无匹配时 MySQL 返回 1 行全 NULL（不是 0 行），0 行则多为实体名对不上或表选错；
-        # ① 等值过滤放宽为 LIKE ② 同构表重查（payment_tb ↔ contract_main_tb 的 paid_amount），零额外 LLM 调用
-        if (not rows) or all(v is None for r in rows for v in r):
-            tried = set()
-            for alt in (_relax_eq_filters(sql), _swap_paid_table(sql),
-                        _swap_paid_table(_relax_eq_filters(sql))):
-                if alt == sql or alt in tried:
-                    continue
-                tried.add(alt)
-                cur.execute(alt)
-                rows2 = cur.fetchall()
-                if rows2 and any(v is not None for r in rows2 for v in r):
-                    rows, cols, sql, relaxed = rows2, [d[0] for d in cur.description], alt, True
-                    break
-        cur.close(); conn.close()
+        with _db_cursor() as (_conn, cur):
+            cur.execute(f'SET SESSION max_execution_time={_SQL_TIMEOUT_MS}')   # 查询超时护栏（同 validate）
+            cur.execute(sql)
+            rows = cur.fetchall()
+            cols = [d[0] for d in cur.description]
+            # 语义自检：聚合无匹配时 MySQL 返回 1 行全 NULL（不是 0 行），0 行则多为实体名对不上或表选错；
+            # ① 等值过滤放宽为 LIKE ② 同构表重查（payment_tb ↔ contract_main_tb 的 paid_amount），零额外 LLM 调用
+            if (not rows) or all(v is None for r in rows for v in r):
+                tried = set()
+                for alt in (_relax_eq_filters(sql), _swap_paid_table(sql),
+                            _swap_paid_table(_relax_eq_filters(sql))):
+                    if alt == sql or alt in tried:
+                        continue
+                    tried.add(alt)
+                    cur.execute(alt)
+                    rows2 = cur.fetchall()
+                    if rows2 and any(v is not None for r in rows2 for v in r):
+                        rows, cols, sql, relaxed = rows2, [d[0] for d in cur.description], alt, True
+                        break
         _SQL_CACHE[sql] = (now, rows, cols)
     # 放宽后仍全为 NULL（聚合值不存在匹配）→ 按 0 行诚实返回，不展示无意义表头
     empty_evidence = {'sql_rows': [], 'sql_columns': [str(c) for c in (cols or [])], 'sql_row_count': 0}
