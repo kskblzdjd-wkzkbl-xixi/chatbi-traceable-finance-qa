@@ -23,7 +23,7 @@
 FastAPI server.py（任务队列 / 多 worker 池 / 审计 / 人工确认台 /review.html）
    │ LangGraph 状态机 graph.py：问题 → classify 路由
    ├─ SQL：生成 → 五层护栏 → MySQL 真数 → 口径/来源表/数据截止/SQL 四件套
-   ├─ RAG：FAISS 向量 + BM25 → RRF → 轻量重排 → 参考来源原文（Qdrant 可选）
+   ├─ RAG：Qdrant 向量（本地持久化，可回退 FAISS）+ BM25 → RRF → 轻量重排 → 参考来源原文
    ├─ 审批规则引擎（确定性）／澄清／闲聊
    └─ 合同审查 Agent：定位合同 → 子表取数 → 规则体检 → 制度取证 → 报告
 多 Agent 监督复核（可选，默认关闭）→ 分歧/高风险 → 人工确认队列
@@ -77,14 +77,14 @@ FastAPI 网关 server.py（X-Request-Id + JSON 日志 + 安全响应头；/api/h
 LangGraph 状态机（graph.py）
   START → classify（信号路由 + 实体校验/指标校验）─┬─ rule（审批流规则引擎：支出类型/金额/单据 → 确定性审批链）
                     ├─ clarify（泛问反问补齐 / 实体或指标不存在 → 明确说没有，不做猜测）
-                    ├─ rag   [混合检索: FAISS 向量(bge-m3) + BM25 → RRF → 轻量重排 → LLM + 参考来源 + 命中原文]
+                    ├─ rag   [混合检索: Qdrant 向量(bge-m3，可回退 FAISS) + BM25 → RRF → 轻量重排 → LLM + 参考来源 + 命中原文]
                     │        └ 数字落地校验（答案数字必须能在语料原文找到，否则退回原文摘录）→ 无命中则如实拒答
                     ├─ gen_sql(LLM) → validate(黑名单/白名单/AST/语义) ─┬─ ok → run_sql(超时/缓存/LIKE回退)
                     │                                                   ├─ retry → gen_sql（≤3）
                     │                                                   └─ fail
                     └─ chat（闲聊）
 外部依赖：MySQL(只读业务库) ｜ Ollama(qwen3:8b + qwen3:4b + bge-m3) ｜ DeepSeek API(openai/deepseek-flash，多 Agent)
-          可选：vLLM(OpenAI 兼容双端点) ｜ Qdrant(本地持久化) ｜ Spark(PySpark 3.5 离线分析)
+          可选：vLLM(OpenAI 兼容双端点) ｜ FAISS 回退 ｜ Spark(PySpark 3.5 离线分析)
 ```
 
 ### 关键设计取舍（ADR 摘要）
@@ -112,7 +112,7 @@ LangGraph 状态机（graph.py）
 
 - **可追溯四件套（口径 / 来源表 / 数据截止 / SQL）**：`metrics.py` 定义 **20 个核心指标**的口径字典（定义、公式、来源表、负责方、更新时间）；答案下方自动带出「可追溯信息」卡片，SQL 路另附执行 SQL 卡片；数据截止日期 `CHATBI_DATA_AS_OF` 可配置；`eval_trace.py` 单独评估「可追溯通过率」。
 - **NL2SQL 安全护栏（5 层）**：黑名单危险词过滤 → 表/列白名单校验（防幻觉臆造列）→ 聚合语义校验（汇总问法必须 SUM/COUNT）→ 强制 LIMIT + 查询超时（`max_execution_time=5000`）执行验证 → 失败报错回填 LLM 反思重试 ≤3 次；`sqlglot` AST 校验（只读/单语句/表白名单/系统库拒绝/CTE/窗口/别名）；执行后结果全 NULL 自动放宽为 `LIKE` 重查一次（治实体名截断）；支持 6 张合同台账主子表的多表 JOIN。
-- **混合检索 RAG（召回 + 精排）**：bge-m3 向量（**FAISS**，本地 `rag_index/`）+ 字符二元组 BM25 双路召回 → RRF 融合 + 领域加权（财务制度 / 项目云手册，命中域 ×1.0、跨域 ×0.6）→ 轻量重排 `reranker.py`（词面覆盖 + 实体数字命中 + MMR）→ top-4 → LLM 分条作答并附「参考来源」与命中原文；`VECTOR_BACKEND=faiss`（默认）或 `qdrant`（本地持久化 / Qdrant Server，可选）；任一路失效不拖垮另一路；多轮追问做检索改写。
+- **混合检索 RAG（召回 + 精排）**：bge-m3 向量（**Qdrant 本地持久化** `rag_index_qdrant/`，默认 `VECTOR_BACKEND=auto` 有 Qdrant 索引即用、缺失回退 FAISS `rag_index/`）+ 字符二元组 BM25 双路召回 → RRF 融合 + 领域加权（财务制度 / 项目云手册，命中域 ×1.0、跨域 ×0.6）→ 轻量重排 `reranker.py`（词面覆盖 + 实体数字命中 + MMR）→ top-4 → LLM 分条作答并附「参考来源」与命中原文；`CHATBI_VECTOR_BACKEND=auto`（默认）/ `qdrant` / `faiss`（强制回退）；配 `QDRANT_URL` 可切 Qdrant Server；任一路失效不拖垮另一路；多轮追问做检索改写。
 - **多 Agent 监督审查（防错数 / 防假数）**：`multi_agent.py` 三角色协同——**DeepSeek Flash**（`openai/deepseek-flash`）负责规划与最终审查；**qwen3:8b + qwen3:4b** 两个独立模型并发交叉复核（线程池、结果保序、客户端缓存复用、超时/轻量熔断）；中间叠加确定性检查（SQL 只读/白名单、`db_rows` 真值、RAG 证据/数字落地、审批规则）。任一模型 `flag/uncertain`、模型分歧、确定性检查失败或复核失败 → 带上一轮原因做**多轮复审**（`review_mode="re_review_only"`，只重规划检查步骤并复审同一结果，不重新检索/生成/执行 SQL；默认最多 2 轮）→ 仍不通过或财务 SQL/规则/Agent 高风险结果 → `requires_human=True` 自动进入人工确认队列。复核只校验不篡改原回答；`CHATBI_MULTI_AGENT=1` 开启（默认关闭）。
 - **人工确认队列与审核台（human-in-the-loop）**：`state_store.py` 维护 `review_queue` + `review_events` 审计日志（入队/批准/驳回、操作人、角色、备注）；多 Agent 复核 `requires_human=true` 时自动入队并返回 `review_id`；前端审核台 **`/review.html`** 支持按状态筛选、查看多 Agent 复核详情并提交决定；RBAC 开启时仅 `admin` / `finance` 可批准或驳回，`auditor` 只读 403。
 - **幻觉防线（实体校验 / 指标校验 / 数字落地校验）**：`sql` 意图先过实体校验（词表取自库内公司/项目/部门/相对方/合同名）与指标校验（`metrics.py` 指标名与关键词 + 字段中文名 + 报表指标项），问题里出现字典里没有的实体或指标 → 走 `clarify` 明确说没有、不做猜测；RAG 回答做数字落地校验；`eval_hallucination.py` 20 条压力集 20/20、幻觉/越界作答率 0%。
@@ -167,13 +167,14 @@ python generate_ledger_synthetic.py --scale 100   # 固定种子幂等：约 2.5
 python load_data.py                               # 再灌进 MySQL
 ```
 
-### 3. 构建向量索引（FAISS）
+### 3. 构建向量索引（Qdrant / FAISS）
 
 ```bash
-python build_index.py
+python build_index.py                    # 重建 FAISS 基线索引（rag_index/）
+python build_index.py --backend qdrant   # 重建 / 增量更新 Qdrant 本地持久化索引（rag_index_qdrant/）
 ```
 
-> 仓库已附带 `rag_index/`（FAISS，bge-m3 1024 维）；语料变更（`rag_corpus.py` / `rag_corpus_ext.py` / `rag_corpus_pdf.py`）后需重建。默认 `VECTOR_BACKEND=faiss`；如需 Qdrant，设 `CHATBI_VECTOR_BACKEND=qdrant` 并按 `build_index.py --backend qdrant` 构建。
+> 仓库已附带 `rag_index_qdrant/`（Qdrant 本地持久化，**当前默认检索后端**）与 `rag_index/`（FAISS 基线/回退），向量模型 bge-m3（1024 维）；语料变更（`rag_corpus.py` / `rag_corpus_ext.py` / `rag_corpus_pdf.py`）后需重建。后端选择由 `CHATBI_VECTOR_BACKEND=auto`（默认：Qdrant 可用优先，否则 FAISS）/ `qdrant` / `faiss` 控制；配置 `QDRANT_URL` 可切 Qdrant Server。
 
 ### 4. Spark SQL 离线分析（可选，约 25s）
 
@@ -292,7 +293,7 @@ docker compose up --build      # app:8000 + mysql:3306；Ollama / Spark 离线�
 
 - **公开真实数据（主数据源，用于清洗标注 / 数据画像 / 规模验证；采集在仓库外，不进 Git）**：只采官方公开来源，来源 URL、许可、大小、sha256 与边界见 [docs/数据源与数据边界说明.md](docs/数据源与数据边界说明.md)。SEC FSDS / submissions / companyfacts 与 USAspending Contracts / Assistance 归档共 75 个文件约 9.99 GiB；全量清洗扫描 354,067,666 条原始行/记录（clean 345,984,509、quarantine 8,083,157），规则预标注不是人工金标。
 - **合成演示数据（不冒充真实数据）**：由 `generate_synthetic_data.py` / `generate_ledger_synthetic.py` 生成，保留真实企业台账 schema 与业务形态，公司与金额全部虚构：`contract_tb` 100 条、`payment_tb` 7 条、`fin_report_tb` 78 条；合同台账主子表 6 张（主表 8 / 变更 7 / 相对方 16 / 验收 5 / 付款阶段 10 / 收款阶段 2）；领域 schema v2 增量 13 表 + 3 视图。
-- 知识语料共 **118 段**：`rag_corpus.py` 22 段（财务口径/业务规则/背景）+ `rag_corpus_ext.py` 15 段脱敏行业扩展语料 + `rag_corpus_pdf.py` 81 段项目云（YonBIP）业务手册摘要；上述制度语料（共 118 段）用 FAISS 建索引（`rag_index/`，bge-m3）。
+- 知识语料共 **118 段**：`rag_corpus.py` 22 段（财务口径/业务规则/背景）+ `rag_corpus_ext.py` 15 段脱敏行业扩展语料 + `rag_corpus_pdf.py` 81 段项目云（YonBIP）业务手册摘要；上述制度语料（共 118 段）默认用 Qdrant 本地持久化索引（`rag_index_qdrant/`），FAISS 索引（`rag_index/`）保留作基线/回退；向量模型 bge-m3。
 - **审批流规则引擎**：`approval_rules.py` 把审批口径做成确定性规则（见「核心能力」）。
 - **公开数据 ADS 湖仓映射**：ODS 3.54 亿行 → Spark/Parquet DWD → DWS 5 表 → MySQL ADS 5 表（`pub_contract_agency_year_tb` 951 / `pub_contract_naics_year_tb` 10,000 / `pub_contract_state_year_tb` 1,689 / `pub_fsds_tag_year_tb` 10,000 / `pub_assistance_agency_year_tb` 122），DWS↔ADS 与 MySQL 对账差异 0。
 
@@ -345,7 +346,7 @@ chatbi/
 ├── security.py               # PII 脱敏 + 输出安全过滤 + RBAC（角色表权限 / 部门行级过滤，sqlglot AST）
 ├── alerting.py               # 告警规则（纯函数）：队列深度 / 慢请求 / 失败率
 ├── scheduler.py              # 零依赖定时器，默认关闭
-├── vector_store.py           # 向量库适配层：FAISS（默认）/ Qdrant（可选）
+├── vector_store.py           # 向量库适配层：Qdrant（本地持久化，默认）/ FAISS（回退）
 ├── reranker.py               # 检索第二阶段：轻量重排（词面覆盖/实体命中/MMR）
 ├── rag_corpus.py / rag_corpus_ext.py / rag_corpus_pdf.py  # 118 段知识语料
 ├── rag_policy.py / finance_rules.py                        # RAG 入库边界 / 数据规则源
@@ -363,7 +364,8 @@ chatbi/
 ├── eval_reports/             # 评测报告与证据（含云上运维测试矩阵证据）
 ├── docs/                     # 架构全景图、评审材料、运维测试矩阵、部署手册
 ├── synthetic/                # 合成数据 CSV
-├── rag_index/                # FAISS 索引（bge-m3）
+├── rag_index_qdrant/         # Qdrant 本地持久化索引（bge-m3，默认检索后端）
+├── rag_index/                # FAISS 索引（bge-m3，基线/回退）
 ├── data/                     # 运行时状态库（不入库）
 ├── Dockerfile / docker-compose.yml
 ├── .github/workflows/ci.yml  # GitHub Actions：pytest + 确定性评估 + check_docs
