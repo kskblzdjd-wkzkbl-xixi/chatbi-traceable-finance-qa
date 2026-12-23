@@ -17,7 +17,7 @@
 - **反馈闭环 + 轻量安全层**：前端每条回答 👍/👎 → `POST /api/feedback` 落 SQLite `feedback` 表（`/api/metrics` 出好评率）；`security.py` 做日志/审计 PII 脱敏（手机号/身份证/银行卡）+ 输出敏感类别词过滤；索引清单 `rag_index/index_meta.json`（语料数/内容指纹/构建时间/领域分布）
 - **澄清节点**：`sql` 意图下「既无时间、又无对象」的泛问（如"付了多少钱？"）→ 反问补齐时间范围/对象，不硬猜
 - **多轮对话记忆（持久化）**：LangGraph Checkpointer = `SqliteSaver`（重启不丢）+ `history` Reducer（问题+意图+答案摘要）+ 轻量实体槽位（季度/合同类型/公司/报表月份），对"那施工类呢"式追问做显式指代消解；追问意图漂移用确定性规则兜底
-- **多用户并发（排队不雪崩）**：`POST /api/chat` 立即返回 `job_id`（提交/轮询分离，避开网关 ~100s 超时被动断连），后端默认**单 worker 串行队列**执行（本地 Ollama 单实例不被并发抢崩）；部署升级支持 `CHATBI_STATE_BACKEND=mysql` + 进程内多 worker 池（`CHATBI_WORKERS`，租约/心跳/崩溃回收，已离线单测并完成真实 MySQL 与 vLLM 联合验收），前端轮询 `/api/job/{id}` 显示排队位次 + 预计等待（`eta_s` 基于最近 20 个任务平均耗时）；同 session 防重（429）、全局队列上限默认 30（覆盖 20 人并发，满 503 前端自动等 5s 重试）、审批类问题在 classify 直接短路进确定性规则引擎（不调 LLM，毫秒级）、可选访问口令、前端轮询容错
+- **多用户并发（排队不雪崩）**：`POST /api/chat` 立即返回 `job_id`（提交/轮询分离，避开网关 ~100s 超时被动断连），后端默认**单 worker 串行队列**执行（本地 Ollama 单实例不被并发抢崩）；部署升级支持 `CHATBI_STATE_BACKEND=mysql` + 进程内多 worker 池（`CHATBI_WORKERS`，租约/心跳/崩溃回收，已离线单测并完成真实 MySQL 与 vLLM 联合验收），前端轮询 `/api/job/{id}` 显示排队位次 + 预计等待（`eta_s` 基于最近 20 个任务平均耗时）；同 session 防重（429）、全局队列上限默认 30（设计满 503 且前端自动等 5s 重试；2026-12-23 隔离实测本地 SQLite API 层未真正执行队列上限拒单，见下方本地闭环封盘状态）、审批类问题在 classify 直接短路进确定性规则引擎（不调 LLM，毫秒级）、可选访问口令、前端轮询容错
 - **工程化底座**：任务/审计/反馈/审核队列落状态库（默认 SQLite WAL；`CHATBI_STATE_BACKEND=mysql` 切 MySQL 共享表；`auth.py` 身份令牌/反代头绑定）；`scripts/deploy_smoke.py` 与 `scripts/load_test.py` 提供部署冒烟/并发压测脚本；结构化 JSON 日志（含 request_id）；`/api/health` 依赖探活 + `/api/metrics`；pytest 单测 **408 项**（49 个测试文件）+ GitHub Actions CI；Dockerfile + docker-compose 一键起
 - **数据与知识持续更新（版本联动，不静默漂移）**：`finance_rules.py` 统一数据清洗/标注/口径规则源；`scripts/update_data_pipeline.py` 批次 sha256 diff + 版本联动台账（默认 dry-run，`--apply` 幂等）；`rag_policy.py` + `scripts/check_rag_ingest.py` 管来源白名单/单块长度/top-k 预算/语料变更→相关评测题；`scripts/update_kb.py` 知识库更新工作流（dry-run 预估 full/incremental/noop、备份、探针、失败自动回滚、history）；`knowledge_assets/asset_manifest.json` 资产指纹校验（损坏可检出，`--update` 修复）
 - **独立答题模型评测（不自问自答、不自我验证）**：`scripts/run_public_answer_eval.py` 对公开固定评测集（51 题，文本/数值/空值/布尔）——固定题面 + `source_records` 白名单输入（不泄露 truth / rubric / evidence）交给独立答题模型（qwen3:4b）作答 → 确定性规则判分 → 另一独立模型（qwen3:8b，强制 solver≠reviewer）盲评 + canary 检查 → JSONL 可恢复落盘与分来源/题型/陷阱统计；dry-run/fake 只算链路演练，报告明确标注 `independent_answer_eval_not_human_gold`
@@ -302,12 +302,13 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 
 **MySQL 队列 + 多 worker + vLLM 与多 Agent 并发**：`CHATBI_STATE_BACKEND=mysql` + `CHATBI_WORKERS=4` + 真实 vLLM 4B 下 20/50 并发 20/20、50/50 done（50 并发 e2e P50 20.2s/P95 33.4s）；`CHATBI_MULTI_AGENT=1`（Planner/Reviewer=DeepSeek Flash，执行/复核=真实 vLLM 4B，两个角色共用单一 4B 端点）20/50 并发 20/20、50/50 done 且多 Agent 全量生效（P50 60.9s / 122.7s，无降级；审核记录自动入队，压测生成的 pending 记录已清理）。详见 `docs/deploy_acceptance_vllm_mysql_workers.md`、`docs/deploy_acceptance_multi_agent_concurrency.md`。最小权限数据库与自动备份见 `docs/deploy_acceptance_db_backup_hardening.md`，Alertmanager/Loki 日志告警见 `docs/deploy_acceptance_observability_hardening.md`。
 
+**本地闭环封盘状态（2026-12-23）**：封盘提交 `3895894`（本地 Ollama 双模型 + Xinference `bge-m3` 闭环验收）→ `0b7b071`（P0 隔离场景实测证据）→ `7a4285d`（P0 结果与封盘边界；GitHub Actions run `51224685955` success）。场景集与证据入口：`eval_reports/deploy_acceptance/user_usage_scenarios_20261222/`（S01–S16 映射见 `ops_scenarios.json` / `OPS_SCENARIO_MATRIX.md` / `DECISION_RULES.md` / `BASELINE_STATUS.md`；隔离实测见 `isolation_runs_20261223/P0_ISOLATION_RESULTS.md` 及同目录 JSON）。**口径边界**：这是本地闭环验收/面试封盘版，不是生产高可用上线；实测单用户 SQL 61.108s / RAG 98.916s，5 并发 5/5 done（P95 195.671s），20 并发 7/20 done（35%，13 timeout）、50 并发未跑；S05 本地 SQLite `MAX_QUEUE=1` 仍全部 HTTP 200（无队列拒单），S10 DeepSeek 死端点时 health 仍 `ok` 且任务 running 超过 60s 未结束，S13 本地未鉴权。上线前必须补 DeepSeek 超时/熔断/降级、队列拒单策略、鉴权/TLS/限流；S03 并发 50、正式持续浸泡、S16 多 API 副本/独立 worker、生产原地回滚、双 vLLM + Xinference 纵向对比留待服务器阶段。
 
 ## API
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/chat` | `{question, session_id, role?, dept?}` → `{job_id, status, queue_position}`；空问 400 / 同会话在跑 429 / 队列满 503；`role`/`dept` 仅在 `CHATBI_RBAC_ENABLED=1` 时生效 |
+| POST | `/api/chat` | `{question, session_id, role?, dept?}` → `{job_id, status, queue_position}`；空问 400 / 同会话在跑 429 / 队列满 503（设计行为；本地 SQLite 实测未拒单，见下方封盘边界）；`role`/`dept` 仅在 `CHATBI_RBAC_ENABLED=1` 时生效 |
 | POST | `/api/agent/review` | 合同审查 Agent：`{question, session_id}`（如「审查滨海应急指挥平台项目的合同」/「审查 HT-2026-007 合同」）→ 复用 job 轮询；结果为 `{answer, intent:'agent', report:{risk_level, contracts(含 approval_flow / spark_metrics), findings, sources, llm_comment, spark}, trace}` |
 | GET | `/api/job/{id}` | `{status, queue_position?/result?/error?}`；已完成结果持久化，重启后仍可查 |
 | POST | `/api/feedback` | `{job_id, session_id, rating(1/-1), comment?}` → 点赞/点踩落库，返回 `feedback_up/down/total` |
