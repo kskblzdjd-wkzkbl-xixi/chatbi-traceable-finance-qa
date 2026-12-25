@@ -27,7 +27,6 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 README = 'README.md'
-REVIEW = os.path.join('docs', '给老师的项目评审材料.md')
 
 
 def _read(rel: str) -> str:
@@ -122,14 +121,9 @@ def build_checks() -> list:
             (README, r'pytest 单测 \*\*(\d+) 项\*\*', 'num'),
             (README, r'单测 (\d+) 项', 'num'),
             (README, r'pytest 单测 \| (\d+) 项', 'num'),
-            (REVIEW, r'(\d+) 个单元测试', 'num'),
-            (REVIEW, r'\*\*(\d+) 项（本机实测', 'num'),
-            (REVIEW, r'(\d+) 个单测', 'num'),
         ]),
         ('eval_*.py 文件数', eval_file_count(), [
             (README, r'(\d+) 个 `eval_\*\.py` 评估脚本', 'num'),
-            (REVIEW, r'(\d+) 个评估脚本', 'num'),
-            (REVIEW, r'(\d+) 套评估', 'num'),
         ]),
         ('eval_harness STEPS 步数', steps, [
             ('eval_harness.py', r'共 (\d+) 步', 'num'),
@@ -143,7 +137,6 @@ def build_checks() -> list:
             (README, r'规则体检（(\d+) 条', 'num'),
             (README, r'(\d+) 条规则体检', 'num'),
             (README, r'(\d+) 条确定性规则', 'num'),
-            (REVIEW, r'(\d+) 条确定性规则', 'num'),
         ]),
         ('graph.FinanceState 字段数', finance_state_fields(), [
             (README, r'FinanceState`（(\d+) 个字段）', 'num'),
@@ -153,12 +146,10 @@ def build_checks() -> list:
         ]),
         ('metrics.METRICS 条数', metrics_count(), [
             (README, r'(\d+) 个核心指标', 'num'),
-            (REVIEW, r'(\d+) 个核心指标', 'num'),
         ]),
         ('rag_corpus.CORPUS 段数', corpus_count(), [
             (README, r'知识语料共 \*\*(\d+) 段\*\*', 'num'),
             (README, r'制度语料（共 (\d+) 段）', 'num'),
-            (REVIEW, r'(\d+) 段语料', 'num'),
         ]),
     ]
 

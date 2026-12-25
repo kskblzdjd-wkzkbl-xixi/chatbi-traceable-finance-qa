@@ -392,7 +392,7 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
         <ul class="mini" style="list-style:none;padding-left:0">
           <li>• <b>规则统一：</b><code>finance_rules.py</code> 统一清洗/标注/口径；<code>update_data_pipeline.py</code> 批次 sha256 diff + 版本联动台账（dry-run / --apply 幂等）</li>
           <li>• <b>RAG 边界：</b><code>rag_policy.py</code> 来源白名单 / 单块长度 / top-k 预算 / 语料快照 diff → 受影响评测题</li>
-          <li>• <b>知识库更新：</b><code>update_kb.py</code> dry-run 预估 full/incremental/noop → 备份 → 策略校验 → 哈希 diff 只嵌入新增/修改 → Qdrant upsert/delete → manifest/history → 探针 → 失败自动回滚；<code>--rollback latest</code></li>
+          <li>• <b>知识库更新：</b><code>update_kb.py</code> dry-run 预估 full/incremental/noop → 备份 → 策略校验 → 哈希 diff 只嵌入增加/修改 → Qdrant upsert/delete → manifest/history → 探针 → 失败自动回滚；<code>--rollback latest</code></li>
           <li>• <b>向量库：</b>Qdrant 本地持久化（集合名按 embedding 空间 hash 派生）；FAISS 可回退；迁移 118/118 复用、embedded=0；20 题检索对比 20/20 一致</li>
           <li>• <b>资产指纹：</b><code>asset_manifest.json</code> 记录别名/评测/SQL 切片/RAG 指纹；损坏可检出；<code>.gitattributes</code> 强制 LF 保证跨平台哈希一致</li>
           <li>• <b>评测版本：</b><code>check_eval_versions.py</code>、<code>eval_ref_binding.json</code>；<code>plan_eval_expansion.py</code> 只出受影响题清单与扩题草案</li>
@@ -411,19 +411,19 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
   <section class="panel" id="panel-deploy">
     <div class="section-card">
       <h2>生产部署升级：与架构同精细的 11 层体系（D0–D5）</h2>
-      <p class="lead">目标：部署不再是“把服务跑起来”的最小闭环，而是每个架构层都有配置、健康检查、指标、日志、安全、失败降级、备份回滚和验收证据。当前已真实验收：MySQL 状态后端/20 并发、Qdrant Server、备份恢复演练、Nginx/Compose 配置实测、Prometheus 规则与抓取、Grafana 容器实跑、MySQL 共享检查点，以及真实 vLLM（WSL + torch cu130 + vLLM 0.35，RTX 5070 Ti 12GB，Qwen3-4B-AWQ）：quick 冒烟、20 并发 20/20、50 并发 50/50、多 Agent 冒烟并触发人工确认；真实 Xinference bge-m3（CPU 独立环境，1024 维）：临时 Qdrant 131 块重建、Hit@1 19/20/MRR 0.975，新增 `EMBED_TIMEOUT_SECONDS`；真实 Qwen3-8B、Xinference+vLLM 联合常驻与 GPU Xinference、MySQL 4 worker+vLLM 20/50 并发（50 并发 e2e P50 20.2s/P95 33.4s）与多 Agent 20/50 并发（20/20、50/50 全量生效，P50 60.9s/122.7s，无降级）已真实通过；最小权限账号 `chatbi_app` + `auto_backup.py` 本机验证；Alertmanager 路由/抑制与 Loki 写入查询临时容器验证通过；真实 Qwen3-8B/8B+4B、Xinference+vLLM 联合常驻与 GPU Xinference、整栈 GPU Compose、真实通知送达/Promtail Linux 实跑仍待完成，不冒充已验证。</p>
+      <p class="lead">目标：部署不再是“把服务跑起来”的最小闭环，而是每个架构层都有配置、健康检查、指标、日志、安全、失败降级、备份回滚和验收证据。当前已真实验收：MySQL 状态后端/20 并发、Qdrant Server、备份恢复演练、Nginx/Compose 配置实测、Prometheus 规则与抓取、Grafana 容器实跑、MySQL 共享检查点，以及真实 vLLM（WSL + torch cu130 + vLLM 0.35，RTX 5070 Ti 12GB，Qwen3-4B-AWQ）：quick 冒烟、20 并发 20/20、50 并发 50/50、多 Agent 冒烟并触发人工确认；真实 Xinference bge-m3（CPU 独立环境，1024 维）：临时 Qdrant 131 块重建、Hit@1 19/20/MRR 0.975，增加 `EMBED_TIMEOUT_SECONDS`；真实 Qwen3-8B、Xinference+vLLM 联合常驻与 GPU Xinference、MySQL 4 worker+vLLM 20/50 并发（50 并发 e2e P50 20.2s/P95 33.4s）与多 Agent 20/50 并发（20/20、50/50 全量生效，P50 60.9s/122.7s，无降级）已真实通过；最小权限账号 `chatbi_app` + `auto_backup.py` 本机验证；Alertmanager 路由/抑制与 Loki 写入查询临时容器验证通过；真实 Qwen3-8B/8B+4B、Xinference+vLLM 联合常驻与 GPU Xinference、整栈 GPU Compose、真实通知送达/Promtail Linux 实跑仍待完成，不冒充已验证。</p>
       <table class="tbl">
-        <tr><th>部署层</th><th>目标组件</th><th>职责 / 关键能力</th><th>当前状态（2026-12-22）</th></tr>
+        <tr><th>部署层</th><th>目标组件</th><th>职责 / 关键能力</th><th>当前状态</th></tr>
         <tr><td>L1 接入层</td><td>Nginx</td><td>TLS、反代、静态资源、限流、认证前置、<code>/metrics</code> 仅内网、访问/错误日志</td><td>容器实测通过：<code>nginx -t</code> 退出 0、反代/头透传/413、<code>/metrics</code> 非内网 403 内网 200、安全头、限流；默认模板 <code>/review</code> 未受网关鉴权，上线前须启用 Basic Auth+白名单</td></tr>
         <tr><td>L2 应用网关</td><td>FastAPI 无状态 API 多 worker</td><td>任务提交/轮询、审核 API、认证/RBAC、request_id 日志、健康/指标</td><td>单进程 13 端点可用；MySQL 共享检查点 <code>CHATBI_CHECKPOINT_BACKEND=mysql</code> 真实跨进程验证通过；未实起 2 API 副本压测</td></tr>
         <tr><td>L3 任务编排</td><td>MySQL 任务队列 + 独立 Worker 池（Redis 可选）</td><td><code>FOR UPDATE SKIP LOCKED</code> 认领、幂等、超时/重试/死信、队列上限可配、优雅停机</td><td>真实 MySQL 通过：2/4 worker、租约/心跳/重启回收；20 并发 20/20 done；Ollama 基线 50 并发提交 50/50 接受、孤儿 0 但 300s 仅 5/50 done（未通过）；<b>vLLM Qwen3-4B-AWQ + SQLite 单 worker 下 20/20 与 50/50 均 done</b>（e2e P50 27.0s/47.3s）；<b>第五轮 MySQL 4 worker + vLLM Qwen3-4B-AWQ：20/20、50/50 done（50 并发 e2e P50 20.2s/P95 33.4s/max 38.3s），优于 SQLite 单 worker 47.3s/88.9s</b>；未做多 API 副本/独立 worker 容器/故障注入</td></tr>
-        <tr><td>L4 模型推理</td><td>vLLM Qwen3-8B / 4B-AWQ、Xinference bge-m3、DeepSeek Flash 1214、Ollama 回退</td><td>主回答、双 executor 复核、规划/审查、embedding；并发/超时/重试/降级/费用</td><td><b>真实 vLLM Qwen3-4B-AWQ 已验证</b>（WSL + torch cu130 + vLLM 0.35，TRITON_ATTN + TritonW4A16）：<code>LLM_PROVIDER=vllm</code> quick 冒烟通过、20/50 并发通过；多 Agent（DeepSeek Flash Planner/Supervisor + vLLM 执行/复核）真实冒烟通过并 <code>requires_human=true</code>、<code>review_id=1</code>；修复 Qwen3 thinking 与显存争抢；<b>另完成 Xinference 5.1.0 bge-m3（CPU，1024 维）独立验收：临时 Qdrant 131 块重建成功、Hit@1 19/20/MRR 0.975，新增 EMBED_TIMEOUT_SECONDS；另完成多 Agent 20/50 并发（DeepSeek Flash Planner/Reviewer + 两个执行/复核角色共用 vLLM 4B 单端点）：20/20、50/50 done、multi_agent 全量生效、0 降级；e2e P50 60.9s/122.7s（P95 214.1s），requires_human 入队、压测 pending 已清理；Qwen3-8B/8B+4B 双模型、Xinference+vLLM 联合常驻与 GPU Xinference 未完成</b></td></tr>
+        <tr><td>L4 模型推理</td><td>vLLM Qwen3-8B / 4B-AWQ、Xinference bge-m3、DeepSeek Flash 1214、Ollama 回退</td><td>主回答、双 executor 复核、规划/审查、embedding；并发/超时/重试/降级/费用</td><td><b>真实 vLLM Qwen3-4B-AWQ 已验证</b>（WSL + torch cu130 + vLLM 0.35，TRITON_ATTN + TritonW4A16）：<code>LLM_PROVIDER=vllm</code> quick 冒烟通过、20/50 并发通过；多 Agent（DeepSeek Flash Planner/Supervisor + vLLM 执行/复核）真实冒烟通过并 <code>requires_human=true</code>、<code>review_id=1</code>；修复 Qwen3 thinking 与显存争抢；<b>另完成 Xinference 5.1.0 bge-m3（CPU，1024 维）独立验收：临时 Qdrant 131 块重建成功、Hit@1 19/20/MRR 0.975，增加 EMBED_TIMEOUT_SECONDS；另完成多 Agent 20/50 并发（DeepSeek Flash Planner/Reviewer + 两个执行/复核角色共用 vLLM 4B 单端点）：20/20、50/50 done、multi_agent 全量生效、0 降级；e2e P50 60.9s/122.7s（P95 214.1s），requires_human 入队、压测 pending 已清理；Qwen3-8B/8B+4B 双模型、Xinference+vLLM 联合常驻与 GPU Xinference 未完成</b></td></tr>
         <tr><td>L5 向量检索</td><td>Qdrant Server</td><td>131 块索引、Server 连接、集合快照、重建/探针/回滚</td><td>真实 Docker Qdrant Server v1.21.0 通过：131 块/1024 维/payload 131 一致/检索 6/6 一致/Hit@1 19-20 MRR 0.975/noop；快照 1.56MB 在全新容器/新卷恢复 131/131 点通过</td></tr>
-        <tr><td>L6 数据持久</td><td>MySQL 业务 + ADS 5 表 + schema v2 + 状态/审核/检查点</td><td>只读账号、migration、备份；任务/审核/审计/检查点共享</td><td>业务/ADS/schema v2 已入 MySQL；状态 6 表真实 DDL 与连接池修复已验收；LangGraph 检查点已支持 <code>CHATBI_CHECKPOINT_BACKEND=mysql</code> 并通过真实跨进程读写（默认仍 sqlite）；<b>新增 `scripts/db_least_privilege.py` 本机验证 `chatbi_app`（29 表+3 视图只读、6 状态表 DML、CREATE/SHOW VIEW 启动兼容、8 项越权被拒）；本地 `.env` 仍 root 未切换</b></td></tr>
+        <tr><td>L6 数据持久</td><td>MySQL 业务 + ADS 5 表 + schema v2 + 状态/审核/检查点</td><td>只读账号、migration、备份；任务/审核/审计/检查点共享</td><td>业务/ADS/schema v2 已入 MySQL；状态 6 表真实 DDL 与连接池修复已验收；LangGraph 检查点已支持 <code>CHATBI_CHECKPOINT_BACKEND=mysql</code> 并通过真实跨进程读写（默认仍 sqlite）；<b>增加 `scripts/db_least_privilege.py` 本机验证 `chatbi_app`（29 表+3 视图只读、6 状态表 DML、CREATE/SHOW VIEW 启动兼容、8 项越权被拒）；本地 `.env` 仍 root 未切换</b></td></tr>
         <tr><td>L7 缓存协调</td><td>Redis（可选）</td><td>分布式限流/并发信号量、短期缓存、队列信号、审核通知；不存审计最终结论</td><td>compose profile 模板已写；代码未接入（可选）</td></tr>
         <tr><td>L8 人工确认</td><td>review.html + review API + MySQL review 表</td><td>认证 + RBAC（admin/finance 可决定，auditor 403）+ review_events 审计</td><td>审核台/RBAC/审计 + auth.py 身份绑定真实 17/17 断言通过（防 body 提权、409 重复决定）；Nginx/TLS/强制认证仍运维验收待完成</td></tr>
-        <tr><td>L9 可观测</td><td>Prometheus + 日志 + 告警</td><td>队列深度、模型延迟/错误、DeepSeek 失败率、多 Agent 轮次、待审核、资源</td><td>Prometheus 6 条规则 <code>promtool</code> 通过并真实抓取到 <code>up=1</code> 等指标；Grafana 11.3.0 容器实跑通过（health 200、数据源/12 面板/代理 6 规则）；<b>新增 Alertmanager/Loki/Promtail 独立 overlay：amtool/promtool/配置校验与临时容器实测通过（warning/critical 路由、ChatbiTargetDown 抑制、Loki push 204/query 返回）；Promtail 仅静态校验（需 Linux 主机实跑）；receiver 为本地占位、真实通知渠道未验</b></td></tr>
-        <tr><td>L10 发布与备份</td><td>镜像/Compose/配置版本 + 备份恢复</td><td>镜像 tag、migration gate、MySQL dump、Qdrant snapshot、回滚/恢复演练</td><td>备份恢复演练通过：MySQL 38/38 对象 23283 行一致、SQLite 8 表 46001 行 integrity ok、Qdrant 快照新容器 131 点；<b>新增 `scripts/auto_backup.py`：--once/--keep/信号退出 + 恢复演练 38/38 对象/23284 行一致（临时库已删）；目标主机调度/异地加密/失败告警未做</b></td></tr>
+        <tr><td>L9 可观测</td><td>Prometheus + 日志 + 告警</td><td>队列深度、模型延迟/错误、DeepSeek 失败率、多 Agent 轮次、待审核、资源</td><td>Prometheus 6 条规则 <code>promtool</code> 通过并真实抓取到 <code>up=1</code> 等指标；Grafana 11.3.0 容器实跑通过（health 200、数据源/12 面板/代理 6 规则）；<b>增加 Alertmanager/Loki/Promtail 独立 overlay：amtool/promtool/配置校验与临时容器实测通过（warning/critical 路由、ChatbiTargetDown 抑制、Loki push 204/query 返回）；Promtail 仅静态校验（需 Linux 主机实跑）；receiver 为本地占位、真实通知渠道未验</b></td></tr>
+        <tr><td>L10 发布与备份</td><td>镜像/Compose/配置版本 + 备份恢复</td><td>镜像 tag、migration gate、MySQL dump、Qdrant snapshot、回滚/恢复演练</td><td>备份恢复演练通过：MySQL 38/38 对象 23283 行一致、SQLite 8 表 46001 行 integrity ok、Qdrant 快照新容器 131 点；<b>增加 `scripts/auto_backup.py`：--once/--keep/信号退出 + 恢复演练 38/38 对象/23284 行一致（临时库已删）；目标主机调度/异地加密/失败告警未做</b></td></tr>
         <tr><td>L11 安全合规</td><td>全链路</td><td>密钥不入镜像/Git、网络隔离、最小权限 DB、PII 脱敏、DeepSeek 出网边界</td><td>已列清单；`chatbi_app` 最小权限本机验证；TLS/真实认证/密钥管理/密钥注入切换待部署验收</td></tr>
       </table>
     </div>
@@ -432,8 +432,8 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
         <h2>Supervisor + 3 Agent 并行分工（防重复）</h2>
         <ul class="mini" style="list-style:none;padding-left:0">
           <li>• <b>Supervisor（主会话）：</b>冻结基线、预置 <code>QDRANT_URL/VLLM_BASE_URL*</code> 配置、拆分互不重叠边界、集成与全量验收、更新 97/98/架构图与 Git/CI。</li>
-          <li>• <b>Agent-1 ModelAdapter：</b>只改 <code>graph.py / multi_agent.py / preflight.py / server.py</code> 探活 + 新增 <code>tests/test_vllm_provider.py</code>；实现 <code>LLM_PROVIDER=vllm</code> 与 <code>vllm/qwen3-8b|4b</code> 端点选择。</li>
-          <li>• <b>Agent-2 QdrantServer：</b>只改 <code>vector_store.py / qdrant_index.py / scripts/update_kb.py / migrate_faiss_to_qdrant.py</code> + 新增 <code>tests/test_qdrant_server_mode.py</code>；实现 Server 模式、就绪判断、快照记录/本地伪回滚护栏。</li>
+          <li>• <b>Agent-1 ModelAdapter：</b>只改 <code>graph.py / multi_agent.py / preflight.py / server.py</code> 探活 + 增加 <code>tests/test_vllm_provider.py</code>；实现 <code>LLM_PROVIDER=vllm</code> 与 <code>vllm/qwen3-8b|4b</code> 端点选择。</li>
+          <li>• <b>Agent-2 QdrantServer：</b>只改 <code>vector_store.py / qdrant_index.py / scripts/update_kb.py / migrate_faiss_to_qdrant.py</code> + 增加 <code>tests/test_qdrant_server_mode.py</code>；实现 Server 模式、就绪判断、快照记录/本地伪回滚护栏。</li>
           <li>• <b>Agent-3 DeploymentDocs：</b>只写 <code>docs/部署架构与运维手册.md</code>、<code>.env.prod.example</code>、<code>deploy/nginx.conf</code>、<code>docker-compose.prod.yml</code>、<code>docs/deploy-readiness-checklist.md</code>。</li>
           <li>• <b>结果：</b>三路并行无文件冲突；全量 <b>409 项测试 / 49 文件</b>通过；<code>check_docs</code> 一致。</li>
         </ul>
@@ -600,7 +600,7 @@ const LAYERS = [
         detail:{
           summary:'先把问题分类到 rule / clarify / rag / sql / chat（含 blocked 拦截），并抽取季度、合同类型、公司、报表月份等槽位；完整新问题只取本题显式槽位，追问才继承上一轮槽位。',
           sections:[
-            {h:'路由分支', items:['rule：审批类问题短路进确定性规则引擎（不调 LLM，毫秒级）','clarify：缺实体 / 缺指标 / 信息不足反问补齐','rag：制度、流程、口径、元数据问法走混合检索','sql：查数问题走 NL2SQL + 五层护栏','chat：闲聊受限兜底','blocked：写操作（INSERT/UPDATE/DELETE/...）和数据库元数据/敏感查询直接拒绝']},
+            {h:'路由分支', items:['rule：审批类问题短路进确定性规则引擎（不调 LLM，毫秒级）','clarify：缺实体 / 缺指标 / 信息不足反问澄清','rag：制度、流程、口径、元数据问法走混合检索','sql：查数问题走 NL2SQL + 五层护栏','chat：闲聊受限兜底','blocked：写操作（INSERT/UPDATE/DELETE/...）和数据库元数据/敏感查询直接拒绝']},
             {h:'FinanceState（15 字段）', items:['question / intent / sql / validation / retry_count / answer / source / slots / history / sources / entity_missing / metric_missing / sql_rows / sql_columns / sql_row_count']},
             {h:'关键特性', items:['多轮：SqliteSaver + history Reducer + 槽位继承；「那施工类的呢？」指代消解','SQL 前实体校验：问题点了不存在的公司/项目 → 澄清，不静默忽略','SQL 前指标校验：指标字典不存在 → 澄清，不硬套相近列','写操作与元数据/账号密码查询前置拦截']}
           ]
@@ -626,7 +626,7 @@ const LAYERS = [
           sections:[
             {h:'检索链路', items:['bge-m3 1024 维归一化 → Qdrant 本地持久化（默认 auto 优先 Qdrant，缺失回退 FAISS）','BM25 字符二元组关键词一路；RRF 融合；领域加权；reranker 轻量重排（接口固定可换 cross-encoder）','CHATBI_RAG_TOP_K 默认 4；多轮追问做检索改写（上一轮问题 + 当前问题），不改写原问题']},
             {h:'回答防线', items:['Prompt 要求严格基于证据语料，无相关证据直接拒答「制度库中没有找到与该问题相关的依据，我不做猜测」','数字落地校验：答案中数字必须能在命中语料原文找到，否则退回原文摘录','输出 sources（命中语料原文）并渲染「参考依据」卡片；无命中两层降级到静态话术保底']},
-            {h:'语料与更新', items:['静态基线 rag_corpus.CORPUS = 118 段（财务制度 33 + 项目云手册 85）','新增 13 知识块（指标别名 6 + 质量报告 1 + 公开 ADS 字典 6）合并 131 块，已 apply 到生产 Qdrant','rag_policy.py：来源白名单 / 单块长度 10-600 / top-k 上下文预算 / 语料快照 diff → 受影响评测题']}
+            {h:'语料与更新', items:['静态基线 rag_corpus.CORPUS = 118 段（财务制度 33 + 项目云手册 85）','增加 13 知识块（指标别名 6 + 质量报告 1 + 公开 ADS 字典 6）合并 131 块，已 apply 到生产 Qdrant','rag_policy.py：来源白名单 / 单块长度 10-600 / top-k 上下文预算 / 语料快照 diff → 受影响评测题']}
           ]
         }
       },
@@ -693,7 +693,7 @@ const LAYERS = [
         id:'deterministic', title:'确定性检查', badge:'硬校验', badgeCls:'pink', sub:'SQL 护栏 / DB 真值 / RAG 证据 / 审批规则',
         tags:['sql_readonly_whitelist','db_execution_truth','evidence_coverage','number_grounding','deterministic_rule'],
         detail:{
-          summary:'在模型复核之外再加确定性规则检查：来源标签存在、SQL 有护栏且来源为 SQL 查询、RAG 有证据段与参考来源、规则/Agent 有确定性输出；补齐“模型可能漏看”的问题。',
+          summary:'在模型复核之外再加确定性规则检查：来源标签存在、SQL 有护栏且来源为 SQL 查询、RAG 有证据段与参考来源、规则/Agent 有确定性输出；完善“模型可能漏看”的问题。',
           sections:[{h:'检查项', items:['source_present：每条必须有来源标签','sql：sql_present + db_execution_truth（来源必须为 SQL查询）','rag：evidence_coverage + number_grounding + 参考来源','rule / agent：deterministic_rule','任一失败直接进入回炉，轮次耗尽 → requires_human=true']}]
         }
       },
@@ -719,7 +719,7 @@ const LAYERS = [
         id:'frontend_card', title:'前端渲染 · result.multi_agent', badge:'可视化', badgeCls:'amber', sub:'模型分工、轮次、理由、人工确认状态一屏可见',
         tags:['多 Agent 监督结果卡','verdict 徽章','review_id 链接','审核台入口'],
         detail:{
-          summary:'主页面每条回答（普通问答与合同 Agent）下方追加独立卡片；顶栏新增人工确认台入口；浏览器实测无 JS 报错。',
+          summary:'主页面每条回答（普通问答与合同 Agent）下方追加独立卡片；顶栏增加人工确认台入口；浏览器实测无 JS 报错。',
           sections:[{h:'卡片展示', items:['结论徽章（通过/标记问题/不确定/降级）+ consensus','是否需要人工确认 + review_id + 跳转链接','Planner / Executors / Reviewer 模型名','复核轮次（第 N 轮 verdict 与原因）','执行模型复核理由、最终审查理由与建议、规划步骤与检查点']}]
         }
       }
