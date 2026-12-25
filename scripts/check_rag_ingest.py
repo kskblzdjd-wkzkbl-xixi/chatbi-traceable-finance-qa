@@ -29,7 +29,7 @@ if str(ROOT) not in sys.path:
 import rag_policy  # noqa: E402
 from rag_corpus import CORPUS  # noqa: E402
 
-EVAL_RETRIEVAL_PATH = ROOT / "eval_retrieval.py"
+EVAL_RETRIEVAL_PATH = ROOT / "evals" / "eval_retrieval.py"
 
 
 def load_eval_cases(path: Path = EVAL_RETRIEVAL_PATH) -> list[tuple]:

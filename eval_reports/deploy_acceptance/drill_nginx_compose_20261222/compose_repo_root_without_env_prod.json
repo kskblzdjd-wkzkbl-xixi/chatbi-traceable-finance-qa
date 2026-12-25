@@ -1,8 +1,0 @@
-{
-  "scenario": "repo_root_without_env_prod_file",
-  "cmd": "docker compose --env-file <TEMP>/.env.prod -f docker-compose.prod.yml config",
-  "cwd": "C:\\Users\\26647\\Desktop\\CHATBI-github",
-  "returncode": 1,
-  "stderr_excerpt": "env file C:\\Users\\26647\\Desktop\\CHATBI-github\\.env.prod not found: GetFileAttributesEx C:\\Users\\26647\\Desktop\\CHATBI-github\\.env.prod: The system cannot find the file specified.",
-  "stdout_len": 0
-}

@@ -1,1 +1,0 @@
-﻿{"model":"chatbi-qwen3-8b-awq","messages":[{"role":"user","content":"只输出SQL：查询contract_tb总行数"}],"max_tokens":64,"temperature":0}

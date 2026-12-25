@@ -48,7 +48,7 @@ PROBE_QUERIES = [
     '付款流程是先票后付吗？',
     '项目健康度报告看哪些指标？',
 ]
-EVAL_RETRIEVAL_PATH = ROOT / 'eval_retrieval.py'
+EVAL_RETRIEVAL_PATH = ROOT / 'evals' / 'eval_retrieval.py'
 
 
 # ---------------- 语料 / 计划 ----------------

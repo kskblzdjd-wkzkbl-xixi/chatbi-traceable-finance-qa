@@ -1,3 +1,0 @@
-﻿command=restore-sqlite --backup <backup> --target data/chatbi.sqlite --overwrite (no --allow-overwrite-prod)
-exit_code=2
-output=ERROR(guard): 拒绝覆盖生产状态库路径: C:\Users\26647\Desktop\CHATBI-github\data\chatbi.sqlite；如确认停止服务后在原路径回滚，请显式追加 --allow-overwrite-prod（并可配合 --overwrite）

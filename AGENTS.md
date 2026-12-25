@@ -34,7 +34,7 @@
 | `rag_corpus*.py` / `rag_policy.py` / `vector_store.py` / `qdrant_index.py` / `reranker.py` | 118 段语料、双路召回 + RRF + 重排、Qdrant/FAISS 后端 | 语料变更需重建索引 |
 | `static/` | 前端 `index.html`、`review.html` 等 | 改前端跑 `smoke_ui.py` |
 | `deploy/`、`docker-compose*.yml`、`Dockerfile` | 部署模板（Nginx 剥头、Basic Auth、TLS/HSTS、可观测性） | 不要削弱鉴权与剥离头 |
-| `eval_*.py`、`verify_bench.py`、`check_docs.py` | 评测与自检 | **判分与锚点不可为了分数改动** |
+| `evals/eval_*.py`、`evals/bench_v2*.py`、`verify_bench.py`、`check_docs.py` | 评测与自检（评测脚本集中在 `evals/`） | **判分与锚点不可为了分数改动** |
 | `synthetic/*.csv`、`load_data.py` | 合成数据源与灌库 | 改 CSV 必须重跑 `python load_data.py` |
 
 ## 2. 上手
@@ -62,27 +62,27 @@ python server.py
 python -m pytest -q                 # 单测 529 项（61 个测试文件；实测 528 passed / 1 skipped）
 python check_docs.py                # 文档数字自检（不调 LLM、不连 MySQL）
 python verify_bench.py              # 200 题结构与锚点自检（PASS 1839 / FAIL 0）
-python eval_bench.py --split open   # 200 题开卷（155）
-python eval_bench.py --split closed # 200 题闭卷（45，一次性验收）
-python eval_generalization.py --verify  # 泛化集校验
-python eval_generalization.py           # 同库新问法 20 题（单独口径）
-python eval_set.py                  # 118 题分层回归集
-python eval_set.py --baseline       # 20 条 Golden Set
-python eval_harness.py              # 一键回归：pytest + 15 个评估/自检（共 16 步）
-python eval_retrieval.py            # Hit@K / MRR
-python eval_faithfulness.py         # faithfulness（独立 judge）
-python eval_hallucination.py        # 幻觉 / 拒答 20 条
-python eval_safety.py               # 安全 13 项
-python eval_approval.py             # 审批规则 14 题
-python eval_agent.py                # 合同审查 Agent 8 例
-python eval_trace.py                # 可追溯评估层 10 条
+python evals/eval_bench.py --split open   # 200 题开卷（155）
+python evals/eval_bench.py --split closed # 200 题闭卷（45，一次性验收）
+python evals/eval_generalization.py --verify  # 泛化集校验
+python evals/eval_generalization.py           # 同库新问法 20 题（单独口径）
+python evals/eval_set.py                  # 118 题分层回归集
+python evals/eval_set.py --baseline       # 20 条 Golden Set
+python evals/eval_harness.py              # 一键回归：pytest + 15 个评估/自检（共 16 步）
+python evals/eval_retrieval.py            # Hit@K / MRR
+python evals/eval_faithfulness.py         # faithfulness（独立 judge）
+python evals/eval_hallucination.py        # 幻觉 / 拒答 20 条
+python evals/eval_safety.py               # 安全 13 项
+python evals/eval_approval.py             # 审批规则 14 题
+python evals/eval_agent.py                # 合同审查 Agent 8 例
+python evals/eval_trace.py                # 可追溯评估层 10 条
 python smoke_ui.py                  # 前端冒烟（需本机服务 + Edge）
 ```
 
 零 few-shot 对照（PowerShell）：
 
 ```powershell
-$env:CHATBI_FEW_SHOT='0'; python eval_bench.py --split open
+$env:CHATBI_FEW_SHOT='0'; python evals/eval_bench.py --split open
 ```
 
 ## 4. 评测口径与红线

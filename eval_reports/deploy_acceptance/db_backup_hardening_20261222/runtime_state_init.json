@@ -1,8 +1,0 @@
-﻿{
-  "db_user": "chatbi_app",
-  "state_backend": "mysql",
-  "init_db": "ok",
-  "ensure_job_columns": true,
-  "queue_size": 0,
-  "ok": true
-}

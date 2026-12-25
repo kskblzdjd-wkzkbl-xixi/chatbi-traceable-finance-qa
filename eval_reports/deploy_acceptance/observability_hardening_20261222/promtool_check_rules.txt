@@ -1,5 +1,0 @@
-﻿Checking /etc/prometheus/alerts.yml
-  SUCCESS: 6 rules found
-
-
-EXIT_CODE=0

@@ -4,6 +4,21 @@
 
 技术栈：FastAPI · LangGraph · LangChain · MySQL · Ollama / vLLM · Qdrant / FAISS · sqlglot · PySpark。
 
+## 项目背景
+
+个人项目：从需求调研、数据建模、核心链路实现到评测与部署验证完整落地。目标是解决财务场景中「查数慢、口径不一致、数字不敢用」三个问题，并把 LLM 应用做成可测试、可追溯、可部署的工程系统。
+
+## 技术难点与解决思路
+
+| 难点 | 解决思路 | 落地位置 |
+|---|---|---|
+| NL2SQL 语法正确但语义错或越权 | 单遍词法扫描 + `sqlglot` AST 只读校验 + 表/列白名单 + 聚合语义校验 + 失败回填重试 + 只读账号与 LIMIT | `graph.py`、`tests/test_sql_guard_ast.py` |
+| RAG 答案数字没有依据 | 向量 + BM25 混合检索；答案数字必须能在证据段找到，否则退回原文摘录或拒答 | `graph.py`、`evals/eval_faithfulness.py` |
+| 长请求超时与模型并发雪崩 | 提交 job + 轮询；SQLite 单机或 MySQL 队列 + 多 worker；Fencing Token、租约、限流与同会话防重 | `server.py`、`state_store.py` |
+| 评测自证与过拟合 | 固定锚点、留出集一次性验收；seen/unseen 分栏、零 few-shot 对照、同库新问法单独口径 | `evals/eval_bench.py`、`evals/eval_generalization.py` |
+| 多 Agent 复核可能改答案或编数字 | 旁路复核只校验、不重写原回答；叠加确定性检查；分歧与高风险进入人工确认队列 | `multi_agent.py`、`static/review.html` |
+| 合同审查 SOP 复杂且规则多 | 有界工具链：定位合同 → 主子表取数 → 审批流推导 → 11 条确定性规则 → 制度取证 → 报告与 trace | `contract_agent.py` |
+
 ---
 
 ## 核心能力
@@ -135,7 +150,7 @@ pytest 单测 **529 项**（61 个测试文件；本机实测 528 passed / 1 ski
 
 ```bash
 python -m pytest -q        # 单测 529 项（61 个测试文件）
-python eval_harness.py     # 一键回归：pytest + 15 个评估/自检步骤（共 16 步）
+python evals/eval_harness.py     # 一键回归：pytest + 15 个评估/自检步骤（共 16 步）
 python check_docs.py       # 文档数字自检
 python verify_bench.py     # 200 题结构与锚点自检（PASS 1839 / FAIL 0）
 ```
@@ -143,18 +158,18 @@ python verify_bench.py     # 200 题结构与锚点自检（PASS 1839 / FAIL 0�
 常用评测命令：
 
 ```bash
-python eval_bench.py --split open        # 200 题主评测集开卷（155 题）
-python eval_bench.py --split closed      # 200 题主评测集闭卷（45 题）
-python eval_generalization.py --verify   # 泛化集校验：题面零重复 + ref_sql 可执行 + 锚点命中
-python eval_generalization.py            # 同库新问法 20 题（单独口径）
-$env:CHATBI_FEW_SHOT='0'; python eval_bench.py --split open   # 零 few-shot 对照
-python eval_set.py                       # 118 题分层回归集
-python eval_trace.py                     # 可追溯评估层（10 条）
-python eval_retrieval.py                 # 检索级评估
-python eval_approval.py                  # 审批规则引擎（14 题）
-python eval_safety.py                    # 安全层（13 项）
-python eval_hallucination.py             # 幻觉 / 拒答压力集（20 条）
-python eval_agent.py                     # 合同审查 Agent（8 例）
+python evals/eval_bench.py --split open        # 200 题主评测集开卷（155 题）
+python evals/eval_bench.py --split closed      # 200 题主评测集闭卷（45 题）
+python evals/eval_generalization.py --verify   # 泛化集校验：题面零重复 + ref_sql 可执行 + 锚点命中
+python evals/eval_generalization.py            # 同库新问法 20 题（单独口径）
+$env:CHATBI_FEW_SHOT='0'; python evals/eval_bench.py --split open   # 零 few-shot 对照
+python evals/eval_set.py                       # 118 题分层回归集
+python evals/eval_trace.py                     # 可追溯评估层（10 条）
+python evals/eval_retrieval.py                 # 检索级评估
+python evals/eval_approval.py                  # 审批规则引擎（14 题）
+python evals/eval_safety.py                    # 安全层（13 项）
+python evals/eval_hallucination.py             # 幻觉 / 拒答压力集（20 条）
+python evals/eval_agent.py                     # 合同审查 Agent（8 例）
 ```
 
 共 18 个 `eval_*.py` 评估脚本；`eval_harness.py` 把 pytest 与确定性评估串成一键回归。完整口径、失败题与边界见 [docs/评测与验证.md](docs/评测与验证.md)。
@@ -208,8 +223,8 @@ chatbi/
 ├── rag_policy.py / finance_rules.py
 ├── load_data.py / generate_synthetic_data.py / generate_ledger_synthetic.py
 ├── preflight.py              # 上线前自检
-├── eval_*.py（18 个）         # 评估脚本
-├── eval_harness.py           # 一键回归（pytest + 15 个评估/自检，共 16 步）
+├── evals/                    # 评测与自检脚本：18 个 eval_*.py + bench_v2* + probe_rag_v2
+├── verify_bench.py           # 200 题结构与锚点自检
 ├── check_docs.py             # 文档数字自检
 ├── static/index.html         # 前端主界面
 ├── static/review.html        # 人工确认审核台

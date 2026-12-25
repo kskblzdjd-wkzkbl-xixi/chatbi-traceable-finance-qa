@@ -55,11 +55,11 @@ def pytest_count() -> int:
 
 
 def eval_file_count() -> int:
-    return len(glob.glob(os.path.join(HERE, 'eval_*.py')))
+    return len(glob.glob(os.path.join(HERE, 'evals', 'eval_*.py')))
 
 
 def harness_steps() -> int:
-    for node in _parse('eval_harness.py').body:
+    for node in _parse(os.path.join('evals', 'eval_harness.py')).body:
         if isinstance(node, ast.Assign) and any(
                 isinstance(t, ast.Name) and t.id == 'STEPS' for t in node.targets):
             return len(node.value.elts)
@@ -126,11 +126,11 @@ def build_checks() -> list:
             (README, r'(\d+) 个 `eval_\*\.py` 评估脚本', 'num'),
         ]),
         ('eval_harness STEPS 步数', steps, [
-            ('eval_harness.py', r'共 (\d+) 步', 'num'),
+            (os.path.join('evals', 'eval_harness.py'), r'共 (\d+) 步', 'num'),
             (README, r'共 (\d+) 步', 'num'),
         ]),
         ('eval_harness 非 pytest 步骤数', steps - 1, [
-            ('eval_harness.py', r'pytest \+ (\d+) 个评估', 'num'),
+            (os.path.join('evals', 'eval_harness.py'), r'pytest \+ (\d+) 个评估', 'num'),
             (README, r'pytest \+ (\d+) 个评估', 'num'),
         ]),
         ('contract_agent.check_rules 规则数', check_rules_count(), [

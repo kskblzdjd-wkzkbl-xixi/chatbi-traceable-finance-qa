@@ -1,8 +1,0 @@
-{
-  "ok": true,
-  "dropped_db": "chatbi_hardening_drill_20261222",
-  "existed_before": true,
-  "still_exists": false,
-  "production_objects_intact": 38,
-  "checked_at": "2026-12-22T18:52:24+0800"
-}

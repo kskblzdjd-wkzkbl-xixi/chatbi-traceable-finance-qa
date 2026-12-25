@@ -23,7 +23,7 @@ import vector_store        # noqa: E402
 
 
 def load_cases():
-    path = os.path.join(HERE, 'eval_retrieval.py')
+    path = os.path.join(HERE, 'evals', 'eval_retrieval.py')
     with open(path, encoding='utf-8') as f:
         tree = ast.parse(f.read(), filename=path)
     for node in tree.body:

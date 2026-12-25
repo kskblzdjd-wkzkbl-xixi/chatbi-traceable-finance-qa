@@ -1,1 +1,0 @@
-﻿[{"Type":"volume","Name":"chatbi-qdrant-drill-src-vol","Source":"/var/lib/docker/volumes/chatbi-qdrant-drill-src-vol/_data","Destination":"/qdrant","Driver":"local","Mode":"z","RW":true,"Propagation":""}]

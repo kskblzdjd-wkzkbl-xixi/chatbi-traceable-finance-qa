@@ -1,8 +1,0 @@
-﻿COMMAND: python -c "import yaml, pathlib; paths=['deploy/prometheus/prometheus.yml','deploy/alertmanager/alertmanager.yml','deploy/alertmanager.compose.yml','deploy/loki/loki-config.yml','deploy/promtail/promtail-config.yml','deploy/logging.compose.yml']; [print(p, 'OK', type(yaml.safe_load(pathlib.Path(p).read_text(encoding='utf-8'))).__name__) for p in paths]"
-deploy/prometheus/prometheus.yml OK dict
-deploy/alertmanager/alertmanager.yml OK dict
-deploy/alertmanager.compose.yml OK dict
-deploy/loki/loki-config.yml OK dict
-deploy/promtail/promtail-config.yml OK dict
-deploy/logging.compose.yml OK dict
-EXIT_CODE=0

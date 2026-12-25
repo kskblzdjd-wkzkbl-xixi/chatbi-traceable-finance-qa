@@ -1,9 +1,0 @@
-﻿Checking /etc/prometheus/prometheus.yml
-  SUCCESS: 1 rule files found
- SUCCESS: /etc/prometheus/prometheus.yml is valid prometheus config file syntax
-
-Checking /etc/prometheus/alerts.yml
-  SUCCESS: 6 rules found
-
-
-EXIT_CODE=0

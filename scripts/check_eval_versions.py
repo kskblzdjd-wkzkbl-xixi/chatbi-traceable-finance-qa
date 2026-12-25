@@ -46,8 +46,8 @@ DEFAULT_PATHS = {
     "public_ads_eval_jsonl": ROOT / "knowledge_assets" / "public_ads" / "public_ads_eval_v1.jsonl",
     "independent_answer_report": ROOT / "eval_reports" / "public" / "independent_answer_eval_v1.jsonl",
     "independent_answer_md": ROOT / "eval_reports" / "public" / "independent_answer_eval_v1.md",
-    "legacy_eval_bench": ROOT / "eval_bench.py",
-    "legacy_eval_set": ROOT / "eval_set.py",
+    "legacy_eval_bench": ROOT / "evals" / "eval_bench.py",
+    "legacy_eval_set": ROOT / "evals" / "eval_set.py",
 }
 PUBLIC_AD_ADS_TABLES = (
     "pub_contract_agency_year_tb",

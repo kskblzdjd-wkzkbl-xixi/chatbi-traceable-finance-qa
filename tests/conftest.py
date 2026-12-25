@@ -7,8 +7,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+for _p in (str(ROOT), str(ROOT / 'evals')):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 # 测试用独立 SQLite 状态库，不污染开发库
 os.environ.setdefault('CHATBI_STATE_DB', os.path.join(tempfile.gettempdir(), 'chatbi_test_state.sqlite'))

@@ -1,9 +1,0 @@
-﻿
-LocalAddress LocalPort  State OwningProcess
------------- ---------  ----- -------------
-127.0.0.1         6333 Listen         36672
-127.0.0.1         6334 Listen         36672
-127.0.0.1         8000 Listen         54808
-::               11434 Listen          8024
-
-
