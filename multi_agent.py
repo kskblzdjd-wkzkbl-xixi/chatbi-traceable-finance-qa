@@ -21,7 +21,8 @@ import os
 import re
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
+from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
 
 import settings
@@ -37,6 +38,7 @@ ALLOWED_AGENTS = {
 ALLOWED_CHECKS = {
     "sql_readonly_whitelist",
     "db_execution_truth",
+    "numeric_truth",
     "evidence_coverage",
     "number_grounding",
     "multi_model_consistency",
@@ -46,6 +48,7 @@ ALLOWED_CHECKS = {
 DEFAULT_EXECUTORS = "ollama/qwen3:8b,ollama/qwen3:4b"
 DEFAULT_REVIEWERS = DEFAULT_EXECUTORS
 _NUM_RE = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
+_NUM_TOKEN_RE = re.compile(r"-?\d+(?:,\d{3})*(?:\.\d+)?")
 
 
 def parse_model_spec(item: str) -> tuple[str, str]:
@@ -149,21 +152,35 @@ def _circuit_config() -> tuple[int, float]:
     return threshold, cooldown
 
 
-def _circuit_open(key: str) -> bool:
-    threshold, _ = _circuit_config()
+def _circuit_acquire(key: str) -> tuple[bool, str]:
+    """熔断状态机：closed 放行；open 拒绝；冷却结束进入 half-open 只放行一个探测请求。"""
+    threshold, cooldown = _circuit_config()
     if threshold <= 0:
-        return False
+        return True, ""
+    now = time.monotonic()
     with _CIRCUIT_LOCK:
         st = _CIRCUIT_STATE.get(key)
         if not st:
-            return False
+            return True, ""
+        if st.get("probe_inflight"):
+            probe_started = float(st.get("probe_started", 0.0))
+            if probe_started and (now - probe_started) <= max(cooldown, 1.0):
+                return False, "熔断半开探测中"
+            # 探测线程疑似卡死：允许重新占用探测位
+            st["probe_inflight"] = True
+            st["probe_started"] = now
+            st["open_until"] = 0.0
+            return True, ""
         open_until = float(st.get("open_until", 0.0))
-        if open_until > time.monotonic():
-            return True
-        # 冷却窗口已过：清除失败计数，允许重新探测
+        if open_until > now:
+            return False, "熔断冷却中"
         if open_until:
-            _CIRCUIT_STATE.pop(key, None)
-        return False
+            # 冷却窗口已过：half-open，仅允许一个探测请求
+            st["probe_inflight"] = True
+            st["probe_started"] = now
+            st["open_until"] = 0.0
+            return True, ""
+        return True, ""
 
 
 def _circuit_record(key: str, ok: bool) -> None:
@@ -174,10 +191,34 @@ def _circuit_record(key: str, ok: bool) -> None:
         if ok:
             _CIRCUIT_STATE.pop(key, None)
             return
-        st = _CIRCUIT_STATE.setdefault(key, {"failures": 0, "open_until": 0.0})
+        st = _CIRCUIT_STATE.setdefault(
+            key, {"failures": 0, "open_until": 0.0, "probe_inflight": False})
+        st["probe_inflight"] = False
+        st["probe_started"] = 0.0
         st["failures"] = int(st.get("failures", 0)) + 1
         if st["failures"] >= threshold:
             st["open_until"] = time.monotonic() + cooldown
+
+
+def _round_timeout_s() -> float:
+    """单轮复核总墙钟超时秒数（规划/复核/审查共用）。"""
+    return _env_float("MULTI_AGENT_ROUND_TIMEOUT_S", 90.0)
+
+
+def _invoke_with_timeout(llm: Any, prompt: str, timeout: float):
+    """带墙钟超时的模型调用：超时立即抛 TimeoutError，不无限等待挂起线程。"""
+    if timeout is None or timeout <= 0:
+        return llm.invoke(prompt)
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ma-call")
+    fut = pool.submit(llm.invoke, prompt)
+    try:
+        done, _ = wait([fut], timeout=timeout)
+        if not done:
+            fut.cancel()
+            raise TimeoutError(f"模型调用超过墙钟超时 {timeout:.1f}s")
+        return fut.result()
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def reset_circuit_breaker() -> None:
@@ -407,6 +448,34 @@ def build_plan(question: str, intent: str, planner_llm: Any = None,
         return fallback
 
 
+def _num_key(token: str) -> str:
+    raw = str(token or "").strip().rstrip("%").replace(",", "")
+    try:
+        d = Decimal(raw)
+    except InvalidOperation:
+        return raw
+    if d == d.to_integral_value():
+        return str(d.quantize(Decimal(1)))
+    return format(d.normalize(), "f")
+
+
+def _numbers_in_text(text: str) -> set[str]:
+    return {_num_key(x) for x in _NUM_TOKEN_RE.findall(str(text or ""))}
+
+
+def _numbers_in_rows(rows) -> set[str]:
+    found: set[str] = set()
+    for row in rows or []:
+        values = row if isinstance(row, (list, tuple)) else [row]
+        for value in values:
+            if value is None:
+                continue
+            if isinstance(value, bool):
+                continue
+            found |= _numbers_in_text(str(value))
+    return found
+
+
 def deterministic_checks(question: str, result: dict) -> dict:
     """不依赖 LLM 的硬检查，返回检查明细与是否需要人工确认。"""
     intent = str(result.get("intent", "") or "").lower()
@@ -427,9 +496,24 @@ def deterministic_checks(question: str, result: dict) -> dict:
         sql_ok = bool(sql.strip()) and not source.startswith("SQL-FAIL")
         add("sql_present", sql_ok, "SQL 已生成" if sql.strip() else "缺少 SQL")
         db_truth = sql_ok and source.startswith("SQL查询")
-        rows_n = len(result.get("db_rows") or result.get("sql_rows") or [])
+        raw_rows = result.get("db_rows")
+        if raw_rows is None:
+            raw_rows = result.get("sql_rows")
+        rows_n = len(raw_rows or [])
         add("db_execution_truth", db_truth,
             f"数字来自数据库执行结果（证据行={rows_n}）" if db_truth else f"来源={source or '空'}")
+        # 数字真值校验：回答里的每个数字都必须能在 db_rows（数据库执行结果）里找到
+        answer_nums = _numbers_in_text(answer)
+        if raw_rows is None:
+            add("numeric_truth", True, "未提供 db_rows，跳过数字真值比对")
+        elif not answer_nums:
+            add("numeric_truth", True, "回答不含数字")
+        else:
+            row_nums = _numbers_in_rows(raw_rows)
+            unmatched = sorted(answer_nums - row_nums)
+            add("numeric_truth", not unmatched,
+                "回答数字均可在 db_rows 中找到" if not unmatched
+                else f"回答数字未在 db_rows 中找到: {unmatched[:8]}")
     elif intent == "rag":
         has_evidence = bool(sources)
         add("evidence_coverage", has_evidence, f"sources={len(sources)}")
@@ -566,18 +650,20 @@ REVIEW_PROMPT = """你是独立的财务复核模型，不是回答生成模型�
 </evidence>"""
 
 
-def _review_one(name: str, llm: Any, prompt: str) -> dict:
-    """单个复核模型的调用（含熔断/异常隔离），返回固定结构结果。"""
-    if _circuit_open(name):
+def _review_one(name: str, llm: Any, prompt: str, timeout: float | None = None) -> dict:
+    """单个复核模型的调用（含熔断/异常隔离/可选墙钟超时），返回固定结构结果。"""
+    allowed, blocked_reason = _circuit_acquire(name)
+    if not allowed:
         return {
             "model": name,
             "verdict": "error",
             "numeric_issue": True,
-            "reasons": [f"复核失败: 熔断冷却中，跳过调用（{name}）"],
+            "reasons": [f"复核失败: {blocked_reason}，跳过调用（{name}）"],
             "suggested_fix": "",
         }
     try:
-        obj = _parse_json_object(_content_of(llm.invoke(prompt)))
+        resp = _invoke_with_timeout(llm, prompt, timeout) if timeout else llm.invoke(prompt)
+        obj = _parse_json_object(_content_of(resp))
         verdict = str(obj.get("verdict", "flag")).lower()
         if verdict not in ("pass", "flag"):
             verdict = "flag"
@@ -622,14 +708,43 @@ def run_reviewers(payload: dict, reviewer_llms: list[tuple[str, Any]] | None,
     )
     if feedback:
         prompt += f"\n上一轮审查未通过原因（请重点复核这些点）：{_clip(feedback, 800)}"
+    timeout = _round_timeout_s()
     if len(reviewer_llms) == 1:
         name, llm = reviewer_llms[0]
-        return [_review_one(name, llm, prompt)]
-    with ThreadPoolExecutor(max_workers=len(reviewer_llms),
-                            thread_name_prefix="ma-reviewer") as pool:
-        futures = [pool.submit(_review_one, name, llm, prompt)
-                   for name, llm in reviewer_llms]
-        return [f.result() for f in futures]
+        return [_review_one(name, llm, prompt, timeout=timeout)]
+    pool = ThreadPoolExecutor(max_workers=len(reviewer_llms),
+                              thread_name_prefix="ma-reviewer")
+    futures = []
+    try:
+        for name, llm in reviewer_llms:
+            futures.append((name, pool.submit(_review_one, name, llm, prompt)))
+        wait([f for _, f in futures], timeout=timeout)
+        results = []
+        for name, fut in futures:
+            if fut.done():
+                try:
+                    results.append(fut.result())
+                except Exception as e:
+                    results.append({
+                        "model": name,
+                        "verdict": "error",
+                        "numeric_issue": True,
+                        "reasons": [f"复核失败: {str(e)[:160]}"],
+                        "suggested_fix": "",
+                    })
+            else:
+                fut.cancel()
+                results.append({
+                    "model": name,
+                    "verdict": "error",
+                    "numeric_issue": True,
+                    "reasons": [f"复核失败: 超过墙钟超时 {timeout:.1f}s"],
+                    "suggested_fix": "",
+                })
+        return results
+    finally:
+        # 不等待挂起线程（其自身有模型超时），保证整轮复核按墙钟时间返回
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 SUPERVISOR_PROMPT = """你是财务问答系统的最终审查 Agent（强模型），不是回答生成模型。
@@ -681,15 +796,17 @@ def run_supervisor(payload: dict, plan: dict, det: dict, reviews: list[dict],
     )
     if feedback:
         prompt += f"\n上一轮未通过原因（请重点核查这些问题是否已解决）：{_clip(feedback, 800)}"
-    if _circuit_open(name):
+    allowed, blocked_reason = _circuit_acquire(name)
+    if not allowed:
         return {
             "model": name,
             "verdict": "uncertain",
-            "reasons": [f"审阅失败: 熔断冷却中，跳过调用（{name}）"],
+            "reasons": [f"审阅失败: {blocked_reason}，跳过调用（{name}）"],
             "suggested_fix": "",
         }
     try:
-        obj = _parse_json_object(_content_of(llm.invoke(prompt)))
+        resp = _invoke_with_timeout(llm, prompt, _round_timeout_s())
+        obj = _parse_json_object(_content_of(resp))
         verdict = str(obj.get("verdict", "uncertain")).lower()
         if verdict not in ("pass", "flag", "uncertain"):
             verdict = "uncertain"
@@ -790,12 +907,19 @@ def evaluate_result(
     for idx in range(1, max_rounds + 1):
         if planner_llm is not None:
             # 规划只依赖问题/反馈，复核只依赖 payload/反馈：两者无依赖关系 → 并发执行降低单轮延迟
-            with ThreadPoolExecutor(max_workers=1, thread_name_prefix="ma-planner") as pool:
+            pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ma-planner")
+            try:
                 plan_future = pool.submit(
                     build_plan, question, intent, planner_llm,
                     feedback if idx > 1 else None)
                 reviews = run_reviewers(payload, reviewer_llms, feedback=feedback)
-                plan = plan_future.result()
+                try:
+                    plan = plan_future.result(timeout=_round_timeout_s())
+                except Exception:
+                    plan_future.cancel()
+                    plan = default_plan(question, intent)
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
         else:
             reviews = run_reviewers(payload, reviewer_llms, feedback=feedback)
         supervisor = run_supervisor(payload, plan, det, reviews, supervisor_llm, feedback=feedback)

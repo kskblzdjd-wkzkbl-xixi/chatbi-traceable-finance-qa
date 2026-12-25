@@ -41,11 +41,21 @@ def main(argv=None, embeddings=None, corpus=None, index_dir=None, run_probes=Non
     parser.add_argument('--backend', default='faiss', choices=['faiss', 'qdrant'],
                         help='向量库后端：faiss（默认基线）/ qdrant（本地持久化）')
     parser.add_argument('--qdrant-dir', default=None, help='Qdrant 索引目录（默认 settings.QDRANT_DIR）')
+    parser.add_argument('--strict-policy', action='store_true',
+                        help='语料不符合 rag_policy（来源白名单/长度/原始明细特征）时直接拒绝构建')
     args = parser.parse_args(argv)
 
     corpus = CORPUS if corpus is None else corpus
     index_dir = index_dir or args.index_dir or settings.RAG_INDEX_DIR
     qdrant_dir = args.qdrant_dir or settings.QDRANT_DIR
+    # 在线入库门禁：复用 rag_policy 单一规则源校验待构建语料
+    import rag_policy
+    policy = rag_policy.validate_corpus(corpus)
+    if not policy['ok']:
+        msg = f"rag_policy 校验未通过: {len(policy['violations'])} 处违规，首条={policy['violations'][0]}"
+        if args.strict_policy:
+            raise SystemExit(msg)
+        print(f'[WARN] {msg}')
     if embeddings is None:
         embeddings = settings.make_embeddings()
     print(f'Embedding 后端: provider={settings.EMBED_PROVIDER} model={settings.EMBED_MODEL} backend={args.backend}')

@@ -214,12 +214,22 @@ def load_ledger():
         cur.close(); conn.close()
 
 
+def invalidate_sql_cache():
+    """灌数后清空进程内 SQL 结果缓存（同进程调用 load_data 时避免读到旧数据）。"""
+    try:
+        import graph
+        graph.clear_sql_cache()
+    except Exception:
+        pass
+
+
 if __name__=='__main__':
     init_db_and_tables()
     load_contract()
     load_payment()
     load_fin_report()
     load_ledger()
+    invalidate_sql_cache()
     print("[完成] 全部灌数成功")
     
 

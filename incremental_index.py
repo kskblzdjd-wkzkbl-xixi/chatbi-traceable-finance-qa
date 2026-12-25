@@ -20,6 +20,8 @@ from collections import Counter, defaultdict
 
 from langchain_community.vectorstores import FAISS
 
+import index_io
+
 MANIFEST_FILENAME = 'index_manifest.json'
 META_FILENAME = 'index_meta.json'
 MANIFEST_VERSION = 1
@@ -74,8 +76,7 @@ def _read_json(path):
 
 
 def _write_json(path, data):
-    with open(path, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    index_io.atomic_write_json(path, data)
 
 
 def load_manifest(index_dir):
@@ -155,7 +156,8 @@ def _check_incremental_eligible(index_dir, old_manifest, embed_model, embed_prov
 def _load_and_verify_store(index_dir, embeddings, old_manifest):
     """加载旧 FAISS 并校验其与 manifest 一致；不一致返回 (None, reason)。"""
     try:
-        store = FAISS.load_local(index_dir, embeddings, allow_dangerous_deserialization=True)
+        # 完整性校验（manifest.files sha256）+ 受限 Unpickler（禁止任意 pickle 类型）
+        store = index_io.load_faiss(index_dir, embeddings, manifest=old_manifest)
     except Exception as e:
         return None, f'索引加载失败: {e}'
     chunks = old_manifest.get('chunks') or []
@@ -255,15 +257,13 @@ def _full_build(index_dir, records, embeddings, embed_model, embed_provider, con
     embed_dim = len(vectors[0]) if vectors else 0
     store = FAISS.from_embeddings(list(zip(texts, vectors)), embeddings,
                                   metadatas=metas, ids=ids)
-    os.makedirs(index_dir, exist_ok=True)
-    store.save_local(index_dir)
     built_at = time.strftime('%Y-%m-%d %H:%M:%S')
     corpus_hash = _corpus_hash(records)
     manifest = _make_manifest(store, records, embed_model, embed_provider,
                               embed_dim, corpus_hash, built_at)
     index_meta = _make_index_meta(records, embed_model, built_at)
-    _write_json(os.path.join(index_dir, MANIFEST_FILENAME), manifest)
-    _write_json(os.path.join(index_dir, META_FILENAME), index_meta)
+    # 原子保存：临时目录写全 -> 记录文件哈希 -> 替换；失败保留旧索引
+    manifest = index_io.save_faiss_atomic(store, index_dir, manifest, index_meta)
     return _stats('full', records,
                   fallback_reason=fallback_reason,
                   added=len(records),
@@ -314,16 +314,13 @@ def _apply_incremental(index_dir, store, old_manifest, records, embeddings,
             ids=[r['chunk_id'] for r in to_add],
         )
 
-    os.makedirs(index_dir, exist_ok=True)
-    store.save_local(index_dir)
     built_at = time.strftime('%Y-%m-%d %H:%M:%S')
     corpus_hash = _corpus_hash(records)
     embed_dim = getattr(store.index, 'd', 0)
     manifest = _make_manifest(store, records, embed_model, embed_provider,
                               embed_dim, corpus_hash, built_at)
     index_meta = _make_index_meta(records, embed_model, built_at)
-    _write_json(os.path.join(index_dir, MANIFEST_FILENAME), manifest)
-    _write_json(os.path.join(index_dir, META_FILENAME), index_meta)
+    manifest = index_io.save_faiss_atomic(store, index_dir, manifest, index_meta)
     return _stats('incremental', records,
                   fallback_reason=None,
                   unchanged=len(diff['unchanged']),
@@ -342,10 +339,20 @@ def _apply_incremental(index_dir, store, old_manifest, records, embeddings,
 def update_index(index_dir, corpus, embeddings, embed_model,
                  embed_provider='', domain_fn=None, full=False,
                  config_version=CONFIG_VERSION):
-    """全量或增量构建索引；返回统计字典。
+    """全量或增量构建索引（带写锁）；返回统计字典。
 
     mode: 'full'（全量/回退全量）/ 'incremental'（增量写入）/ 'noop'（无变化未写盘）
     """
+    os.makedirs(index_dir, exist_ok=True)
+    lock_path = os.path.join(index_dir, '.index.lock')
+    with index_io.FileLock(lock_path):
+        return _update_index_locked(index_dir, corpus, embeddings, embed_model,
+                                    embed_provider, domain_fn, full, config_version)
+
+
+def _update_index_locked(index_dir, corpus, embeddings, embed_model,
+                         embed_provider='', domain_fn=None, full=False,
+                         config_version=CONFIG_VERSION):
     records = build_chunk_records(corpus, domain_fn)
     fallback_reason = None
 

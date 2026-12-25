@@ -176,6 +176,23 @@ def check_embedding():
     fail('Embedding 配置', f'未知 EMBED_PROVIDER: {EMBED_PROVIDER}')
 
 
+def check_rag_policy():
+    """RAG 内容边界门禁：语料来源白名单/长度/原始明细特征 + 检索上下文预算。"""
+    try:
+        import rag_policy
+        report = rag_policy.validate_corpus(CORPUS)
+        if not report['ok']:
+            fail('RAG 语料策略', f"rag_policy 校验未通过: {len(report['violations'])} 处违规，"
+                                f"首条={report['violations'][0]}")
+            return
+        top_k = int(getattr(__import__('settings'), 'RAG_TOP_K', 4) or 4)
+        budget = rag_policy.context_budget(top_k)
+        ok('RAG 语料策略', f"语料 {report['count']} 段全部合规；上下文预算 top_k={budget['top_k']} "
+                         f"max_chars={budget['max_chars']}")
+    except Exception as e:
+        fail('RAG 语料策略', f'校验异常: {str(e)[:120]}')
+
+
 def check_index():
     idx_dir = os.path.join(BASE_DIR, 'rag_index')
     meta_path = os.path.join(idx_dir, 'index_meta.json')
@@ -218,6 +235,7 @@ def main():
     check_llm()
     check_multi_agent_egress()
     check_embedding()
+    check_rag_policy()
     check_index()
     check_server()
     fails = [r for r in RESULTS if r[0] == 'FAIL']

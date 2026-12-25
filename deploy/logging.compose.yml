@@ -6,9 +6,9 @@
 #     -f deploy/observability.compose.yml -f deploy/logging.compose.yml up -d loki promtail
 # 安全与边界：
 #   - Loki 调试端口只绑定 127.0.0.1（默认 13100），不暴露公网；loki/promtail 只加入 chatbi_backend 内网。
-#   - Promtail 仅只读访问 docker.sock 与宿主容器日志目录，不修改容器日志文件；仅采集 chatbi-prod 项目容器。
-#   - 安全边界：docker.sock 即使只读挂载仍等同宿主 Docker API 权限；若生产合规禁止，应改用
-#     docker-socket-proxy 或在受控 Linux 主机上改为仅挂载 /var/lib/docker/containers 的静态路径方案。
+#   - 不挂载 docker.sock：Promtail 改为只读挂载宿主 /var/lib/docker/containers，按 json-file 静态路径采集，
+#     不再具备宿主 Docker API 权限。代价是无法按 compose 项目自动过滤容器，需要按宿主日志目录隔离部署
+#     （或另建 docker-socket-proxy 只读代理，不把 docker.sock 直接交给采集器）。
 #   - 宿主容器日志目录需在 Linux 生产主机可用；Docker Desktop 环境请先做等价路径适配再实跑。
 services:
   loki:
@@ -43,7 +43,6 @@ services:
     volumes:
       - ./deploy/promtail/promtail-config.yml:/etc/promtail/promtail-config.yml:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       - promtail_positions:/var/lib/promtail
     depends_on:
       - loki

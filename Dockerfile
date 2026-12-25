@@ -3,6 +3,7 @@ FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    HOME=/tmp \
     PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
 
 WORKDIR /app
@@ -11,6 +12,13 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+
+# 最小权限：非 root 用户运行（uid/gid 10001），仅 /app/data 需要可写
+RUN groupadd --system --gid 10001 chatbi \
+    && useradd --system --uid 10001 --gid chatbi --home-dir /tmp --shell /usr/sbin/nologin chatbi \
+    && mkdir -p /app/data \
+    && chown -R 10001:10001 /app/data
+USER 10001:10001
 
 ENV CHATBI_HOST=0.0.0.0
 EXPOSE 8000

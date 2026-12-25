@@ -1,7 +1,9 @@
 import math
+import os
 import re
 import time
 import threading
+from collections import OrderedDict
 from contextlib import contextmanager
 import pymysql
 import sqlglot
@@ -1669,7 +1671,11 @@ def validate_sql(state:FinanceState) -> dict:
         with _db_cursor() as (_conn, cur):
             cur.execute('SET SESSION max_execution_time=5000')   # 查询超时护栏：单条 SQL 最多 5s
             cur.execute(scoped)
-            cur.fetchall()
+            rows = cur.fetchall()
+            cols = [d[0] for d in (cur.description or [])]
+        # 校验阶段已真实执行过：命中非空结果时写入缓存，run_sql 直接复用，避免同一条 SQL 执行两遍
+        if rows and any(v is not None for r in rows for v in r):
+            _sql_cache_put(scoped, rows, cols)
         return {'validation': 'ok'}
     except Exception as e:
         return {'validation': f'SQL执行失败: {str(e)[:120]}'}
@@ -1731,10 +1737,50 @@ def _swap_paid_table(sql: str) -> str:
     if set(re.findall(r'[a-z_][a-z0-9_]*', low)) & schema_index.columns_only_in(src, dst):
         return sql      # 引用了源表独有列，换表会改变语义
     return re.sub(r'\b' + src + r'\b', dst, sql)
-_SQL_CACHE = {}          # 规范化 SQL -> (ts, rows, cols)：只读演示库短 TTL 缓存，降 DB 压力/延迟
+_SQL_CACHE = OrderedDict()   # SQL -> (ts, rows, cols)：LRU + 短 TTL 缓存，降 DB 压力/延迟
 _SQL_CACHE_TTL = 300
+_SQL_CACHE_MAX = int(os.getenv('CHATBI_SQL_CACHE_MAX', '128') or 128)
+_SQL_CACHE_LOCK = threading.Lock()
 _SQL_TIMEOUT_MS = 5000
 _SQL_EVIDENCE_LIMIT = 20
+
+
+def clear_sql_cache() -> None:
+    """清空 SQL 结果缓存（数据重灌/测试/配置热更新时调用）。"""
+    with _SQL_CACHE_LOCK:
+        _SQL_CACHE.clear()
+
+
+def _sql_cache_get(sql: str):
+    now = time.time()
+    with _SQL_CACHE_LOCK:
+        item = _SQL_CACHE.get(sql)
+        if not item:
+            return None
+        ts, rows, cols = item
+        if now - ts >= _SQL_CACHE_TTL:
+            _SQL_CACHE.pop(sql, None)
+            return None
+        _SQL_CACHE.move_to_end(sql)
+        return rows, cols
+
+
+def _sql_cache_put(sql: str, rows, cols) -> None:
+    with _SQL_CACHE_LOCK:
+        _SQL_CACHE[sql] = (time.time(), rows, cols)
+        _SQL_CACHE.move_to_end(sql)
+        max_size = max(1, int(_SQL_CACHE_MAX))
+        while len(_SQL_CACHE) > max_size:
+            _SQL_CACHE.popitem(last=False)
+
+
+_PAID_CONTEXT_WORDS = ('已付', '实付', '付款', '付了', '支付', 'paid')
+
+
+def _allow_table_swap(question: str) -> bool:
+    """同构表自动换表只在问题明确问“已付/付款”时允许，避免泛金额问题被静默换口径。"""
+    q = (question or '').lower()
+    return any(w in q for w in _PAID_CONTEXT_WORDS)
 
 
 def _json_safe_value(v):
@@ -1762,10 +1808,10 @@ def run_sql(state:FinanceState) -> dict:
     if 'limit' not in sql.lower():
         sql += ' LIMIT 50'
     relaxed = False
-    cached = _SQL_CACHE.get(sql)
-    now = time.time()
-    if cached and now - cached[0] < _SQL_CACHE_TTL:
-        rows, cols = cached[1], cached[2]
+    swapped = False
+    cached = _sql_cache_get(sql)
+    if cached is not None:
+        rows, cols = cached
     else:
         with _db_cursor() as (_conn, cur):
             cur.execute(f'SET SESSION max_execution_time={_SQL_TIMEOUT_MS}')   # 查询超时护栏（同 validate）
@@ -1773,11 +1819,17 @@ def run_sql(state:FinanceState) -> dict:
             rows = cur.fetchall()
             cols = [d[0] for d in cur.description]
             # 语义自检：聚合无匹配时 MySQL 返回 1 行全 NULL（不是 0 行），0 行则多为实体名对不上或表选错；
-            # ① 等值过滤放宽为 LIKE ② 同构表重查（payment_tb ↔ contract_main_tb 的 paid_amount），零额外 LLM 调用
+            # ① 等值过滤放宽为 LIKE（不改口径）② 仅当问题明确问“已付/付款”时才允许同构表重查
+            #    （payment_tb ↔ contract_main_tb 的 paid_amount），并标记为需人工确认口径，零额外 LLM 调用
             if (not rows) or all(v is None for r in rows for v in r):
+                candidates = [(_relax_eq_filters(sql), False)]
+                if _allow_table_swap(state.get('question', '')):
+                    candidates += [
+                        (_swap_paid_table(sql), True),
+                        (_swap_paid_table(_relax_eq_filters(sql)), True),
+                    ]
                 tried = set()
-                for alt in (_relax_eq_filters(sql), _swap_paid_table(sql),
-                            _swap_paid_table(_relax_eq_filters(sql))):
+                for alt, is_swap in candidates:
                     if alt == sql or alt in tried:
                         continue
                     tried.add(alt)
@@ -1790,9 +1842,11 @@ def run_sql(state:FinanceState) -> dict:
                     except Exception:
                         continue   # 候选改写执行失败：跳过，继续下一个候选，不中断主流程
                     if rows2 and any(v is not None for r in rows2 for v in r):
-                        rows, cols, sql, relaxed = rows2, [d[0] for d in cur.description], alt, True
+                        rows, cols, sql, relaxed, swapped = (
+                            rows2, [d[0] for d in cur.description], alt, True, is_swap)
                         break
-        _SQL_CACHE[sql] = (now, rows, cols)
+        if rows and any(v is not None for r in rows for v in r):
+            _sql_cache_put(sql, rows, cols)
     # 放宽后仍全为 NULL（聚合值不存在匹配）→ 按 0 行诚实返回，不展示无意义表头
     empty_evidence = {'sql_rows': [], 'sql_columns': [str(c) for c in (cols or [])], 'sql_row_count': 0}
     if rows and all(v is None for r in rows for v in r):
@@ -1801,7 +1855,17 @@ def run_sql(state:FinanceState) -> dict:
     if not rows:
         ans = '未查询到满足条件的记录。若问题带金额/条件过滤，可能查询条件过严，可放宽或换种问法。'
         return {'answer': ans, 'source':'SQL查询0行', **empty_evidence, **_turn_record(state, ans)}
-    src = f'SQL查询 {len(rows)} 行' + ('(模糊回退)' if relaxed else '')
+    if swapped:
+        src = f'SQL查询 {len(rows)} 行(同构表回退·口径需确认)'
+        fallback_meta = {
+            'type': 'table_swap',
+            'requires_confirmation': True,
+            'note': '0 行后切换到同构表重查，口径可能与原表不同，请人工确认；实际执行 SQL 见 sql 字段',
+        }
+    else:
+        src = f'SQL查询 {len(rows)} 行' + ('(模糊回退)' if relaxed else '')
+        fallback_meta = ({'type': 'like_relax', 'requires_confirmation': False}
+                         if relaxed else None)
     evidence = {'sql_rows': _rows_preview(rows), 'sql_columns': [str(c) for c in cols],
                 'sql_row_count': len(rows)}
     # 单行单列（SUM/COUNT/MAX 等聚合）→ 只给数值，不把 SQL 表达式当答案表头展示
@@ -1810,6 +1874,8 @@ def run_sql(state:FinanceState) -> dict:
         out = {'answer': clamp(ans, 6000), 'source': src, **evidence, **_turn_record(state, ans)}
         if relaxed:
             out['sql'] = sql
+        if fallback_meta:
+            out['fallback'] = fallback_meta
         return out
     sep = '|'.join(cols)
     lines = [sep]
@@ -1819,6 +1885,8 @@ def run_sql(state:FinanceState) -> dict:
     out = {'answer': clamp(ans, 6000), 'source': src, **evidence, **_turn_record(state, ans)}
     if relaxed:
         out['sql'] = sql   # 回退后前端展示实际执行的 SQL
+    if fallback_meta:
+        out['fallback'] = fallback_meta
     return out
 
 def sql_fail(state: FinanceState) -> dict:

@@ -137,5 +137,6 @@ def load_store(index_dir: str, embeddings, qdrant_dir: str = None, backend: str 
         if not qdrant_index_ready(qdrant_dir):
             raise FileNotFoundError(f'Qdrant 索引不存在或不可用: {qdrant_dir}')
         return QdrantVectorStore(qdrant_dir, embeddings)
-    from langchain_community.vectorstores import FAISS
-    return FAISS.load_local(index_dir, embeddings, allow_dangerous_deserialization=True)
+    import index_io
+    # 安全加载：manifest.files 哈希校验 + 受限 Unpickler（不再直接 pickle.load 任意对象）
+    return index_io.load_faiss(index_dir, embeddings)

@@ -28,6 +28,7 @@ from collections import Counter
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointIdsList, PointStruct, VectorParams
 
+import index_io
 from incremental_index import (
     _classify_changes,
     _corpus_hash,
@@ -65,9 +66,7 @@ def _read_json(path):
 
 
 def _write_json(path, data):
-    os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
-    with open(path, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    index_io.atomic_write_json(path, data)
 
 
 def qdrant_data_dir(index_dir: str) -> str:
@@ -242,8 +241,68 @@ def _stats(mode, records, **kw):
 
 
 def _write_manifest_and_meta(index_dir, manifest, index_meta):
-    _write_json(os.path.join(index_dir, MANIFEST_FILENAME), manifest)
+    # 原子写：manifest 最后落盘（提交标记）；临时文件 + fsync + os.replace
     _write_json(os.path.join(index_dir, META_FILENAME), index_meta)
+    _write_json(os.path.join(index_dir, MANIFEST_FILENAME), manifest)
+
+
+def _cleanup_dir(path: str) -> None:
+    try:
+        if os.path.isdir(path):
+            import shutil
+            shutil.rmtree(path, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def _build_vectors(index_dir, collection, embed_dim, records, vectors):
+    """写入向量：本地模式先在临时目录建库再原子切换（失败保留旧索引）；Server 模式直连。"""
+    if is_server_mode():
+        client = open_client(index_dir)
+        try:
+            _ensure_collection(client, collection, embed_dim)
+            _upsert(client, collection, records, vectors)
+        finally:
+            try:
+                client.close()
+            except Exception:
+                pass
+        return
+    os.makedirs(index_dir, exist_ok=True)
+    tag = f'{os.getpid()}.{uuid.uuid4().hex[:8]}'
+    stage = os.path.join(index_dir, f'.qdrant_data_stage.{tag}')
+    backup = os.path.join(index_dir, f'.qdrant_data_old.{tag}')
+    _cleanup_dir(stage)
+    client = QdrantClient(path=stage)
+    try:
+        try:
+            _ensure_collection(client, collection, embed_dim)
+            _upsert(client, collection, records, vectors)
+        finally:
+            try:
+                client.close()
+            except Exception:
+                pass
+    except Exception:
+        _cleanup_dir(stage)
+        raise
+    target = qdrant_data_dir(index_dir)
+    moved_old = False
+    try:
+        if os.path.exists(target):
+            os.replace(target, backup)
+            moved_old = True
+        os.replace(stage, target)
+    except Exception:
+        if moved_old and not os.path.exists(target) and os.path.exists(backup):
+            try:
+                os.replace(backup, target)
+            except OSError:
+                pass
+        raise
+    finally:
+        _cleanup_dir(stage)
+        _cleanup_dir(backup)
 
 
 def _check_eligible(index_dir, old_manifest, embed_model, embed_provider, config_version):
@@ -271,15 +330,7 @@ def _full_build(index_dir, records, embeddings, embed_model, embed_provider,
         raise RuntimeError(f'embedding 返回数量不符: {len(vectors)} != {len(records)}')
     embed_dim = len(vectors[0]) if vectors else 0
     collection = collection_name_for(embed_model, embed_provider, embed_dim)
-    client = open_client(index_dir)
-    try:
-        _ensure_collection(client, collection, embed_dim)
-        _upsert(client, collection, records, vectors)
-    finally:
-        try:
-            client.close()
-        except Exception:
-            pass
+    _build_vectors(index_dir, collection, embed_dim, records, vectors)
     built_at = time.strftime('%Y-%m-%d %H:%M:%S')
     corpus_hash = _corpus_hash(records)
     manifest = _make_manifest(records, embed_model, embed_provider, embed_dim,
@@ -347,7 +398,16 @@ def _apply_incremental(client, index_dir, old_manifest, records, embeddings,
 
 def update_qdrant_index(index_dir, corpus, embeddings, embed_model, embed_provider='',
                         domain_fn=None, full=False, config_version=CONFIG_VERSION):
-    """全量或增量更新 Qdrant 索引；统计数据口径与 incremental_index.update_index 对齐。"""
+    """全量或增量更新 Qdrant 索引（带写锁）；统计数据口径与 incremental_index.update_index 对齐。"""
+    os.makedirs(index_dir, exist_ok=True)
+    with index_io.FileLock(os.path.join(index_dir, '.qdrant_index.lock')):
+        return _update_qdrant_index_locked(
+            index_dir, corpus, embeddings, embed_model, embed_provider,
+            domain_fn, full, config_version)
+
+
+def _update_qdrant_index_locked(index_dir, corpus, embeddings, embed_model, embed_provider='',
+                                domain_fn=None, full=False, config_version=CONFIG_VERSION):
     records = build_chunk_records(corpus, domain_fn or _default_domain)
     fallback_reason = None
     if not full:
@@ -407,7 +467,7 @@ def migrate_faiss_to_qdrant(faiss_dir: str, qdrant_dir: str, domain_fn=None,
             except Exception:
                 embed_provider = ''
 
-    store = FAISS.load_local(faiss_dir, _NoopEmbeddings(), allow_dangerous_deserialization=True)
+    store = index_io.load_faiss(faiss_dir, _NoopEmbeddings())
     ntotal = int(store.index.ntotal)
     embed_dim = int(store.index.d)
     docs = []
@@ -428,26 +488,27 @@ def migrate_faiss_to_qdrant(faiss_dir: str, qdrant_dir: str, domain_fn=None,
 
     records = build_chunk_records(docs, domain_fn or _default_domain)
     collection = collection_name_for(embed_model, embed_provider, embed_dim)
-    client = open_client(qdrant_dir)
-    try:
-        _ensure_collection(client, collection, embed_dim)
-        _upsert(client, collection, records, vectors)
-        actual = collection_count(client, collection)
-        if actual != len(records):
-            raise RuntimeError(f'迁移后 Qdrant 向量数不一致: {actual} != {len(records)}')
-    finally:
+    os.makedirs(qdrant_dir, exist_ok=True)
+    with index_io.FileLock(os.path.join(qdrant_dir, '.qdrant_index.lock')):
+        _build_vectors(qdrant_dir, collection, embed_dim, records, vectors)
+        client = open_client(qdrant_dir)
         try:
-            client.close()
-        except Exception:
-            pass
+            actual = collection_count(client, collection)
+            if actual != len(records):
+                raise RuntimeError(f'迁移后 Qdrant 向量数不一致: {actual} != {len(records)}')
+        finally:
+            try:
+                client.close()
+            except Exception:
+                pass
 
-    built_at = time.strftime('%Y-%m-%d %H:%M:%S')
-    corpus_hash = _corpus_hash(records)
-    manifest = _make_manifest(records, embed_model, embed_provider, embed_dim,
-                              corpus_hash, built_at, collection,
-                              migrated_from=str(faiss_dir))
-    index_meta = _make_index_meta(records, embed_model, built_at)
-    _write_manifest_and_meta(qdrant_dir, manifest, index_meta)
+        built_at = time.strftime('%Y-%m-%d %H:%M:%S')
+        corpus_hash = _corpus_hash(records)
+        manifest = _make_manifest(records, embed_model, embed_provider, embed_dim,
+                                  corpus_hash, built_at, collection,
+                                  migrated_from=str(faiss_dir))
+        index_meta = _make_index_meta(records, embed_model, built_at)
+        _write_manifest_and_meta(qdrant_dir, manifest, index_meta)
     return _stats('migrated', records,
                   added=len(records), embedded=0, embedding_calls=0,
                   reused_vectors=len(records),
@@ -462,7 +523,7 @@ def verify_qdrant_migration(faiss_dir: str, qdrant_dir: str) -> dict:
     """离线核对迁移结果（不调 embedding）：文本/元数据/内容哈希/向量数一一对应。"""
     from langchain_community.vectorstores import FAISS
 
-    store = FAISS.load_local(faiss_dir, _NoopEmbeddings(), allow_dangerous_deserialization=True)
+    store = index_io.load_faiss(faiss_dir, _NoopEmbeddings())
     expected = []
     for pos in range(int(store.index.ntotal)):
         doc_id = store.index_to_docstore_id.get(pos)

@@ -10,6 +10,14 @@ services:
       - "127.0.0.1:${APP_PORT:-8000}:8000"
     env_file:
       - .env
+    # 最小权限：只读根文件系统 + 丢弃全部 capability + 禁止提权；仅 /app/data 与 /tmp 可写
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       # ---- 容器内连接项（覆盖 .env 里的本地开发值）----
       CHATBI_HOST: 0.0.0.0
