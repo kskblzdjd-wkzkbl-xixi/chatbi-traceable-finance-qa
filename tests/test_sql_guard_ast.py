@@ -40,6 +40,15 @@ def test_ast_allows_join_window_cte_subquery_functions_aliases():
         assert find_block_keyword(sql) == '', sql
     # 字符串字面量里的关键字不触发 AST 白名单误报
     assert check_sql_whitelist("SELECT * FROM contract_tb WHERE item='set'") == 'ok'
+    # T5：字面量/反引号/注释里的关键字不误伤（词法 token 判断，不用关键字正则）
+    assert find_block_keyword("SELECT remark FROM contract_tb WHERE remark='call'") == ''
+    assert find_block_keyword("SELECT remark FROM contract_tb WHERE remark='set'") == ''
+    assert find_block_keyword('SELECT `delete` FROM contract_tb') == ''
+    assert find_block_keyword('SELECT 1 /* delete */') == ''
+    assert find_block_keyword('SELECT 1 -- update') == ''
+    assert find_block_keyword('DELETE FROM contract_tb') == 'delete'
+    assert find_block_keyword('SET autocommit=0') == 'set'
+    assert find_block_keyword('CALL proc()') == 'call'
 
 
 def test_ast_requires_explicit_as_for_aliases():

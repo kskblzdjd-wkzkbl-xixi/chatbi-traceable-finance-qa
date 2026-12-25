@@ -85,13 +85,74 @@ SQL_KEYWORDS = {
     'case', 'when', 'then', 'else', 'end', 'abs',
     'existing', 'matches',
 }
-_BLOCK_KEYWORD_RE = re.compile(r'\b(' + '|'.join(SQL_BLOCK_KEYWORDS) + r')\b', re.I)
+_BLOCK_KEYWORD_SET = frozenset(SQL_BLOCK_KEYWORDS)
+
+
+def _iter_sql_word_tokens(sql: str):
+    """单遍词法扫描：只产出字符串字面量/反引号标识符/注释之外的单词 token（小写）。
+
+    用于替代关键字正则：字面量里的 'call'、反引号里的 `delete`、注释里的 set 都不算关键字。
+    """
+    i, n = 0, len(sql or '')
+    while i < n:
+        ch = sql[i]
+        nxt = sql[i + 1] if i + 1 < n else ''
+        if ch in ("'", '"'):
+            quote = ch
+            i += 1
+            while i < n:
+                if sql[i] == '\\':
+                    i += 2
+                    continue
+                if sql[i] == quote:
+                    if i + 1 < n and sql[i + 1] == quote:
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch == '`':
+            i += 1
+            while i < n:
+                if sql[i] == '`':
+                    if i + 1 < n and sql[i + 1] == '`':
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch == '-' and nxt == '-':
+            while i < n and sql[i] not in '\r\n':
+                i += 1
+            continue
+        if ch == '#':
+            while i < n and sql[i] not in '\r\n':
+                i += 1
+            continue
+        if ch == '/' and nxt == '*':
+            i += 2
+            while i + 1 < n and not (sql[i] == '*' and sql[i + 1] == '/'):
+                i += 1
+            i = min(n, i + 2)
+            continue
+        if ch.isalpha() or ch == '_':
+            j = i + 1
+            while j < n and (sql[j].isalnum() or sql[j] in '_$'):
+                j += 1
+            yield sql[i:j].lower()
+            i = j
+            continue
+        i += 1
 
 
 def find_block_keyword(sql: str) -> str:
-    # 词边界匹配：只拦独立的写操作关键字，不误伤 offset/dataset/settings 这类普通标识符
-    m = _BLOCK_KEYWORD_RE.search(sql or '')
-    return m.group(1).lower() if m else ''
+    # 词法 token 级判断：跳过字符串字面量/反引号标识符/注释，只拦独立写操作关键字
+    for token in _iter_sql_word_tokens(sql):
+        if token in _BLOCK_KEYWORD_SET:
+            return token
+    return ''
 
 
 _SYSTEM_SCHEMAS = ('mysql', 'information_schema', 'performance_schema', 'sys')
@@ -729,6 +790,16 @@ gen_sql_prompt = ChatPromptTemplate.from_messages([
     few_shot,                                            # few-shot 块整体注入
     ('human', '{history_block}{slots_block}{metric_block}\n问题:{question}\n{retry_note}答：'),
 ])
+gen_sql_prompt_no_fewshot = ChatPromptTemplate.from_messages([
+    ('system', NL2SQL_SYS + _TABLE_SCOPE),
+    ('human', '{history_block}{slots_block}{metric_block}\n问题:{question}\n{retry_note}答：'),
+])
+
+
+def few_shot_enabled() -> bool:
+    """few-shot 开关：CHATBI_FEW_SHOT=0/false/off/no 时关闭（默认开启），用于零 few-shot 对照。"""
+    import os
+    return os.getenv('CHATBI_FEW_SHOT', '1').strip().lower() not in ('0', 'false', 'off', 'no')
 
 
 def _metric_block(state: FinanceState) -> str:
@@ -742,13 +813,22 @@ def _metric_block(state: FinanceState) -> str:
         return ''
     return f"本题指标口径（必须按此取数，不要换列/换表）：{m['name']} = {m['definition']}\n"
 def _get_gen_sql_chain():
-    obj = globals().get('gen_sql_chain')
+    if few_shot_enabled():
+        obj = globals().get('gen_sql_chain')
+        if obj is None:
+            with _LAZY_LOCK:
+                obj = globals().get('gen_sql_chain')
+                if obj is None:
+                    obj = gen_sql_prompt | _get_llm() | StrOutputParser()
+                    globals()['gen_sql_chain'] = obj
+        return obj
+    obj = globals().get('gen_sql_chain_no_fewshot')
     if obj is None:
         with _LAZY_LOCK:
-            obj = globals().get('gen_sql_chain')
+            obj = globals().get('gen_sql_chain_no_fewshot')
             if obj is None:
-                obj = gen_sql_prompt | _get_llm() | StrOutputParser()
-                globals()['gen_sql_chain'] = obj
+                obj = gen_sql_prompt_no_fewshot | _get_llm() | StrOutputParser()
+                globals()['gen_sql_chain_no_fewshot'] = obj
     return obj
 
 

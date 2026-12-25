@@ -5,8 +5,8 @@
 > **一句话**：用自然语言查合同台账、付款进度和财务指标，也能问制度、问审批流、审查合同；每个数字答案都带「口径 / 来源表 / 数据截止 / 执行 SQL」四件套，不让模型编数字。
 >
 > **3 个关键指标**（均为仓库内实测数据）：
-> 1. **答案准确率**：**200 题主评测集（2026-12-25 新口径）**——开卷 155 题两轮 **148/155 = 95.5%**、**151/155 = 97.4%**（第 2 轮含 2 次 Ollama 单题超时，剔除超时 151/153 = 98.7%）；**新闭卷留出 45 题一次性验收 43/45 = 95.6%**（qwen3:8b + 真实 MySQL，单轮有 ±2 题方差；新闭卷按 `md5('v2:'+question)` 重拆，与 v1 旧闭卷零重叠）。118 题整改回归集新锚点三轮 94.7% / 98.2% / 94.7%（均值 95.9%）与 200 题 v1（4B：开卷 153/155、闭卷 44/45）为历史口径，分开报、不混用。
-> 2. **测试**：pytest 单测 **520 项** / 58 个测试文件（本机实测 519 passed / 1 skipped，跳过项需外部 MySQL 开关；以 `python -m pytest --collect-only` 收集数为准）。
+> 1. **答案准确率（同库主口径）**：**200 题主评测集（2026-12-25 新口径）**——开卷 155 题两轮 **148/155 = 95.5%**、**151/155 = 97.4%**（第 2 轮含 2 次 Ollama 单题超时，剔除超时 151/153 = 98.7%）；**新闭卷留出 45 题一次性验收 43/45 = 95.6%**（qwen3:8b + 真实 MySQL，单轮有 ±2 题方差；新闭卷按 `md5('v2:'+question)` 重拆，与 v1 旧闭卷零重叠）。**这是「同库稳定复现」口径，不是跨库泛化能力**：T1 已把 21 道与 few-shot 相似度 >= 0.8 的题标为 seen 分栏；T2-B0 零 few-shot 开卷 **149/155 = 96.1%**、T2-B1 同库新问法 20 题 **19/20 = 95.0%**；换库零 few-shot（B2）尚未做。118 题整改回归集新锚点三轮 94.7% / 98.2% / 94.7%（均值 95.9%）与 200 题 v1（4B：开卷 153/155、闭卷 44/45）为历史口径，分开报、不混用。
+> 2. **测试**：pytest 单测 **529 项** / 61 个测试文件（本机实测 528 passed / 1 skipped，跳过项需外部 MySQL 开关；以 `python -m pytest --collect-only` 收集数为准）。
 > 3. **并发边界**：本地 Ollama（8B+4B）单 Agent 路径 20 并发 **20/20 done**（e2e P50 85.1s / P95 151.9s）；云上 A10 双 vLLM（8B-AWQ + 4B-AWQ，多 Agent 复核，**MySQL 队列 + 4 worker 线程 / 调用池 4**）20 并发 **20/20 done**，e2e P50 60.5s / P95 102.6s（单 worker 对照 P50 191.2s / P95 370.0s）；40 并发提交 34 接受 + 6 个 503 受控拒绝；60 分钟浸泡 116/116 done。**仍不是生产高可用**（50 并发未重跑、无真实用户流量）。
 >
 > **1 个真实端到端演示入口**：`.\start-chatbi.ps1` → 打开 `http://127.0.0.1:8000`。
@@ -45,7 +45,7 @@ FastAPI server.py（任务队列 / 多 worker 线程池 / 审计 / 人工确认 
 |---|---|---|
 | 复旦管院张新教授（2026 复旦 MPAcc 圆桌） | AI 在"**复杂会计逻辑、长链路计算和严格的法条引用**"上仍明显不足，会出现"幻觉"或迎合性错误 | 五层 SQL 护栏 + SQL 白名单 + 失败回填反思 |
 | 帆软 CFO 濮丹丹（新理财专访） | "**大模型幻觉存在财务数据失真风险**" | 数字只从 SQL 结果取，不让模型编 |
-| 前程无忧 CFO 张丹（财能书院演讲） | 数据治理不到位时，"**AI 幻觉问题会被急剧放大**" | 0 行换表兜底 + 200 题主评测集 / 118 题回归集锚点全部打真实库校准 |
+| 前程无忧 CFO 张丹（财能书院演讲） | 数据治理不到位时，"**AI 幻觉问题会被急剧放大**" | 0 行换表回退（已知语义漂移风险，见「已知边界」）+ 200 题主评测集 / 118 题回归集锚点全部打真实库校准 |
 
 ```
 用户问题 → 意图路由 → 模型生成 SQL → 五层护栏校验 → MySQL 执行 → 真数返回
@@ -257,7 +257,7 @@ OPENAI_MODEL=deepseek-flash           # 示例；settings 默认值 deepseek-cha
 ### 6. 测试与评估
 
 ```bash
-python -m pytest -q        # 单测 520 项（58 个测试文件）
+python -m pytest -q        # 单测 529 项（61 个测试文件）
 python eval_harness.py     # 一键回归：pytest + 15 个评估/自检步骤（共 16 步）→ reports/eval_summary.txt
 ```
 
@@ -267,6 +267,9 @@ python eval_harness.py     # 一键回归：pytest + 15 个评估/自检步骤�
 python eval_set.py --dev       # 分层评估集开发集（94 题）
 python eval_set.py --holdout   # 分层评估集留出集（24 题）
 python eval_bench.py --split open     # 200 题主评测集开卷（155 题；--split closed 闭卷 45 题）
+$env:CHATBI_FEW_SHOT='0'; python eval_bench.py --split open  # 零 few-shot 对照（默认 1，单独口径）
+python eval_generalization.py --verify   # 泛化集校验：题面零重复 + ref_sql 可执行 + 锚点命中
+python eval_generalization.py            # 同库新问法 20 题（单独口径，不混入 200/118）
 python eval_rag_v2.py          # 12 题 RAG 双版本对比
 python probe_rag_v2.py         # 向量主路径探针
 python eval_retrieval.py       # 检索级评估（Hit@K / MRR / Recall@K）
@@ -284,7 +287,7 @@ python scripts/check_rag_ingest.py     # RAG 入库边界检查
 python scripts/check_knowledge_assets.py  # 知识资产指纹校验
 ```
 
-> 共 17 个 `eval_*.py` 评估脚本；`eval_harness.py` 把 pytest 与确定性评估串成一键回归。
+> 共 18 个 `eval_*.py` 评估脚本；`eval_harness.py` 把 pytest 与确定性评估串成一键回归。
 
 ### 7. Docker 与生产化模板（可选）
 
@@ -333,12 +336,16 @@ docker compose up --build      # app:8000 + mysql:3306；Ollama / Spark 离线�
 
 ## 量化评估
 
+> **口径说明（2026-12-25）**：200 题的 95%+ 是**同库（合成演示库）稳定复现**口径，不等于跨库泛化能力。T1 已按「与 few-shot 相似度 >= 0.8」把 21 道题标为 seen 分栏；T2-B0 零 few-shot 开卷 96.1%、T2-B1 同库新问法 20 题 95.0%（19/20，失败 gen-13 题面歧义保留不修改）；换库零 few-shot（B2）尚未做。所有口径分开报、不混用，不删题、不改锚点迎合输出。
+
 > 118 条分层评估的完整实测成绩单见 [docs/78-CHATBI-118条分层评估实测成绩单.md](docs/78-CHATBI-118条分层评估实测成绩单.md)；给老师的项目评审材料见 [docs/给老师的项目评审材料.md](docs/给老师的项目评审材料.md)。
 
 | 评估 | 结果 |
 |---|---|
 | 20 条 Golden Set 全链路 | 意图 20/20 · SQL 10/10 · RAG 7/7 · CHAT 3/3（综合 20/20），`python eval_set.py --baseline` 复现 |
 | 200 题主评测集（2026-12-25 新口径，**现行主评测集**） | qwen3:8b + 真实 MySQL：开卷 155 题两轮 **148/155 = 95.5%**、**151/155 = 97.4%**（第 2 轮含 2 次单题超时，剔除后 151/153 = 98.7%）；**新闭卷留出 45 题一次性验收 43/45 = 95.6%**（按 `md5('v2:'+question)` 在非旧闭卷题中分层重拆，与 v1 旧闭卷零重叠；按纪律不回头调参）；失败题公开：闭卷 single-13（印花税率 0.03% 答 0）、join-03（0 行）；开卷 join-07 / rag-28 稳定失败、rag-23 锚点空格差异、rag-30 误判闲聊、base-03/04 第 2 轮超时；归档 `reports/archive/2026-12-25/` |
+| 200 题 seen / unseen 分栏（T1，单独口径） | 与 `sql_examples` 相似度 >= 0.8 记 seen（21 题：开卷 18 + 新闭卷 3；6 道完全同题）；不删题、不改锚点、不改拆分。开卷第 1 轮 seen 16/18 = 88.9%、unseen 132/137 = 96.4%；第 2 轮 seen 16/18 = 88.9%、unseen 135/137 = 98.5%；新闭卷 seen 3/3、unseen 40/42 = 95.2%；明细 `reports/archive/2026-12-25/eval_bench_seen_unseen_split.txt` |
+| 泛化对照（T2-B0/B1，单独口径，不混入主口径） | **B0 零 few-shot**：`CHATBI_FEW_SHOT=0` 开卷 155 题 **149/155 = 96.1%**（seen 18/18、unseen 131/137 = 95.6%；失败 join-04、join-22、join-34、agg-02 超时、rag-28、rag-30）；**B1 同库新问法 20 题**：**19/20 = 95.0%**（失败 gen-13「付款阶段在2026年6月之后」题面歧义：模型答 90000（仅 7 月），锚点按 `pay_date > '2026-06-01'` 为 290000；保留失败不修改）；报告 `reports/archive/2026-12-25/eval_bench_open_zero_fewshot.txt`、`eval_generalization_paraphrase.txt` |
 | 200 题主评测集 v1（历史口径，4B） | 开卷 155 题 / 闭卷留出 45 题；qwen3:4b：**开卷 153/155 = 98.7%**、**闭卷 44/45 = 97.8%**（旧闭卷已用于 v1 验收并封存，按纪律不回头调参） |
 | 分层评估集（118 条，整改回归集） | 旧锚点历史口径：按问题 md5 拆 **94 开发集 + 24 留出集**，开发集 87/90 = 96.7%、留出集 22/24 = 91.7%；新锚点三轮全量单轮 94.7% / 98.2% / 94.7%（均值 95.9%，详见下行）；118 已降为整改回归集，不再作为对外主口径 |
 | 复杂 SQL 留出集 | `bench_v2_holdout_sql.py --verify-db`：JOIN/窗口/同比/环比 14 题 **14/14 PASS**（真实 MySQL） |
@@ -354,8 +361,22 @@ docker compose up --build      # app:8000 + mysql:3306；Ollama / Spark 离线�
 | 幻觉 / 拒答压力集（20 条） | 20/20 = 100%，幻觉/越界作答率 0/20 |
 | 前端冒烟（17 项） | 17/17（无头 Edge 真点主流程） |
 | 新锚点重跑（2026-12-24 准确率整改后，三轮全量单轮） | 第 1 轮（槽位+字典）108/114 = 94.7%；第 2 轮（+指标口径注入）**112/114 = 98.2%**（意图 114/114 · SQL 76/78=97.4% · RAG 23/23 · CHAT 13/13 · 安全 4/4）；第 3 轮复测 108/114 = 94.7%（含 3 次 Ollama 单题超时，剔除后 111/114=97.4%）；**三轮均值 95.9%**；未过题：33（未付款金额选错表）、42（比率自算错）、10/64（单轮方差）、24/25/26（超时）；整改：report_month 槽位注入、TABLE_DOCS notes 补 3 处口径、指标字典 definition 注入 + match_metric 子串抢占修复（非判分规则）；归档 `reports/archive/2026-12-24/eval_report_after_slot_dict_run2.txt` / `run3.txt` |
-| pytest 单测 | 520 项（本机实测 519 passed / 1 skipped；58 个测试文件） |
+| pytest 单测 | 529 项（本机实测 528 passed / 1 skipped；61 个测试文件） |
 | 并发压测（本地 + 云上） | 本地 Ollama 单 Agent 20 并发 20/20 done（e2e P50 85.1s / P95 151.9s）；云上 A10 双 vLLM 多 Agent 20 并发 20/20 done（调优后 P50 60.5s / P95 102.6s）；40 并发提交 34 接受 + 6 个 503；60 分钟浸泡 116/116 done、显存稳定 18820 MiB |
+
+## 外部评审整改（2026-12-25，T1/T2/T5/T7）
+
+针对 2026-12-25 外部静态评审（88/100；指出评测与 few-shot 同源、判分口径与忠实度落差、规则补丁化、局部工程瑕疵与 B 档 P0）做的本轮整改，**只做 T1/T2/T5/T7，不为了分数改锚点/删题**：
+
+| 项 | 改了什么 | 结果 / 产物 |
+|---|---|---|
+| **T1 seen/unseen 分栏** | `eval_bench.py` 增加 `SEEN_IDS`（与 `graph.sql_examples` 相似度 >= 0.8，21 道：开卷 18 + 新闭卷 3；6 道完全同题），报告加 `[seen]` 标记与 seen/unseen 汇总 | 开卷两轮 seen 16/18 = 88.9%、unseen 96.4% / 98.5%；新闭卷 seen 3/3、unseen 40/42 = 95.2%；`reports/archive/2026-12-25/eval_bench_seen_unseen_split.txt` |
+| **T2-B0 零 few-shot** | `graph.py` 新增 `CHATBI_FEW_SHOT` 开关（默认 1；`0/false/off/no` 关闭），关闭后走无示例 prompt | 开卷 155 题 **149/155 = 96.1%**（seen 18/18、unseen 131/137 = 95.6%）；`reports/archive/2026-12-25/eval_bench_open_zero_fewshot.txt` |
+| **T2-B1 同库新问法** | 新增 `eval_generalization.py`（20 题，题面不在 `sql_examples`/200/118；锚点全部只读 SQL 打真实 MySQL 校准；`--verify` 可复核） | **19/20 = 95.0%**；失败 gen-13 题面歧义（“6月之后”模型答 90000，`ref_sql` 锚点 290000），保留失败不修改；`reports/archive/2026-12-25/eval_generalization_paraphrase.txt` |
+| **T5 关键字判断去正则** | 删除 `_BLOCK_KEYWORD_RE`，`find_block_keyword` 改 `_iter_sql_word_tokens` 单遍词法 token 判断（跳过字面量/反引号/注释）；补负向与绕过用例 | `graph.py`、`tests/test_sql_guard_ast.py`；AST 白名单未动 |
+| **T7 B 档上线方案** | 只出方案不改 B 档代码：多租户/IDOR → 多 Agent 数据出网 → 容器最小权限 → 索引原子写 | [docs/上线前B档修复优先级-2026-12-25.md](docs/上线前B档修复优先级-2026-12-25.md) |
+
+**本轮未做（明确列入边界）**：T2-B2 跨库零 few-shot、T3 0 行换表语义漂移收紧、T4 `_SQL_CACHE` 容量/失效与 `validate_sql`/`run_sql` 重复执行、T6 faithfulness 发布门禁。
 
 ## 第三方审计与已知边界（2026-12-24）
 
@@ -391,7 +412,11 @@ docker compose up --build      # app:8000 + mysql:3306；Ollama / Spark 离线�
 | MySQL 队列毒丸任务无最大重试上限（G3 P1-1） | SQLite 单机演示不涉及；多实例上线前补 | 上 MySQL 多实例前加 `attempt/max_attempts` 死信化 |
 | `.env.prod` 被多个容器共享（G8 P0-6） | 当前为单机 compose 演示部署 | 生产按容器拆分环境变量并做密钥管理 |
 | TLS/HSTS 仅模板未启用（G8 P0-3 部分修） | 需域名证书与运维口令，不入库 | 上线时启用 TLS/HSTS 并挂载 htpasswd |
-| 自动化评分 97.4% 与独立评审严格口径 84.75% 的差距 | 差在 RAG 语料外扩写、路由错、锚点漂移；两套口径都公开 | 对外只报可复核口径，不刷分 |
+| 自动化评分 95%+（主口径）与独立评审严格口径 84.75% 的差距 | 差在 RAG 语料外扩写、路由错、锚点漂移；两套口径都公开 | 对外只报可复核口径，不刷分 |
+| 评测与 few-shot 同源、跨库泛化未验证（T1/T2 部分修） | T1 已做 seen/unseen 分栏；T2-B0 零 few-shot、B1 同库新问法已做；**B2 跨库零 few-shot 未做** | 对外只声称「同库稳定复现」，不声称跨库泛化；上线换库前必须重建锚点并重跑 |
+| 0 行 `_swap_paid_table` 自动换表语义漂移（T3 未做） | 结果会带「(模糊回退)」与 SQL，但换表口径风险真实存在 | 高风险金额类问题建议不自动换表，或答案显式提示人工确认口径 |
+| `_SQL_CACHE` 无容量上限/失效、`validate_sql` 与 `run_sql` 各执行一次（T4 未做） | 单机演示延迟可接受；重灌数据后需重启进程 | 生产前加 LRU/失效机制并合并重复执行 |
+| faithfulness 未设发布门禁（T6 未做） | 当前 claim 支持率 0.7143、样本级 4/12 如实公开，无独立 judge 时 `skipped` | 上线前把 faithfulness 纳入发布门禁/固定分栏，不伪造分数 |
 | P1 85 条 / P2 56 条 | 逐条改完评测口径全变，面试讲不清改了什么 | 按需逐条处理，不批量改 |
 
 审计报告原件共 19 份已归档进仓库：`reports/audit_2026-12-24/`（`audit_2026`、`audit_carbon`、`audit_G1..G8`、`independent_review*`、`number_check`、`doc_consistency`、`test_gaps`、`holdout_new100`、`quickstart_fix`、`tests_added`、`interview_30_questions`），按"不隐藏"原则保留。
@@ -420,16 +445,16 @@ chatbi/
 ├── build_index.py / qdrant_index.py                        # 索引构建（FAISS / Qdrant）
 ├── load_data.py / generate_synthetic_data.py / generate_ledger_synthetic.py
 ├── preflight.py              # 上线前自检：MySQL / Ollama 模型 / FAISS 语料指纹 / Spark 结果表 / 服务健康
-├── eval_*.py（17 个）         # 评估脚本：分层集/主评测集/RAG/检索/审批/安全/多轮/Agent/Spark/可追溯/幻觉/faithfulness
+├── eval_*.py（18 个）         # 评估脚本：分层集/主评测集/RAG/检索/审批/安全/多轮/Agent/Spark/可追溯/幻觉/faithfulness/泛化
 ├── eval_harness.py           # 一键回归（pytest + 15 个评估/自检步骤，共 16 步）
 ├── check_docs.py             # 文档数字自检（AST/import 实测代码数字比对 README / 评审材料）
 ├── static/index.html         # 极光玻璃拟态前端
 ├── static/review.html        # 人工确认审核台
-├── tests/                    # pytest 单测 520 项（58 个文件）
+├── tests/                    # pytest 单测 529 项（61 个文件）
 ├── scripts/                  # 数据/知识治理、部署冒烟/压测、备份恢复、公开评测脚本
 ├── knowledge_assets/         # 知识资产清单与指纹
 ├── eval_reports/             # 评测报告与证据（含云上运维测试矩阵证据）
-├── docs/                     # 架构全景图、评审材料、运维测试矩阵、部署手册
+├── docs/                     # 架构全景图、评审材料、运维测试矩阵、部署手册、上线前B档修复优先级-2026-12-25
 ├── synthetic/                # 合成数据 CSV
 ├── rag_index_qdrant/         # Qdrant 本地持久化索引（bge-m3，本地生成、不入 Git；本机默认检索后端）
 ├── rag_index/                # FAISS 索引（bge-m3，入库；基线/回退）

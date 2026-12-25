@@ -67,11 +67,14 @@ python server.py                  # 或 .\start-chatbi.ps1（Windows 幂等启�
 ## 3. 常用命令
 
 ```bash
-python -m pytest -q                 # 单测 520 项（58 个测试文件；实测 519 passed / 1 skipped）
+python -m pytest -q                 # 单测 529 项（61 个测试文件；实测 528 passed / 1 skipped）
 python check_docs.py                # 文档数字自检（不调 LLM、不连 MySQL）
 python verify_bench.py              # 200 题结构与锚点自检（PASS 1839 / FAIL 0）
 python eval_bench.py --split open   # 200 题开卷（155）
 python eval_bench.py --split closed # 200 题新闭卷（45，一次性验收，不回头调参）
+$env:CHATBI_FEW_SHOT='0'; python eval_bench.py --split open  # 零 few-shot 对照（默认 1；单独口径）
+python eval_generalization.py --verify  # 泛化集校验：题面零重复 + ref_sql 可执行 + 锚点命中
+python eval_generalization.py           # 同库新问法 20 题（单独口径，不混入 200/118）
 python eval_set.py --baseline       # 20 条 Golden Set
 python eval_set.py                  # 118 题整改回归集（新锚点）
 python eval_harness.py              # 一键回归：pytest + 15 个评估/自检（16 步）

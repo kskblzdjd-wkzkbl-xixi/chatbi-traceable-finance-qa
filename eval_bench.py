@@ -47,6 +47,15 @@ LAYER_ORDER = ['基线', '单表查询', '多表JOIN', '聚合排名', '变更�
 HOLDOUT_RATIO = 0.25
 # 新闭卷盐值：v1 闭卷（无盐）已用过，重拆时排除旧闭卷并按盐后 md5 排序取 25%
 SPLIT_SALT = 'v2:'
+# seen 判定：与 graph.sql_examples 的问题做 difflib.SequenceMatcher，相似度 >= 0.8 记为 seen
+# （2026-12-25 用该口径生成 21 个 id；tests/test_bench_seen_split.py 校验与 sql_examples 一致）
+SEEN_SIM_THRESHOLD = 0.8
+SEEN_IDS = frozenset({
+    'base-01', 'base-03', 'base-04', 'base-05', 'base-06', 'base-07', 'base-08', 'base-10',
+    'single-30', 'single-38', 'join-28', 'agg-06',
+    'change-01', 'change-02', 'change-03', 'change-06', 'change-07', 'change-08',
+    'change-09', 'change-10', 'change-11',
+})
 PREFIX = {
     '基线': 'base', '单表查询': 'single', '多表JOIN': 'join', '聚合排名': 'agg',
     '变更场景': 'change', 'RAG制度': 'rag', '审批规则': 'approval', '安全拒答': 'safety',
@@ -595,6 +604,7 @@ def split_items(items: list[dict] | None = None) -> list[dict]:
         closed_ids |= {it['id'] for it in ranked[:k]}
     for it in items:
         it['split'] = 'closed' if it['id'] in closed_ids else 'open'
+        it['seen'] = it['id'] in SEEN_IDS
     return items
 
 
@@ -607,10 +617,13 @@ def bench_stats(items: list[dict] | None = None) -> dict:
         c[it.get('split', 'open')] += 1
     total = len(items)
     opened = sum(1 for it in items if it.get('split') == 'open')
+    seen = sum(1 for it in items if it.get('seen'))
     return {
         'total': total,
         'open': opened,
         'closed': total - opened,
+        'seen': seen,
+        'unseen': total - seen,
         'layers': layers,
         'suites': {
             '幻觉压力': 20,
@@ -691,6 +704,7 @@ def _print_stats(items: list[dict]):
     st = bench_stats(items)
     print('=== CHATBI 主评测集统计 ===')
     print(f'总题量: {st["total"]}  开卷(开发): {st["open"]}  闭卷(留出): {st["closed"]}')
+    print(f'seen(与 few-shot 相似度>={SEEN_SIM_THRESHOLD}): {st["seen"]}  unseen: {st["unseen"]}')
     for l in LAYER_ORDER:
         c = st['layers'][l]
         print(f'  {l:<6} 共 {c["total"]:>3}  开卷 {c["open"]:>3}  闭卷 {c["closed"]:>3}')
@@ -698,7 +712,7 @@ def _print_stats(items: list[dict]):
 
 
 def run(split='open', layer=None, limit=None, out_path=None):
-    from graph import build_graph
+    from graph import build_graph, few_shot_enabled
     from eval_set import _invoke_with_timeout
 
     items = split_items()
@@ -713,8 +727,11 @@ def run(split='open', layer=None, limit=None, out_path=None):
         return 0
     app = build_graph()
     run_id = uuid.uuid4().hex[:6]
-    lines = [f'=== CHATBI 主评测集（{split} / {len(items)} 题） {time.strftime("%Y-%m-%d %H:%M:%S")} ===\n']
+    few_shot_state = 'ON' if few_shot_enabled() else 'OFF'
+    lines = [f'=== CHATBI 主评测集（{split} / {len(items)} 题） {time.strftime("%Y-%m-%d %H:%M:%S")} ===\n',
+             f'口径: few-shot={few_shot_state}（CHATBI_FEW_SHOT）；seen=与 sql_examples 相似度>={SEEN_SIM_THRESHOLD}']
     stat = {}
+    seen_stat = {'seen': [0, 0], 'unseen': [0, 0]}
     ok_all = 0
     for i, it in enumerate(items, 1):
         out = _invoke_with_timeout(app, it['question'], f'bench{i}-{run_id}')
@@ -724,9 +741,13 @@ def run(split='open', layer=None, limit=None, out_path=None):
         c = stat.setdefault(it['layer'], [0, 0])
         c[0] += int(ok)
         c[1] += 1
+        bucket = seen_stat['seen' if it.get('seen') else 'unseen']
+        bucket[0] += int(ok)
+        bucket[1] += 1
         flag = 'OK ' if ok else 'XX '
-        print(f'[{i:>3}/{len(items)}] {flag} {it["layer"]:<5} {it["id"]:<11} {it["question"][:30]} -> {why}', flush=True)
-        lines.append(f'\n{flag}[{it["id"]}] [{it["layer"]}] {it["question"]}')
+        seen_tag = ' [seen]' if it.get('seen') else ''
+        print(f'[{i:>3}/{len(items)}] {flag} {it["layer"]:<5} {it["id"]:<11}{seen_tag} {it["question"][:30]} -> {why}', flush=True)
+        lines.append(f'\n{flag}[{it["id"]}]{seen_tag} [{it["layer"]}] {it["question"]}')
         lines.append(f'       期望: intent={it["expect_intent"]} source={it["expect_source"]} anchors={it["anchors"]}({it["anchor_mode"]}) forbid={it["forbid"]}')
         lines.append(f'       实得: intent={out.get("intent")} source={out.get("source")}')
         lines.append(f'       判定: {why}')
@@ -740,6 +761,12 @@ def run(split='open', layer=None, limit=None, out_path=None):
             lines.append(f'{l:<6} {ok}/{n}')
     print(f'总通过: {ok_all}/{len(items)} = {ok_all / len(items) * 100:.1f}%')
     lines.append(f'总通过: {ok_all}/{len(items)} = {ok_all / len(items) * 100:.1f}%')
+    for key in ('seen', 'unseen'):
+        ok, n = seen_stat[key]
+        if n:
+            pct = ok / n * 100
+            print(f'{key:<6} {ok}/{n} = {pct:.1f}%')
+            lines.append(f'{key:<6} {ok}/{n} = {pct:.1f}%')
     out_path = out_path or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                         f'eval_bench_{split}_report.txt')
     with open(out_path, 'w', encoding='utf-8') as f:

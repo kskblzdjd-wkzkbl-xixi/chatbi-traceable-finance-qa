@@ -1,0 +1,147 @@
+=== CHATBI 泛化评测 · 同库新问法（20 题，单独口径） 2026-12-25 20:45:42 ===
+
+口径: 同库（finance_chatbi）新问法；few-shot=ON；判分=200 题开卷口径（意图+来源+锚点）；锚点由只读 SQL 校准；不混入 200 主口径与 118 回归集
+
+OK [gen-01] 付款台账里采购部经办的合同有几份？
+       期望: intent=sql source=SQL查询 anchors=['1']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT COUNT(*) FROM payment_tb WHERE dept='采购部'
+       A: 1
+
+OK [gen-02] 付款台账里技术研发部的合同有几份？
+       期望: intent=sql source=SQL查询 anchors=['2']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT COUNT(*) FROM payment_tb WHERE dept='技术研发部'
+       A: 2
+
+OK [gen-03] 付款台账里运营部经办的合同金额是多少？
+       期望: intent=sql source=SQL查询 anchors=['360000']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT SUM(contract_amount) FROM payment_tb WHERE dept='运营部'
+       A: 360000.00
+
+OK [gen-04] 付款台账里未付款金额超过20万元的合同有几份？
+       期望: intent=sql source=SQL查询 anchors=['5']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT COUNT(*) FROM payment_tb WHERE unpaid_amount > 200000
+       A: 5
+
+OK [gen-05] 2026年8月交易性金融资产的本年累计数是多少？
+       期望: intent=sql source=SQL查询 anchors=['258176.81']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT ytd_amount FROM fin_report_tb WHERE item='交易性金融资产' AND report_month='202608'
+       A: 258176.81
+
+OK [gen-06] 合同台账主表里李工经办的合同金额是多少？
+       期望: intent=sql source=SQL查询 anchors=['300000']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT contract_amount FROM contract_main_tb WHERE handler='李工'
+       A: 300000.00
+
+OK [gen-07] 合同台账里设计部负责的合同有几份？
+       期望: intent=sql source=SQL查询 anchors=['1']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT COUNT(*) FROM contract_main_tb WHERE dept='设计部'
+       A: 1
+
+OK [gen-08] 合同台账里服务类合同共有几份？
+       期望: intent=sql source=SQL查询 anchors=['3']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT COUNT(*) FROM contract_main_tb WHERE contract_type='服务'
+       A: 3
+
+OK [gen-09] 滨海应急指挥平台项目下有几份合同？
+       期望: intent=sql source=SQL查询 anchors=['2']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT COUNT(*) FROM contract_main_tb WHERE project_name='滨海应急指挥平台'
+       A: 2
+
+OK [gen-10] HT-2026-007 合同的经办人是谁？
+       期望: intent=sql source=SQL查询 anchors=['孙工']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT handler FROM contract_main_tb WHERE contract_no='HT-2026-007'
+       A: 孙工
+
+OK [gen-11] HT-2026-005 合同的验收日期是哪一天？
+       期望: intent=sql source=SQL查询 anchors=['2026-09-10']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT acceptance_date FROM contract_acceptance_tb WHERE contract_no='HT-2026-005'
+       A: 2026-09-10
+
+OK [gen-12] 合同台账里验收人是赵工的合同编号是什么？
+       期望: intent=sql source=SQL查询 anchors=['HT-2026-005']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT contract_no FROM contract_acceptance_tb WHERE acceptor='赵工'
+       A: HT-2026-005
+
+XX [gen-13] 付款阶段在2026年6月之后支付的款项合计是多少？
+       期望: intent=sql source=SQL查询 anchors=['290000']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=False forbid_ok=True
+       ref_sql: SELECT SUM(pay_amount) FROM contract_pay_stage_tb WHERE pay_date > '2026-06-01'
+       A: 90000.00
+
+OK [gen-14] 合同台账里所有变更单的变更金额合计是多少？
+       期望: intent=sql source=SQL查询 anchors=['280000']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT SUM(change_amount) FROM contract_change_tb
+       A: 280000.00
+
+OK [gen-15] 合同台账里变更次数为0的合同有几份？
+       期望: intent=sql source=SQL查询 anchors=['3']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT COUNT(*) FROM contract_main_tb WHERE change_count=0
+       A: 3
+
+OK [gen-16] 变更阶段子表中设计变更对应的变更金额是多少？
+       期望: intent=sql source=SQL查询 anchors=['50000']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT SUM(change_amount) FROM contract_change_tb WHERE reason='设计变更'
+       A: 50000.00
+
+OK [gen-17] 付款台账中合同金额超过100万元的合同有几份？
+       期望: intent=sql source=SQL查询 anchors=['2']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT COUNT(*) FROM payment_tb WHERE contract_amount > 1000000
+       A: 2
+
+OK [gen-18] 合同台账主表里已付金额的平均值是多少？
+       期望: intent=sql source=SQL查询 anchors=['368750']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT AVG(paid_amount) FROM contract_main_tb
+       A: 368750.000000
+
+OK [gen-19] 合同台账里租赁类合同的合同金额合计是多少？
+       期望: intent=sql source=SQL查询 anchors=['240000']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT SUM(contract_amount) FROM contract_main_tb WHERE contract_type='租赁'
+       A: 240000.00
+
+OK [gen-20] HT-2026-003 合同的乙方单位是哪家公司？
+       期望: intent=sql source=SQL查询 anchors=['智泊设备科技有限公司']
+       实得: intent=sql source=SQL查询 1 行
+       判定: intent=True(sql/sql) source=True(SQL查询 1 行) anchor=True forbid_ok=True
+       ref_sql: SELECT party_name FROM contract_party_tb WHERE contract_no='HT-2026-003' AND party_role='乙方'
+       A: 智泊设备科技有限公司
+
+==================================================
+总通过: 19/20 = 95.0%
+失败题: gen-13

@@ -1,0 +1,36 @@
+# 200 题主评测集 · seen / unseen 分栏（T1，2026-12-25）
+# 口径：题目文本与 graph.sql_examples 的 19 条示例问题做 difflib.SequenceMatcher，
+#       最高相似度 >= 0.8 记为 seen（不删题、不改锚点、不改判分、不改开卷/闭卷拆分）。
+# 结果（由 reports/archive/2026-12-25/ 既有逐题 OK/XX 行重算，未重跑 LLM）：
+#   开卷第 1 轮 148/155 = 95.5%：seen 16/18 = 88.9%，unseen 132/137 = 96.4%
+#   开卷第 2 轮 151/155 = 97.4%：seen 16/18 = 88.9%，unseen 135/137 = 98.5%
+#   新闭卷 45 题 43/45 = 95.6%：seen 3/3 = 100.0%，unseen 40/42 = 95.2%
+# 结论：seen 题只有 18 道开卷 + 3 道闭卷；去掉 seen 后 unseen 为 96.4% / 98.5% / 95.2%，
+#       但这是同库同口径结果，不等于泛化能力（泛化见 T2 单独报告）。
+
+## seen 题清单（21 道）
+# 开卷 18 道：
+base-01, base-03, base-04, base-05, base-06, base-07, base-08, base-10,
+single-30, single-38, join-28, agg-06,
+change-01, change-02, change-03, change-06, change-07, change-08,
+change-09, change-10, change-11
+# 其中新闭卷 3 道：change-03、change-07、change-10
+# （按 split 统计：开卷 seen 18 / unseen 137；闭卷 seen 3 / unseen 42）
+
+## 6 道完全同题（相似度 = 1.0）
+base-03  滨海应急指挥平台项目累计付了多少款？
+base-05  2026年8月资产总额是多少？
+base-07  临港智慧停车项目目前付了多少钱？
+base-08  2026年8月应交所得税是多少？
+base-10  印花税率0.1%的收款合同有哪些？
+change-01  HT-2026-001 合同变更后金额是多少？
+
+## 计算命令（在仓库根目录执行）
+# python -c "import difflib, eval_bench, graph; items=eval_bench.build_items(); ex=[e['q'] for e in graph.sql_examples]; seen=[it['id'] for it in items if max((difflib.SequenceMatcher(None, it['question'], q).ratio() for q in ex), default=0)>=0.8]; print(len(seen), seen)"
+# 归档重算：
+# python -c "import re, eval_bench; txt=open('reports/archive/2026-12-25/eval_bench_open_round1.txt', encoding='utf-8').read(); rows=re.findall(r'^(OK|XX)\s+\[([a-z]+-\d+)\]', txt, re.M); d={iid:(flag=='OK') for flag,iid in rows}; print('seen', sum(v for k,v in d.items() if k in eval_bench.SEEN_IDS), '/', sum(1 for k in d if k in eval_bench.SEEN_IDS)); print('unseen', sum(v for k,v in d.items() if k not in eval_bench.SEEN_IDS), '/', sum(1 for k in d if k not in eval_bench.SEEN_IDS))"
+
+## 失败题（原样保留，不隐藏）
+# 开卷第 1 轮失败 7 题：base-08(seen)、base-10(seen)、join-07、rag-23、rag-26、rag-28、rag-30
+# 开卷第 2 轮失败 4 题：base-03(seen)、base-04(seen)、join-07、rag-28
+# 新闭卷失败 2 题：single-13、join-03（均 unseen）
