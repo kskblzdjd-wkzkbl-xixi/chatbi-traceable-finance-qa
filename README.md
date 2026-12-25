@@ -54,9 +54,9 @@
 - **多 Agent 旁路复核**：可选 Planner → 多执行模型并发复核 → 确定性检查 → 强模型最终审查 → 人工确认；复核只校验、不篡改原回答；分歧/失败/高风险进入 `review_queue`，由 `/review.html` 人工确认。
 - **多轮对话**：LangGraph Checkpointer 持久化（SQLite / MySQL）+ 槽位继承 + 指代消解 + 检索改写；多轮专项 4/4。
 - **并发与任务队列**：提交 job + 轮询；SQLite 单机或 MySQL 队列 + 多 worker；租约、心跳、Fencing Token、同会话防重、队列上限与 TTL。
-- **评测不自证**：200 题主评测集、118 题回归集、seen/unseen 分栏、零 few-shot 对照、同库新问法 20 题、18 个 `eval_*.py` 评估脚本、固定锚点与失败题公开。
+- **评测不自证**：200 题主评测集、118 题回归集、seen/unseen 分栏、零 few-shot 对照、同库新问法 20 题、跨库最小竖切片 20 题、19 个 `eval_*.py` 评估脚本、固定锚点与失败题公开。
 - **上线前加固**：多租户 / IDOR 资源归属、多 Agent 数据出网硬门禁、容器非 root / 只读 / 降权、索引原子写 / 写锁 / 受限反序列化、SQL 缓存 LRU、同构表换表需人工确认、faithfulness 发布门禁公开。
-- **工程底座**：FastAPI 13 个 API、SQLite/MySQL 状态后端、RBAC 部门级行过滤、PII 脱敏、Prometheus 指标与告警、备份恢复、Docker Compose、Nginx 模板、GitHub Actions、552 项 pytest 单测。
+- **工程底座**：FastAPI 13 个 API、SQLite/MySQL 状态后端、RBAC 部门级行过滤、PII 脱敏、Prometheus 指标与告警、备份恢复、Docker Compose、Nginx 模板、GitHub Actions、556 项 pytest 单测。
 
 ---
 
@@ -259,6 +259,7 @@ FastAPI server.py（中间件 / 健康检查 / 指标 / 任务队列 / 多 worke
 | 200 题主评测集 | `evals/eval_bench.py` | 基线 20 / 单表 40 / 多表 JOIN 35 / 聚合排名 25 / 变更场景 15 / RAG 30 / 审批 20 / 安全 15；按层内 `md5(question)` 拆 155 开卷 + 45 闭卷；闭卷一次性验收 |
 | 118 题分层回归集 | `evals/eval_set.py` | 20 条 Golden Set + 分层扩展 98 条；按问题文本 md5 拆 94 开发 + 24 留出；作为回归集使用 |
 | 同库新问法 20 题 | `evals/eval_generalization.py` | 题面不在 `sql_examples` / 200 / 118 中；锚点全部由只读 SQL 打真实 MySQL 校准；`--verify` 可复核 |
+| 跨库最小竖切片 20 题 | `evals/eval_cross_db_slice.py` | 全新零售库 `chatbi_xdb_retail`（3 张表、表名/列名/期间字段不同）；零 few-shot；锚点由 `ref_sql` 打真实 MySQL 校准；单独口径 |
 | 幻觉 / 拒答压力集 | `evals/eval_hallucination.py` | 20 条：实体不存在、指标不存在、超范围时间、库外语料 |
 | 可追溯评估层 | `evals/eval_trace.py` | 10 条：数据类 8 + 制度类 2，检查四件套齐全 |
 | 审批规则引擎 | `evals/eval_approval.py` | 14 题：11 审批 + 3 非审批不误入，确定性断言 |
@@ -281,12 +282,13 @@ FastAPI server.py（中间件 / 健康检查 / 指标 / 任务队列 / 多 worke
 | seen / unseen 分栏 | 21 道 seen（开卷 18 + 闭卷 3）；开卷 seen 16/18、unseen 96.4% / 98.5%；闭卷 seen 3/3、unseen 40/42 |
 | 零 few-shot 对照 | 149/155 = 96.1%（seen 18/18、unseen 131/137 = 95.6%） |
 | 同库新问法 20 题 | 19/20 = 95.0%（失败 1 题为题面歧义，保留不修改） |
+| 跨库最小竖切片 20 题 | 20/20 = 100%（首次 19/20 = 95.0%；全新零售库 3 表、零 few-shot；仅简单 schema 竖切片，不代表生产跨库泛化） |
 | 118 题分层回归集 | 重复三次 94.7% / 98.2% / 94.7%，均值 95.9% |
 | 专项评估 | 审批规则 14/14 · 安全层 13/13 · 多轮 4/4 · 合同审查 Agent 8/8 · Spark 6/6 · 可追溯 10/10 · 幻觉压力 20/20 |
 | 公开固定评测集（51 题） | qwen3:4b 独立作答 49/51 = 96.1% |
 | 检索级指标（20 题） | Hit@1 95% · Hit@3 100% · Hit@5 100% · MRR 0.975 |
 | faithfulness（独立 judge） | claim 支持率 0.7143（样本级 4/12）；无独立 judge 时标记 `skipped`；发布门禁 **未通过** |
-| pytest 单测 | 552 项（本机实测 551 passed / 1 skipped；67 个测试文件） |
+| pytest 单测 | 556 项（本机实测 555 passed / 1 skipped；68 个测试文件） |
 | 并发边界 | 本地单 Agent 20 并发 20/20；云上双 vLLM 20 并发 20/20；60 分钟浸泡 116/116 |
 
 **seen / unseen 口径**：题目与 `graph.sql_examples` 的 19 条示例问题做 `difflib.SequenceMatcher`，最高相似度 >= 0.8 记为 seen；只加标记，不删题、不改锚点、不改开卷/闭卷拆分。
@@ -312,6 +314,8 @@ python evals/eval_bench.py --split closed
 python evals/eval_generalization.py --verify
 python evals/eval_generalization.py
 CHATBI_FEW_SHOT=0 python evals/eval_bench.py --split open
+python evals/eval_cross_db_slice.py --init-db --verify
+python evals/eval_cross_db_slice.py --run
 python evals/eval_set.py
 python evals/eval_trace.py
 python evals/eval_retrieval.py
@@ -321,7 +325,7 @@ python evals/eval_hallucination.py
 python evals/eval_agent.py
 ```
 
-共 18 个 `eval_*.py` 评估脚本；`eval_harness.py` 把 pytest 与确定性评估串成一键回归（共 16 步，pytest + 15 个评估/自检步骤）。完整口径、失败题与边界见 [docs/评测与验证.md](docs/评测与验证.md)。
+共 19 个 `eval_*.py` 评估脚本；`eval_harness.py` 把 pytest 与确定性评估串成一键回归（共 16 步，pytest + 15 个评估/自检步骤）。完整口径、失败题与边界见 [docs/评测与验证.md](docs/评测与验证.md)。
 
 ---
 
@@ -452,20 +456,20 @@ python server.py                         # 或 .\start-chatbi.ps1
 
 ### 测试与复现
 
-pytest 单测 **552 项**（67 个测试文件；本机实测 551 passed / 1 skipped）。
+pytest 单测 **556 项**（68 个测试文件；本机实测 555 passed / 1 skipped）。
 
 干净环境复现（不调 LLM、不连 MySQL）：
 
 ```bash
 python -m venv .venv && .venv\Scripts\activate   # Windows；Linux/macOS: source .venv/bin/activate
 pip install -r requirements-dev.txt
-python scripts/repro_check.py                    # 依赖导入 + pytest 552 项 + check_docs
+python scripts/repro_check.py                    # 依赖导入 + pytest 556 项 + check_docs
 ```
 
 > 建议 Python 3.11–3.13（实测 3.13）。若 Windows 安装 `faiss-cpu` 失败：先 `python -m pip install -U pip`，仍失败则改用 Python 3.11/3.12 或可用的镜像源；`faiss` 仅作为检索回退后端，核心测试不依赖外部服务。
 
 ```bash
-python -m pytest -q        # 单测 552 项（67 个测试文件）
+python -m pytest -q        # 单测 556 项（68 个测试文件）
 python evals/eval_harness.py     # 一键回归：pytest + 15 个评估/自检步骤（共 16 步）
 python check_docs.py       # 文档数字自检
 python verify_bench.py     # 200 题结构与锚点自检（PASS 1839 / FAIL 0）
@@ -559,8 +563,8 @@ chatbi/
 ├── preflight.py              # 上线前自检（MySQL / LLM / 出网 / 语料策略 / 索引 / 服务）
 ├── verify_bench.py           # 200 题结构与锚点自检
 ├── check_docs.py             # 文档数字自检
-├── evals/                    # 评测与自检脚本：18 个 eval_*.py + bench_v2* + probe_rag_v2
-├── tests/                    # pytest 单测 552 项（67 个文件）
+├── evals/                    # 评测与自检脚本：19 个 eval_*.py + bench_v2* + probe_rag_v2
+├── tests/                    # pytest 单测 556 项（68 个文件）
 ├── scripts/                  # 数据/知识治理、部署冒烟、压测、备份恢复、最小权限、公开评测
 ├── deploy/                   # nginx / prometheus / grafana / loki / promtail / alertmanager 模板
 ├── static/index.html         # 前端主界面
@@ -611,6 +615,7 @@ chatbi/
 - 0 行换表仅限已付语境并标记需人工确认
 - `_SQL_CACHE` LRU + TTL + 灌数清缓存
 - `rag_policy` 入库 / 启动门禁
+- 跨库最小竖切片：全新零售库 3 表 / 20 题零 few-shot / 首次 19/20、重试后 20/20（仅简单 schema，不等于生产跨库泛化）
 - faithfulness 发布门禁公开（当前 0.7143 / 4/12 **未达阈值**）
 
 **仍待真实部署环境处理**：
@@ -619,7 +624,7 @@ chatbi/
 - `.env.prod` 按容器拆分与 secret 管理
 - TLS/HSTS 实际启用、htpasswd 与证书过期告警
 - 真实容器 / 宿主日志路径 / 整栈 GPU Compose / 备份恢复演练
-- 跨库零 few-shot 泛化未做；对外只声称同库稳定复现
+- 真实企业跨库泛化：当前只有最小竖切片证据，仍需换真实口径库重建锚点、schema linking 与口径映射后重跑
 
 详见 [docs/上线前待办.md](docs/上线前待办.md)。
 

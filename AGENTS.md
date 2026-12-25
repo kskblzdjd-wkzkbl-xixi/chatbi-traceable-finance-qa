@@ -59,7 +59,7 @@ python server.py
 ## 3. 常用命令
 
 ```bash
-python -m pytest -q                 # 单测 552 项（67 个测试文件；实测 551 passed / 1 skipped）
+python -m pytest -q                 # 单测 556 项（68 个测试文件；实测 555 passed / 1 skipped）
 python check_docs.py                # 文档数字自检（不调 LLM、不连 MySQL）
 python verify_bench.py              # 200 题结构与锚点自检（PASS 1839 / FAIL 0）
 python evals/eval_bench.py --split open   # 200 题开卷（155）

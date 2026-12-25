@@ -1,0 +1,31 @@
+# CHATBI 跨库最小竖切片 · 零 few-shot 结果
+dataset_version: xdb_retail_slice_v1
+database: chatbi_xdb_retail
+questions: 20
+passed: 20/20 = 100.0%
+first_attempt_passed: 19/20 = 95.0%
+duration_seconds: 123.58
+口径: 全新零售库 3 张表；零 few-shot（prompt 无示例 SQL）；锚点由 ref_sql 打真实 MySQL 校准；不启用演示库指标/槽位/季度/换表特判。
+
+| id | 结果 | 首次 | 尝试 | 问题 | 锚点 | 模型答案 | 生成 SQL / 错误 |
+|---|---|---|---|---|---|---|---|
+| xdb-01 | PASS | Y | 1 | 2026年第一季度所有门店的营业收入合计是多少？ | ['820000.00'] | 820000.00 | SELECT SUM(revenue_amount) FROM store_sales_tb WHERE period_label='2026Q1' |
+| xdb-02 | PASS | Y | 1 | 2026年第一季度上海门店的营业收入合计是多少？ | ['350000.00'] | 350000.00 | SELECT SUM(revenue_amount) FROM store_sales_tb WHERE period_label='2026Q1' AND city='上海' |
+| xdb-03 | PASS | Y | 1 | 2026年第一季度北京门店的订单数合计是多少？ | ['460'] | 460 | SELECT SUM(order_count) FROM store_sales_tb WHERE city='北京' AND period_label='2026Q1' |
+| xdb-04 | PASS | Y | 1 | 2026年第一季度生鲜类目的营业收入合计是多少？ | ['280000.00'] | 280000.00 | SELECT SUM(revenue_amount) FROM store_sales_tb WHERE period_label='2026Q1' AND category='生鲜' |
+| xdb-05 | PASS | Y | 1 | 2026年第一季度退款金额合计是多少？ | ['13000.00'] | 13000.00 | SELECT SUM(refund_amount) FROM store_sales_tb WHERE period_label='2026Q1' |
+| xdb-06 | PASS | Y | 1 | 2026年第一季度营业收入最高的门店是哪个？ | ['上海静安店'] | 上海静安店 | SELECT store_name FROM store_sales_tb WHERE period_label='2026Q1' GROUP BY store_name ORDER BY SUM(revenue_amount) DESC LIMIT 1 |
+| xdb-07 | PASS | Y | 1 | 2026年第二季度营业收入合计是多少？ | ['290000.00'] | 290000.00 | SELECT SUM(revenue_amount) FROM store_sales_tb WHERE period_label='2026Q2' |
+| xdb-08 | PASS | Y | 1 | 2026年第一季度营销费用合计是多少？ | ['45000.00'] | 45000.00 | SELECT SUM(cost_amount) FROM store_cost_tb WHERE cost_type='营销' AND period_label='2026Q1' |
+| xdb-09 | PASS | Y | 1 | 2026年第一季度已审批的门店费用合计是多少？ | ['260000.00'] | 260000.00 | SELECT SUM(cost_amount) FROM store_cost_tb WHERE period_label='2026Q1' AND approved=1 |
+| xdb-10 | PASS | Y | 1 | 2026年第一季度房租费用最高的门店是哪个？ | ['上海静安店'] | 上海静安店 | SELECT store_name FROM store_cost_tb WHERE cost_type='房租' AND period_label='2026Q1' GROUP BY store_name ORDER BY SUM(cost_amount) DESC LIMIT 1 |
+| xdb-11 | PASS | Y | 1 | 2026年第一季度人工费用合计是多少？ | ['120000.00'] | 120000.00 | SELECT SUM(cost_amount) FROM store_cost_tb WHERE period_label='2026Q1' AND cost_type='人工' |
+| xdb-12 | PASS | Y | 1 | 2026年第一季度各城市费用合计最高的是哪个城市？ | ['上海'] | city\|total_cost 上海\|130000.00 | SELECT city, SUM(cost_amount) AS total_cost FROM store_cost_tb WHERE period_label='2026Q1' GROUP BY city ORDER BY total_cost DESC LIMIT 1 |
+| xdb-13 | PASS | Y | 1 | 2026年第一季度费用合计超过100000元的门店是哪个？ | ['上海静安店'] | store_name\|SUM(cost_amount) 上海静安店\|130000.00 | SELECT store_name, SUM(cost_amount) FROM store_cost_tb WHERE period_label='2026Q1' GROUP BY store_name HAVING SUM(cost_amount) > 100000 |
+| xdb-14 | PASS | Y | 1 | 状态为执行中的供应商合同金额合计是多少？ | ['810000.00'] | 810000.00 | SELECT SUM(contract_amount) FROM supplier_contract_tb WHERE status='执行中' |
+| xdb-15 | PASS | Y | 1 | 供应商合同里已付款金额合计是多少？ | ['660000.00'] | 660000.00 | SELECT SUM(paid_amount) FROM supplier_contract_tb |
+| xdb-16 | PASS | Y | 1 | 状态为已完成的供应商合同有几份？ | ['3'] | 3 | SELECT COUNT(*) FROM supplier_contract_tb WHERE status = '已完成' |
+| xdb-17 | PASS | Y | 1 | 供应商合同数量最多的类目是哪个？ | ['食材'] | 食材 | SELECT category FROM supplier_contract_tb GROUP BY category ORDER BY COUNT(*) DESC LIMIT 1 |
+| xdb-18 | PASS | Y | 1 | 2026年第一季度深圳门店的营业收入合计是多少？ | ['210000.00'] | 210000.00 | SELECT SUM(revenue_amount) FROM store_sales_tb WHERE city='深圳' AND period_label='2026Q1' |
+| xdb-19 | PASS | N | 2 | 2026年第一季度房租和人工费用合计是多少？ | ['260000.00'] | 260000.00 | SELECT SUM(cost_amount) FROM store_cost_tb WHERE period_label='2026Q1' AND cost_type IN ('房租','人工') |
+| xdb-20 | PASS | Y | 1 | 2026年第一季度上海门店的营业收入合计比费用合计多多少？ | ['220000.00'] | 220000.00 | SELECT (SELECT SUM(revenue_amount) FROM store_sales_tb WHERE city='上海' AND period_label='2026Q1') - (SELECT SUM(cost_amount) FROM store_cost_tb WHERE city='上海' AND period_label='2026Q1') |

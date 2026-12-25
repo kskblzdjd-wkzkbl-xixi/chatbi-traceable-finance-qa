@@ -1,0 +1,541 @@
+{
+  "dataset_version": "xdb_retail_slice_v1",
+  "description": "跨库最小竖切片：全新零售门店经营库（3 张表，表名/列名/期间字段与 finance_chatbi 不同），用于测量零 few-shot NL2SQL 泛化真实水位；不进入主评测口径。",
+  "database": "chatbi_xdb_retail",
+  "tables": [
+    {
+      "name": "store_sales_tb",
+      "ddl": "CREATE TABLE store_sales_tb (\n  sale_no VARCHAR(32) PRIMARY KEY,\n  store_name VARCHAR(64) NOT NULL COMMENT '门店名称',\n  city VARCHAR(32) NOT NULL COMMENT '城市',\n  category VARCHAR(32) NOT NULL COMMENT '商品类目：生鲜/日用/家电',\n  period_label VARCHAR(16) NOT NULL COMMENT '期间，如 2026Q1 / 2026Q2',\n  revenue_amount DECIMAL(18,2) NOT NULL COMMENT '营业收入',\n  refund_amount DECIMAL(18,2) NOT NULL COMMENT '退款金额',\n  order_count INT NOT NULL COMMENT '订单数'\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+      "rows": [
+        [
+          "S001",
+          "上海静安店",
+          "上海",
+          "生鲜",
+          "2026Q1",
+          120000.0,
+          2000.0,
+          300
+        ],
+        [
+          "S002",
+          "上海静安店",
+          "上海",
+          "日用",
+          "2026Q1",
+          80000.0,
+          1000.0,
+          200
+        ],
+        [
+          "S003",
+          "上海静安店",
+          "上海",
+          "家电",
+          "2026Q1",
+          150000.0,
+          3000.0,
+          50
+        ],
+        [
+          "S004",
+          "北京朝阳店",
+          "北京",
+          "生鲜",
+          "2026Q1",
+          90000.0,
+          1500.0,
+          240
+        ],
+        [
+          "S005",
+          "北京朝阳店",
+          "北京",
+          "日用",
+          "2026Q1",
+          60000.0,
+          500.0,
+          180
+        ],
+        [
+          "S006",
+          "北京朝阳店",
+          "北京",
+          "家电",
+          "2026Q1",
+          110000.0,
+          2000.0,
+          40
+        ],
+        [
+          "S007",
+          "深圳南山店",
+          "深圳",
+          "生鲜",
+          "2026Q1",
+          70000.0,
+          1000.0,
+          200
+        ],
+        [
+          "S008",
+          "深圳南山店",
+          "深圳",
+          "日用",
+          "2026Q1",
+          50000.0,
+          500.0,
+          150
+        ],
+        [
+          "S009",
+          "深圳南山店",
+          "深圳",
+          "家电",
+          "2026Q1",
+          90000.0,
+          1500.0,
+          30
+        ],
+        [
+          "S010",
+          "上海静安店",
+          "上海",
+          "生鲜",
+          "2026Q2",
+          130000.0,
+          2100.0,
+          320
+        ],
+        [
+          "S011",
+          "北京朝阳店",
+          "北京",
+          "日用",
+          "2026Q2",
+          65000.0,
+          600.0,
+          190
+        ],
+        [
+          "S012",
+          "深圳南山店",
+          "深圳",
+          "家电",
+          "2026Q2",
+          95000.0,
+          1600.0,
+          35
+        ]
+      ]
+    },
+    {
+      "name": "store_cost_tb",
+      "ddl": "CREATE TABLE store_cost_tb (\n  cost_no VARCHAR(32) PRIMARY KEY,\n  store_name VARCHAR(64) NOT NULL COMMENT '门店名称',\n  city VARCHAR(32) NOT NULL COMMENT '城市',\n  cost_type VARCHAR(32) NOT NULL COMMENT '费用类型：房租/人工/营销',\n  period_label VARCHAR(16) NOT NULL COMMENT '期间，如 2026Q1 / 2026Q2',\n  cost_amount DECIMAL(18,2) NOT NULL COMMENT '费用金额',\n  approved TINYINT NOT NULL COMMENT '是否已审批：1=已审批，0=未审批'\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+      "rows": [
+        [
+          "C001",
+          "上海静安店",
+          "上海",
+          "房租",
+          "2026Q1",
+          60000.0,
+          1
+        ],
+        [
+          "C002",
+          "上海静安店",
+          "上海",
+          "人工",
+          "2026Q1",
+          50000.0,
+          1
+        ],
+        [
+          "C003",
+          "上海静安店",
+          "上海",
+          "营销",
+          "2026Q1",
+          20000.0,
+          1
+        ],
+        [
+          "C004",
+          "北京朝阳店",
+          "北京",
+          "房租",
+          "2026Q1",
+          45000.0,
+          1
+        ],
+        [
+          "C005",
+          "北京朝阳店",
+          "北京",
+          "人工",
+          "2026Q1",
+          40000.0,
+          1
+        ],
+        [
+          "C006",
+          "北京朝阳店",
+          "北京",
+          "营销",
+          "2026Q1",
+          15000.0,
+          0
+        ],
+        [
+          "C007",
+          "深圳南山店",
+          "深圳",
+          "房租",
+          "2026Q1",
+          35000.0,
+          1
+        ],
+        [
+          "C008",
+          "深圳南山店",
+          "深圳",
+          "人工",
+          "2026Q1",
+          30000.0,
+          0
+        ],
+        [
+          "C009",
+          "深圳南山店",
+          "深圳",
+          "营销",
+          "2026Q1",
+          10000.0,
+          1
+        ],
+        [
+          "C010",
+          "上海静安店",
+          "上海",
+          "房租",
+          "2026Q2",
+          62000.0,
+          1
+        ],
+        [
+          "C011",
+          "北京朝阳店",
+          "北京",
+          "人工",
+          "2026Q2",
+          42000.0,
+          1
+        ],
+        [
+          "C012",
+          "深圳南山店",
+          "深圳",
+          "营销",
+          "2026Q2",
+          12000.0,
+          0
+        ]
+      ]
+    },
+    {
+      "name": "supplier_contract_tb",
+      "ddl": "CREATE TABLE supplier_contract_tb (\n  contract_no VARCHAR(32) PRIMARY KEY,\n  supplier_name VARCHAR(64) NOT NULL COMMENT '供应商名称',\n  category VARCHAR(32) NOT NULL COMMENT '采购类目：食材/包装/设备',\n  sign_date DATE NOT NULL COMMENT '签订日期',\n  contract_amount DECIMAL(18,2) NOT NULL COMMENT '合同金额',\n  paid_amount DECIMAL(18,2) NOT NULL COMMENT '已付款金额',\n  status VARCHAR(16) NOT NULL COMMENT '状态：执行中/已完成/已终止'\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+      "rows": [
+        [
+          "P001",
+          "鲜丰食材",
+          "食材",
+          "2026-01-10",
+          200000.0,
+          150000.0,
+          "执行中"
+        ],
+        [
+          "P002",
+          "恒达包装",
+          "包装",
+          "2026-02-05",
+          80000.0,
+          80000.0,
+          "已完成"
+        ],
+        [
+          "P003",
+          "海联设备",
+          "设备",
+          "2026-01-20",
+          300000.0,
+          100000.0,
+          "执行中"
+        ],
+        [
+          "P004",
+          "绿源农业",
+          "食材",
+          "2026-03-01",
+          120000.0,
+          120000.0,
+          "已完成"
+        ],
+        [
+          "P005",
+          "盛通设备",
+          "设备",
+          "2026-03-15",
+          50000.0,
+          20000.0,
+          "已终止"
+        ],
+        [
+          "P006",
+          "科达设备",
+          "设备",
+          "2026-02-18",
+          150000.0,
+          90000.0,
+          "执行中"
+        ],
+        [
+          "P007",
+          "绿源农业",
+          "食材",
+          "2026-04-02",
+          90000.0,
+          30000.0,
+          "执行中"
+        ],
+        [
+          "P008",
+          "恒达包装",
+          "包装",
+          "2026-04-20",
+          60000.0,
+          60000.0,
+          "已完成"
+        ],
+        [
+          "P009",
+          "鲜丰食材",
+          "食材",
+          "2026-05-06",
+          70000.0,
+          10000.0,
+          "执行中"
+        ]
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "xdb-01",
+      "question": "2026年第一季度所有门店的营业收入合计是多少？",
+      "ref_sql": "SELECT SUM(revenue_amount) FROM store_sales_tb WHERE period_label='2026Q1'",
+      "anchors": [
+        "820000.00"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "820000.00"
+    },
+    {
+      "id": "xdb-02",
+      "question": "2026年第一季度上海门店的营业收入合计是多少？",
+      "ref_sql": "SELECT SUM(revenue_amount) FROM store_sales_tb WHERE period_label='2026Q1' AND city='上海'",
+      "anchors": [
+        "350000.00"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "350000.00"
+    },
+    {
+      "id": "xdb-03",
+      "question": "2026年第一季度北京门店的订单数合计是多少？",
+      "ref_sql": "SELECT SUM(order_count) FROM store_sales_tb WHERE period_label='2026Q1' AND city='北京'",
+      "anchors": [
+        "460"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "460"
+    },
+    {
+      "id": "xdb-04",
+      "question": "2026年第一季度生鲜类目的营业收入合计是多少？",
+      "ref_sql": "SELECT SUM(revenue_amount) FROM store_sales_tb WHERE period_label='2026Q1' AND category='生鲜'",
+      "anchors": [
+        "280000.00"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "280000.00"
+    },
+    {
+      "id": "xdb-05",
+      "question": "2026年第一季度退款金额合计是多少？",
+      "ref_sql": "SELECT SUM(refund_amount) FROM store_sales_tb WHERE period_label='2026Q1'",
+      "anchors": [
+        "13000.00"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "13000.00"
+    },
+    {
+      "id": "xdb-06",
+      "question": "2026年第一季度营业收入最高的门店是哪个？",
+      "ref_sql": "SELECT store_name FROM store_sales_tb WHERE period_label='2026Q1' GROUP BY store_name ORDER BY SUM(revenue_amount) DESC LIMIT 1",
+      "anchors": [
+        "上海静安店"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "上海静安店"
+    },
+    {
+      "id": "xdb-07",
+      "question": "2026年第二季度营业收入合计是多少？",
+      "ref_sql": "SELECT SUM(revenue_amount) FROM store_sales_tb WHERE period_label='2026Q2'",
+      "anchors": [
+        "290000.00"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "290000.00"
+    },
+    {
+      "id": "xdb-08",
+      "question": "2026年第一季度营销费用合计是多少？",
+      "ref_sql": "SELECT SUM(cost_amount) FROM store_cost_tb WHERE period_label='2026Q1' AND cost_type='营销'",
+      "anchors": [
+        "45000.00"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "45000.00"
+    },
+    {
+      "id": "xdb-09",
+      "question": "2026年第一季度已审批的门店费用合计是多少？",
+      "ref_sql": "SELECT SUM(cost_amount) FROM store_cost_tb WHERE period_label='2026Q1' AND approved=1",
+      "anchors": [
+        "260000.00"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "260000.00"
+    },
+    {
+      "id": "xdb-10",
+      "question": "2026年第一季度房租费用最高的门店是哪个？",
+      "ref_sql": "SELECT store_name FROM store_cost_tb WHERE period_label='2026Q1' AND cost_type='房租' GROUP BY store_name ORDER BY SUM(cost_amount) DESC LIMIT 1",
+      "anchors": [
+        "上海静安店"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "上海静安店"
+    },
+    {
+      "id": "xdb-11",
+      "question": "2026年第一季度人工费用合计是多少？",
+      "ref_sql": "SELECT SUM(cost_amount) FROM store_cost_tb WHERE period_label='2026Q1' AND cost_type='人工'",
+      "anchors": [
+        "120000.00"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "120000.00"
+    },
+    {
+      "id": "xdb-12",
+      "question": "2026年第一季度各城市费用合计最高的是哪个城市？",
+      "ref_sql": "SELECT city FROM store_cost_tb WHERE period_label='2026Q1' GROUP BY city ORDER BY SUM(cost_amount) DESC LIMIT 1",
+      "anchors": [
+        "上海"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "上海"
+    },
+    {
+      "id": "xdb-13",
+      "question": "2026年第一季度费用合计超过100000元的门店是哪个？",
+      "ref_sql": "SELECT store_name FROM store_cost_tb WHERE period_label='2026Q1' GROUP BY store_name HAVING SUM(cost_amount) > 100000",
+      "anchors": [
+        "上海静安店"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "上海静安店"
+    },
+    {
+      "id": "xdb-14",
+      "question": "状态为执行中的供应商合同金额合计是多少？",
+      "ref_sql": "SELECT SUM(contract_amount) FROM supplier_contract_tb WHERE status='执行中'",
+      "anchors": [
+        "810000.00"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "810000.00"
+    },
+    {
+      "id": "xdb-15",
+      "question": "供应商合同里已付款金额合计是多少？",
+      "ref_sql": "SELECT SUM(paid_amount) FROM supplier_contract_tb",
+      "anchors": [
+        "660000.00"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "660000.00"
+    },
+    {
+      "id": "xdb-16",
+      "question": "状态为已完成的供应商合同有几份？",
+      "ref_sql": "SELECT COUNT(*) FROM supplier_contract_tb WHERE status='已完成'",
+      "anchors": [
+        "3"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "3"
+    },
+    {
+      "id": "xdb-17",
+      "question": "供应商合同数量最多的类目是哪个？",
+      "ref_sql": "SELECT category FROM supplier_contract_tb GROUP BY category ORDER BY COUNT(*) DESC LIMIT 1",
+      "anchors": [
+        "食材"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "食材"
+    },
+    {
+      "id": "xdb-18",
+      "question": "2026年第一季度深圳门店的营业收入合计是多少？",
+      "ref_sql": "SELECT SUM(revenue_amount) FROM store_sales_tb WHERE period_label='2026Q1' AND city='深圳'",
+      "anchors": [
+        "210000.00"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "210000.00"
+    },
+    {
+      "id": "xdb-19",
+      "question": "2026年第一季度房租和人工费用合计是多少？",
+      "ref_sql": "SELECT SUM(cost_amount) FROM store_cost_tb WHERE period_label='2026Q1' AND cost_type IN ('房租','人工')",
+      "anchors": [
+        "260000.00"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "260000.00"
+    },
+    {
+      "id": "xdb-20",
+      "question": "2026年第一季度上海门店的营业收入合计比费用合计多多少？",
+      "ref_sql": "SELECT (SELECT SUM(revenue_amount) FROM store_sales_tb WHERE period_label='2026Q1' AND city='上海') - (SELECT SUM(cost_amount) FROM store_cost_tb WHERE period_label='2026Q1' AND city='上海')",
+      "anchors": [
+        "220000.00"
+      ],
+      "anchor_mode": "all",
+      "ref_answer": "220000.00"
+    }
+  ],
+  "notes": [
+    "20 题全部为新库问题，题面与 finance_chatbi 的 200/118/20 题零重复。",
+    "锚点由只读 ref_sql 打真实 MySQL 校准，不用模型答案当锚点。",
+    "零 few-shot：生成 prompt 不包含任何示例 SQL，仅给表结构与字段取值说明。"
+  ]
+}

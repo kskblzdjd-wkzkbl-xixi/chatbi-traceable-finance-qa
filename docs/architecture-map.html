@@ -173,7 +173,7 @@
       <div class="stat c2"><b>118 段</b><span>知识语料（财务制度 + 项目云手册；Qdrant 本地 / FAISS 回退）</span></div>
       <div class="stat c3"><b>按角色 3 层</b><span>DeepSeek Flash 1214 规划/审查 + qwen3:8b/4b 执行</span></div>
       <div class="stat c4"><b>5 张 ADS</b><span>公开数据聚合表入 MySQL 供问答查询</span></div>
-      <div class="stat c1"><b>552 项</b><span>pytest 单测 / 67 文件，含上线加固单测</span></div>
+      <div class="stat c1"><b>556 项</b><span>pytest 单测 / 68 文件，含上线加固单测</span></div>
       <div class="stat c2"><b>49/51</b><span>公开固定题集独立答题 96.1%（非人工金标）</span></div>
       <div class="stat c3"><b>13 API</b><span>FastAPI 网关：问答 / Agent / 审核 / 观测</span></div>
     </div>
@@ -368,9 +368,9 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
   <section class="panel" id="panel-eval">
     <div class="section-card">
       <h2>质量、评测与治理：怎么证明“不是模型自说自话”</h2>
-      <p class="lead">评测不自问自答：固定题集 + 确定性判分 + 独立模型盲评；工程用 552 项测试 + CI + 资产指纹 + 更新工作流兜底。</p>
+      <p class="lead">评测不自问自答：固定题集 + 确定性判分 + 独立模型盲评；工程用 556 项测试 + CI + 资产指纹 + 更新工作流兜底。</p>
       <div class="grid4">
-        <div class="mini"><h3>552 项测试 / 67 文件</h3><p>护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控/RBAC/变更/调度/口径/幻觉/人工确认/领域 schema/数据更新/RAG 边界/Qdrant/更新工作流/独立答题/公开 ADS/多 Agent/新知识块/版本绑定/季度归一化/多租户归属/出网门禁/索引原子写/容器加固/多 Agent 真值/半开/墙钟超时。</p></div>
+        <div class="mini"><h3>556 项测试 / 68 文件</h3><p>护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控/RBAC/变更/调度/口径/幻觉/人工确认/领域 schema/数据更新/RAG 边界/Qdrant/更新工作流/独立答题/公开 ADS/多 Agent/新知识块/版本绑定/季度归一化/多租户归属/出网门禁/索引原子写/容器加固/多 Agent 真值/半开/墙钟超时。</p></div>
         <div class="mini"><h3>200 题主评测</h3><p>开卷 155：<b>95.5% / 97.4%</b>；闭卷 45：<b>95.6%</b>（qwen3:8b + 真实 MySQL）；seen/unseen 分栏；零 few-shot <b>96.1%</b>；同库新问法 <b>19/20</b>。</p></div>
         <div class="mini"><h3>51 题独立答题</h3><p><b>qwen3:4b 49/51 = 96.1%</b>；solver 输入仅 question+source_records；死板规则判分；qwen3:8b 盲评 pass/fail/uncertain 43/6/2；canary 2/2；<b>非人工金标</b>。</p></div>
         <div class="mini"><h3>faithfulness 发布门禁</h3><p>claim 支持率 <b>0.7143（50/70）</b>、样本级 <b>4/12</b>；门槛 ≥0.85 / ≥0.80，<b>未通过</b>；无独立 judge 标 <code>skipped</code>，不伪造分数。</p></div>
@@ -386,8 +386,9 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
         <tr><td>公开 ADS 问答</td><td>3 题实测（DoD 193,428,602,003.20 USD；117,890 笔；NAICS 336411 31,389,150,274.96 USD）</td><td>带来源/scope/batch 可追溯；公开 ADS 评测集 8 题</td></tr>
         <tr><td>主评测集 seen / unseen</td><td>21 道 seen（开卷 18 + 闭卷 3）；开卷 seen 16/18、unseen 96.4% / 98.5%；闭卷 seen 3/3、unseen 40/42</td><td>与 19 条示例相似度 ≥0.8 记 seen；只加标记不改锚点</td></tr>
         <tr><td>零 few-shot / 新问法</td><td>零 few-shot 149/155 = 96.1%；同库新问法 19/20 = 95.0%</td><td>单独口径；新问法 1 题题面歧义保留失败</td></tr>
+        <tr><td>跨库最小竖切片</td><td>20/20 = 100%（首次 19/20 = 95.0%）</td><td>全新零售库 3 表、零 few-shot；仅简单 schema，不等于生产跨库泛化</td></tr>
         <tr><td>faithfulness 门禁</td><td>0.7143（50/70 claims）/ 4/12 样本级；<b>未通过</b></td><td>门槛 ≥0.85 / ≥0.80；无独立 judge 标 skipped</td></tr>
-        <tr><td>CI / 文档自检</td><td>pytest 552 项（551 passed / 1 skipped / 67 文件）；check_docs 全部一致；repro_check PASS</td><td>GitHub Actions：pytest + eval_approval + eval_safety + check_docs</td></tr>
+        <tr><td>CI / 文档自检</td><td>pytest 556 项（555 passed / 1 skipped / 68 文件）；check_docs 全部一致；repro_check PASS</td><td>GitHub Actions：pytest + eval_approval + eval_safety + check_docs</td></tr>
       </table>
     </div>
     <div class="grid2">
@@ -440,12 +441,12 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
           <li>• <b>Agent-1 ModelAdapter：</b>只改 <code>graph.py / multi_agent.py / preflight.py / server.py</code> 探活 + 增加 <code>tests/test_vllm_provider.py</code>；实现 <code>LLM_PROVIDER=vllm</code> 与 <code>vllm/qwen3-8b|4b</code> 端点选择。</li>
           <li>• <b>Agent-2 QdrantServer：</b>只改 <code>vector_store.py / qdrant_index.py / scripts/update_kb.py / migrate_faiss_to_qdrant.py</code> + 增加 <code>tests/test_qdrant_server_mode.py</code>；实现 Server 模式、就绪判断、快照记录/本地伪回滚护栏。</li>
           <li>• <b>Agent-3 DeploymentDocs：</b>只写 <code>docs/部署架构与运维手册.md</code>、<code>.env.prod.example</code>、<code>deploy/nginx.conf</code>、<code>docker-compose.prod.yml</code>、<code>docs/deploy-readiness-checklist.md</code>。</li>
-          <li>• <b>结果：</b>三路并行无文件冲突；全量 <b>552 项测试 / 67 文件</b>通过；<code>check_docs</code> 一致。</li>
+          <li>• <b>结果：</b>三路并行无文件冲突；全量 <b>556 项测试 / 68 文件</b>通过；<code>check_docs</code> 一致。</li>
         </ul>
       </div>
       <div class="section-card">
         <h2>当前完成 vs 待完成（诚实边界）</h2>
-        <div class="callout"><b>已真实通过：</b>（另：2026-12-25 上线前加固全部离线单测通过，pytest 552 项 / 67 文件，551 passed / 1 skipped；<code>check_docs</code> / <code>verify_bench</code> / <code>repro_check</code> 通过。）MySQL 状态后端 6 表 DDL/2·4 worker/租约回收/quick 冒烟/鉴权 RBAC 17 项/20 并发 20-20 done；连接池修复 submit p50 10.4s→2.21s；Docker Qdrant Server 131 块/检索 6-6 一致/MRR 0.975/noop/快照记录与回滚护栏+新容器 131 点恢复；审核重复决定 409；MySQL 38-38 对象 23283 行、SQLite 8 表 46001 行恢复演练；Nginx -t/容器反代/指标内网限制/安全头/限流与 compose config；Prometheus promtool 6 规则+真实抓取；Grafana 11.3.0 容器实跑；MySQL 共享检查点跨进程读写；<b>真实 vLLM Qwen3-4B-AWQ：quick 冒烟通过、20 并发 20/20（e2e P50 27.0s/P95 44.6s）、50 并发 50/50（e2e P50 47.3s/P95 88.9s）、多 Agent 真实冒烟通过并 requires_human=true/review_id=1</b>；修复 Qwen3 thinking 与显存争抢；<b>真实 Xinference 5.1.0 bge-m3（CPU 独立环境，1024 维）：临时 Qdrant 131 块重建成功、检索 Hit@1 19/20 / MRR 0.975 / Recall@5 100%，修复硬编码 30s 超时问题（EMBED_TIMEOUT_SECONDS）</b>；<b>第五轮 MySQL 4 worker + vLLM 20/20、50/50（P50 20.2s/P95 33.4s）；多 Agent 20/20、50/50 全量生效（P50 60.9s/122.7s，无降级，requires_human 入队）；最小权限 `chatbi_app` + `auto_backup.py` 本机验证；Alertmanager 路由/抑制与 Loki 写入查询临时容器验证</b>。</div>
+        <div class="callout"><b>已真实通过：</b>（另：2026-12-25 上线前加固全部离线单测通过，pytest 556 项 / 68 文件，555 passed / 1 skipped；<code>check_docs</code> / <code>verify_bench</code> / <code>repro_check</code> 通过。）MySQL 状态后端 6 表 DDL/2·4 worker/租约回收/quick 冒烟/鉴权 RBAC 17 项/20 并发 20-20 done；连接池修复 submit p50 10.4s→2.21s；Docker Qdrant Server 131 块/检索 6-6 一致/MRR 0.975/noop/快照记录与回滚护栏+新容器 131 点恢复；审核重复决定 409；MySQL 38-38 对象 23283 行、SQLite 8 表 46001 行恢复演练；Nginx -t/容器反代/指标内网限制/安全头/限流与 compose config；Prometheus promtool 6 规则+真实抓取；Grafana 11.3.0 容器实跑；MySQL 共享检查点跨进程读写；<b>真实 vLLM Qwen3-4B-AWQ：quick 冒烟通过、20 并发 20/20（e2e P50 27.0s/P95 44.6s）、50 并发 50/50（e2e P50 47.3s/P95 88.9s）、多 Agent 真实冒烟通过并 requires_human=true/review_id=1</b>；修复 Qwen3 thinking 与显存争抢；<b>真实 Xinference 5.1.0 bge-m3（CPU 独立环境，1024 维）：临时 Qdrant 131 块重建成功、检索 Hit@1 19/20 / MRR 0.975 / Recall@5 100%，修复硬编码 30s 超时问题（EMBED_TIMEOUT_SECONDS）</b>；<b>第五轮 MySQL 4 worker + vLLM 20/20、50/50（P50 20.2s/P95 33.4s）；多 Agent 20/20、50/50 全量生效（P50 60.9s/122.7s，无降级，requires_human 入队）；最小权限 `chatbi_app` + `auto_backup.py` 本机验证；Alertmanager 路由/抑制与 Loki 写入查询临时容器验证</b>。</div>
         <div class="callout amber"><b>仍待完成（阻塞生产验收）：</b>真实 Qwen3-8B；Xinference+vLLM 联合常驻与 GPU Xinference（CPU bge-m3 已独立验收）；8B+4B 双模型；整栈 Docker Compose/GPU 服务实跑；DeepSeek 配额/限流/熔断/自动回退；Alertmanager 真实通知渠道送达；Promtail Linux 实跑与 Loki 做 Grafana 数据源；自动备份目标主机调度/异地加密/联合恢复/生产回滚；Nginx 生产 TLS/域名/Basic Auth 与 env 按服务拆分；本地 `.env` 切换最小权限账号；Redis 可选。</div>
         <div class="callout red"><b>不宣称：</b>Qwen3-8B/双独立模型已验收；Xinference 与 vLLM 联合常驻/GPU Xinference 已验收（仅 CPU bge-m3 独立验收）；Qwen3-8B/8B+4B 双模型已验收；Xinference 与 vLLM 联合常驻/GPU Xinference 已验收（仅 CPU bge-m3 独立验收）；整栈 GPU Compose 已实跑；真实企业微信/飞书/邮件送达或 Promtail Linux 实跑已验收；自动备份已接入目标主机定时调度/异地加密；服务端快照自动恢复；Redis 已接入；真实企业业务数据/SSO 已完成。</div>
       </div>
@@ -487,10 +488,10 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
         <tr><td>P1-2</td><td>原子写 / 写锁 / 受限 Unpickler / sha256 / Qdrant 原子切换 / rag_policy 门禁</td><td><code>tests/test_index_hardening.py</code>、现有增量 / Qdrant / 更新工作流测试；离线通过</td></tr>
         <tr><td>P2</td><td>数字真值校验 / half-open 单探测 / 墙钟超时</td><td><code>tests/test_multi_agent_hardening.py</code>；离线通过</td></tr>
         <tr><td>SQL 缓存 / 换表</td><td>LRU 128 + TTL 300s + validate→run_sql 去重 + 灌数清缓存；换表需确认</td><td><code>tests/test_sql_cache_and_swap.py</code>；离线通过</td></tr>
-        <tr><td>发布门禁</td><td>repro_check（依赖导入 + pytest + check_docs）、check_docs、verify_bench、CI</td><td>pytest 552 项 / 67 文件（551 passed / 1 skipped）；check_docs 全部一致；verify_bench PASS</td></tr>
+        <tr><td>发布门禁</td><td>repro_check（依赖导入 + pytest + check_docs）、check_docs、verify_bench、CI</td><td>pytest 556 项 / 68 文件（555 passed / 1 skipped）；check_docs 全部一致；verify_bench PASS</td></tr>
         <tr><td>faithfulness</td><td>claim 支持率门槛 ≥ 0.85、样本级 ≥ 0.80；无独立 judge 标 skipped</td><td>实测 0.7143（50/70）/ 4/12，<b>未通过</b>；如实公开不伪造</td></tr>
       </table>
-      <div class="callout amber"><b>仍未完成（真实环境）</b>：合同审查规则盲区 / 跨表快照、MySQL 毒丸任务最大重试 / 死信、<code>.env.prod</code> 按容器拆分与 secret 管理、TLS/HSTS 实际启用、真实容器 / 宿主日志路径 / 整栈 GPU Compose、跨库零 few-shot 泛化；对外只声称同库稳定复现。</div>
+      <div class="callout amber"><b>仍未完成（真实环境）</b>：合同审查规则盲区 / 跨表快照、MySQL 毒丸任务最大重试 / 死信、<code>.env.prod</code> 按容器拆分与 secret 管理、TLS/HSTS 实际启用、真实容器 / 宿主日志路径 / 整栈 GPU Compose、真实企业跨库泛化（已做最小竖切片：新零售库 3 表 / 20 题零 few-shot，首次 19/20、重试后 20/20，仅简单 schema，不等于生产跨库泛化）；对外只声称同库稳定复现 + 最小竖切片证据。</div>
     </div>
   </section>
 
@@ -533,7 +534,7 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
 │   └── review.html        # 人工确认审核台
 ├── scripts/               # 构仓/导入 ADS/更新 KB/独立答题评测/资产校验...
 ├── knowledge_assets/      # ADS manifest/字典、公开评测、RAG 新块、切片清单
-├── tests/                 # 552 项 / 67 文件（含上线加固单测）
+├── tests/                 # 556 项 / 68 文件（含上线加固单测）
 ├── deploy/                # nginx / prometheus / grafana / loki / promtail 模板
 ├── rag_index/             # FAISS 基线索引（可回退）
 ├── rag_index_qdrant/      # Qdrant 本地持久化（运行数据）
@@ -553,7 +554,7 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
           <h3>AI 应用层</h3>
           <p>“LangGraph 固定工作流做路由/SQL 护栏/混合检索 RAG/多轮槽位；合同审查 Agent 用有界工具编排和 11 条确定性规则。多 Agent 用 DeepSeek Flash 1214 规划与最终审查，qwen3:8b/4b 独立执行复核，失败或分歧最多回炉 2 轮后转人工确认台。”</p>
           <h3 style="margin-top:10px">可信与工程</h3>
-          <p>“评测不自问自答：固定 51 题由 qwen3:4b 作答、规则判分、qwen3:8b 盲评；另有 552 项单测和 CI；上线前加固覆盖多租户、出网门禁、容器最小权限、索引原子写与多 Agent 真值复核；边界也诚实：合成演示业务库、公开数据是 ADS 样本、生产部署按同等规模后补。”</p>
+          <p>“评测不自问自答：固定 51 题由 qwen3:4b 作答、规则判分、qwen3:8b 盲评；另有 556 项单测和 CI；上线前加固覆盖多租户、出网门禁、容器最小权限、索引原子写与多 Agent 真值复核；边界也诚实：合成演示业务库、公开数据是 ADS 样本、生产部署按同等规模后补。”</p>
         </div>
       </div>
     </div>
@@ -830,11 +831,11 @@ const LAYERS = [
         }
       },
       {
-        id:'test', title:'测试与 CI', badge:'工程底座', badgeCls:'green', sub:'552 项单测 / 67 文件 + GitHub Actions + repro_check + .gitattributes LF',
-        tags:['pytest 552','67 文件','GitHub Actions','repro_check','check_docs','verify_bench','LF 指纹'],
+        id:'test', title:'测试与 CI', badge:'工程底座', badgeCls:'green', sub:'556 项单测 / 68 文件 + GitHub Actions + repro_check + .gitattributes LF',
+        tags:['pytest 552','68 文件','GitHub Actions','repro_check','check_docs','verify_bench','LF 指纹'],
         detail:{
           summary:'本地全量测试与 CI 均跑确定性用例；多 Agent 外呼在测试默认关闭；跨平台哈希统一 LF；文档数字/资产指纹/锚点有自动自检；2026-12-25 新增多租户归属、出网门禁、容器加固、索引安全、多 Agent 真值/半开/墙钟、SQL 缓存/换表护栏单测。',
-          sections:[{h:'CI 与回归', items:['GitHub Actions：pytest + eval_approval + eval_safety + check_docs','scripts/repro_check.py：依赖导入 + pytest 552 项 + check_docs（干净环境复现）','check_docs.py 文档数字自检；verify_bench.py 200 题结构与锚点自检','新增测试：test_tenant_idor_ownership.py、test_multi_agent_egress_gate.py、test_deploy_hardening.py、test_index_hardening.py、test_multi_agent_hardening.py、test_sql_cache_and_swap.py','当前 552 项 / 67 文件（551 passed / 1 skipped）；check_docs 全部一致']}]
+          sections:[{h:'CI 与回归', items:['GitHub Actions：pytest + eval_approval + eval_safety + check_docs','scripts/repro_check.py：依赖导入 + pytest 556 项 + check_docs（干净环境复现）','check_docs.py 文档数字自检；verify_bench.py 200 题结构与锚点自检','新增测试：test_tenant_idor_ownership.py、test_multi_agent_egress_gate.py、test_deploy_hardening.py、test_index_hardening.py、test_multi_agent_hardening.py、test_sql_cache_and_swap.py','当前 556 项 / 68 文件（555 passed / 1 skipped）；check_docs 全部一致']}]
         }
       }
     ]
@@ -848,7 +849,7 @@ const LAYERS = [
         tags:['部署/运维/并发','Hive/Hadoop','01/02/13 自动链路','03 Spark 扩展','07 人工金标','微调'],
         detail:{
           summary:'本项目当前是本地闭环验收 + 云上 vLLM 双模型验证版；2026-12-25 已完成多租户/IDOR、出网门禁、容器最小权限、索引原子写、多 Agent 真值/半开/墙钟、SQL 缓存 LRU、换表护栏等上线前加固；以下仍待真实环境或业务口径确认：',
-          sections:[{h:'未做项', items:['真实部署环境验证：容器非 root/只读、宿主日志路径、整栈 GPU Compose、TLS/HSTS 实际启用、.env.prod 按容器拆分与 secret 管理','合同审查规则盲区 / 跨表快照；MySQL 队列毒丸任务最大重试 / 死信','跨库零 few-shot 泛化未做；对外只声称同库稳定复现；faithfulness 发布门禁当前 0.7143 / 4/12 未通过','Hive / Hadoop 集群：不做；本地用 Parquet + Spark + JSON catalog 实现湖仓分层思想','01/02/13：新数据自动接入、增量清洗、版本联动自动执行流水线未做；保留 dry-run/台账/回滚素材','03 Spark 扩展分析：已有 USAspending 合同全量 + SEC 8 ZIP 抽样；FSDS 全量画像 / Assistance / 深度分析未做','07 人工金标：59 个待确认别名、2,068 条清洗复核候选未做真实人工确认；规则预标注/模型预审不冒充人工金标','模型微调 / 算法训练：不做，本项目定位 AI 应用开发','数据边界：在线业务库为合成演示数据；公开数据以 ADS 小表参与问答，不冒充真实企业/客户数据']}]
+          sections:[{h:'未做项', items:['真实部署环境验证：容器非 root/只读、宿主日志路径、整栈 GPU Compose、TLS/HSTS 实际启用、.env.prod 按容器拆分与 secret 管理','合同审查规则盲区 / 跨表快照；MySQL 队列毒丸任务最大重试 / 死信','真实企业跨库泛化：已做最小竖切片（新零售库 3 表 / 20 题零 few-shot，首次 19/20、重试后 20/20），但仅简单 schema，不等于生产跨库泛化；faithfulness 发布门禁当前 0.7143 / 4/12 未通过','Hive / Hadoop 集群：不做；本地用 Parquet + Spark + JSON catalog 实现湖仓分层思想','01/02/13：新数据自动接入、增量清洗、版本联动自动执行流水线未做；保留 dry-run/台账/回滚素材','03 Spark 扩展分析：已有 USAspending 合同全量 + SEC 8 ZIP 抽样；FSDS 全量画像 / Assistance / 深度分析未做','07 人工金标：59 个待确认别名、2,068 条清洗复核候选未做真实人工确认；规则预标注/模型预审不冒充人工金标','模型微调 / 算法训练：不做，本项目定位 AI 应用开发','数据边界：在线业务库为合成演示数据；公开数据以 ADS 小表参与问答，不冒充真实企业/客户数据']}]
         }
       },
       {
