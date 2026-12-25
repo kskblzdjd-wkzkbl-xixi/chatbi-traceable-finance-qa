@@ -7,9 +7,9 @@
   "description": "为仓库既有旧合成评测（eval_bench.py + eval_set.py，SQL 题带 ref_sql）补充最小版本绑定元数据；只记录指纹与绑定关系，不修改原题面、锚点、ref_sql 或真值。",
   "legacy_eval": {
     "entrypoint": "evals/eval_bench.py",
-    "entrypoint_sha256": "cde49d4b13d5ddf46980a6abc07f7522364c706bec7978a307087b8ce79dfbf8",
+    "entrypoint_sha256": "b13ba2615d0e9a8a8dc5fce2f363c410a3c947e87c3c06e4eef37e71c069a84a",
     "eval_set": "evals/eval_set.py",
-    "eval_set_sha256": "1519ea3120c67f8c87393d7d160eb7bee560cecbd9ba2ddb283d81bf38bec74b",
+    "eval_set_sha256": "5aa1fe018fe6360b059c6568f7f87905e0c470ed3ae8841b11bdc36529e88041",
     "total_items": 200,
     "sql_items_with_ref_sql": 125,
     "layers": {
@@ -62,6 +62,7 @@
     "2026-12-23：修正合成报表比率类科目数据（资产负债率脏值 123906.98 → 43.94）后，人工复核仅更新 eval_set.py 对应锚点并同步本 sha256；题面、ref_sql、真值与其他锚点未变。",
     "2026-12-25：eval_bench.py 仅新增留出集重拆逻辑（旧闭卷 45 题已用于 2026-12-20 验收并封存，新闭卷按 md5('v2:'+question) 在非旧闭卷题中分层取 25%）；题面、锚点、ref_sql、真值与题量均未变，仅同步本 sha256。",
     "2026-12-25（T1/T2-B0）：eval_bench.py 新增 seen 标记（SEEN_IDS=21 道与 sql_examples 相似度>=0.8，不删题不改拆分）与报告口径头（few-shot 开关状态）；题面、锚点、ref_sql、真值与题量均未变，仅同步本 sha256。",
-    "2026-12-25（目录整理）：评测脚本移入 evals/，eval_bench.py / eval_set.py 仅增加根目录 sys.path 引导，题面、锚点、ref_sql、真值与题量均未变；同步 entrypoint / eval_set 路径与 sha256。"
+    "2026-12-25（目录整理）：评测脚本移入 evals/，eval_bench.py / eval_set.py 仅增加根目录 sys.path 引导，题面、锚点、ref_sql、真值与题量均未变；同步 entrypoint / eval_set 路径与 sha256。",
+    "2026-12-25（干净克隆复现）：eval_bench.py / eval_set.py 在干净克隆按 .gitattributes 检出为 LF；同步修正 legacy_eval 的 sha256 为 LF 口径，并在本地统一工作区换行为 LF，保证干净环境 pytest 通过。"
   ]
 }
