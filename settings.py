@@ -121,4 +121,6 @@ SCHEDULE_INTERVAL_SECONDS = int(os.getenv('SCHEDULE_INTERVAL_SECONDS', '3600')) 
 # 模型角色默认：Planner/Reviewer = DeepSeek Flash 1214（openai/deepseek-flash）；Executors = ollama/qwen3:8b + qwen3:4b
 MULTI_AGENT_ENABLED = os.getenv('CHATBI_MULTI_AGENT', '0') == '1'
 MULTI_AGENT_PLANNER_LLM = os.getenv('CHATBI_MULTI_AGENT_PLANNER_LLM', '1') == '1'
-MULTI_AGENT_MAX_ROUNDS = int(os.getenv('CHATBI_MULTI_AGENT_MAX_ROUNDS', '2'))
+# 兼容两种写法：CHATBI_MULTI_AGENT_MAX_ROUNDS（推荐）或旧写法 MULTI_AGENT_MAX_ROUNDS
+MULTI_AGENT_MAX_ROUNDS = int(os.getenv('CHATBI_MULTI_AGENT_MAX_ROUNDS',
+                                       os.getenv('MULTI_AGENT_MAX_ROUNDS', '2')))

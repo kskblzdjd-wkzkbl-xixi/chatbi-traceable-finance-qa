@@ -17,7 +17,6 @@ import inspect
 import json
 import os
 import queue
-import re
 import sys
 import threading
 import time
@@ -162,12 +161,13 @@ def _with_row_scope(out: dict, job: dict) -> dict:
     为不改动 graph.py 主图与路由，这里复用 graph.run_sql 这个节点函数执行收窄后的 SQL；
     角色无权访问的表/未知角色由 security.apply_row_scope 抛 PermissionError → worker 记为任务失败。
     """
-    if not RBAC_ENABLED or not job.get('role') or out.get('intent') != 'sql':
+    role = str(job.get('role') or '').strip().lower()
+    if not RBAC_ENABLED or not role or out.get('intent') != 'sql':
         return out
     sql = out.get('sql') or ''
     if not sql:
         return out
-    scoped = security.apply_row_scope(sql, job['role'], job.get('dept') or None)
+    scoped = security.apply_row_scope(sql, role, job.get('dept') or None)
     if scoped == sql:
         return out
     rerun = graph_run_sql({'sql': scoped, 'question': job.get('question', '')})
@@ -176,7 +176,7 @@ def _with_row_scope(out: dict, job: dict) -> dict:
     for k in ('answer', 'source', 'sql_rows', 'sql_columns', 'sql_row_count'):
         if rerun.get(k) is not None:
             fixed[k] = rerun[k]
-    _log('INFO', 'rbac_scope_applied', job=job.get('job_id'), role=job['role'],
+    _log('INFO', 'rbac_scope_applied', job=job.get('job_id'), role=role,
          dept=job.get('dept') or '', scoped=int(scoped != sql))
     return fixed
 
@@ -301,6 +301,17 @@ def _identity_role_dept(request: Request, body_role: str, body_dept: str):
     return body_role, body_dept
 
 
+def _require_rbac_identity(role: str, dept: str):
+    """RBAC 开启时的身份强校验（fail-closed）：空/未知角色拒绝；按部门收窄的角色必须带部门"""
+    if not RBAC_ENABLED:
+        return
+    r = (role or '').strip().lower()
+    if not r or r not in security.ROLE_DEFS:
+        raise HTTPException(status_code=403, detail='RBAC 开启时必须提供有效角色（role）')
+    if security.ROLE_DEFS[r].get('dept_scope') == 'dept' and not (dept or '').strip():
+        raise HTTPException(status_code=403, detail=f'角色 {r} 必须提供部门（dept）')
+
+
 _last_purge_ts = 0.0
 
 
@@ -398,15 +409,24 @@ def _multi_agent_review(question: str, result: dict) -> dict:
 
 
 def _persist_job(job: dict, status: str, started=None, finished=None, result=None, error=None):
-    """任务落 state_store（含 role/dept/kind/request_id/log_id 元数据）"""
-    state_store.save_job(
+    """任务落 state_store（含 role/dept/kind/request_id/log_id 元数据）
+
+    MySQL worker 领取任务时带 worker_id + lease_token，落库走 Fencing 条件更新；
+    若租约已被回收/被新 worker 接管，旧 worker 的迟到写入会被拒绝（返回 False）并记审计日志。
+    """
+    written = state_store.save_job(
         job['job_id'], job.get('session_id') or '', job.get('question') or '', status,
         created=job.get('created'),
         started=started if started is not None else job.get('started'),
         finished=finished, result=result, error=error,
         role=job.get('role') or None, dept=job.get('dept') or None,
         kind=job.get('kind') or None, request_id=job.get('request_id') or None,
-        log_id=job.get('log_id'))
+        log_id=job.get('log_id'),
+        worker_id=job.get('worker_id'), lease_token=job.get('lease_token'))
+    if written is False:
+        _log('WARNING', 'job_fenced_stale_write', job=job['job_id'], status=status,
+             worker=job.get('worker_id') or '')
+    return written
 
 
 def _execute_job(job: dict):
@@ -427,7 +447,8 @@ def _execute_job(job: dict):
         if job.get('kind') == 'agent':
             # 合同审查 Agent：有界多步工具编排（定位合同 → 拉数据 → 规则体检 → 制度取证 → 报告）
             out = _run_pooled(contract_agent.run_review,
-                              job['question'], use_llm=(os.getenv('CHATBI_AGENT_LLM', '0') == '1'))
+                              job['question'], use_llm=(os.getenv('CHATBI_AGENT_LLM', '0') == '1'),
+                              role=job.get('role') or '', dept=job.get('dept') or '')
             result = {
                 'answer': security.sanitize_output(out.get('answer', '')),
                 'source': out.get('source', '合同审查Agent'),
@@ -443,10 +464,12 @@ def _execute_job(job: dict):
                 },
             }
         else:
+            # RBAC 角色/部门随状态传入：validate/run_sql 在执行前就收窄 SQL，检查点只落隔离后的结果
             out = _run_pooled(app_graph.invoke,
-                              {'question': job['question']},
+                              {'question': job['question'],
+                               'role': job.get('role') or '', 'dept': job.get('dept') or ''},
                               {'configurable': {'thread_id': sid}})
-            out = _with_row_scope(out, job)      # RBAC 部门级隔离（关闭时原样返回）
+            out = _with_row_scope(out, job)      # 兜底：图内已收窄时为幂等 no-op（关闭 RBAC 原样返回）
             intent = out.get('intent', '')
             # 指标近似统计（不侵入 graph.py）：走 LLM 的三条路各计 1 次调用；SQL 校验未通过计一次拒绝
             if intent in ('sql', 'rag', 'chat'):
@@ -576,10 +599,11 @@ def _mysql_worker_loop(worker_id: str, stop_event: threading.Event):
         hb_interval = max(0.2, min(30.0, lease / 3.0))
 
         def _heartbeat_loop(_job_id=job_id, _wid=worker_id, _lease=lease,
-                            _interval=hb_interval, _stop=stop_hb):
+                            _interval=hb_interval, _stop=stop_hb,
+                            _token=job.get('lease_token')):
             while not _stop.wait(_interval):
                 try:
-                    state_store.heartbeat_job(_job_id, _wid, _lease)
+                    state_store.heartbeat_job(_job_id, _wid, _lease, lease_token=_token)
                 except Exception as he:
                     _log('ERROR', 'job_heartbeat_failed', job=_job_id,
                          worker=_wid, err=str(he)[:200])
@@ -744,6 +768,7 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
 def submit_chat(req: ChatRequest, request: Request):
     _check_token(request)
     role, dept = _identity_role_dept(request, req.role, req.dept)
+    _require_rbac_identity(role, dept)
     return _enqueue(req.question, req.session_id, request, kind='chat', role=role, dept=dept)
 
 
@@ -752,6 +777,7 @@ def submit_agent_review(req: ChatRequest, request: Request):
     # 合同审查 Agent 入口：复用同一任务队列/限流/轮询，worker 里按 kind 分发
     _check_token(request)
     role, dept = _identity_role_dept(request, req.role, req.dept)
+    _require_rbac_identity(role, dept)
     return _enqueue(req.question, req.session_id, request, kind='agent', role=role, dept=dept)
 
 
@@ -1022,9 +1048,18 @@ def metrics(request: Request):
 
 
 def _extract_where_cond(sql: str) -> str:
-    """从 apply_row_scope 改写后的单表 SELECT 中取出 WHERE 条件（无 WHERE 返回空串）"""
-    m = re.search(r'\bwhere\b\s*(.+)$', sql or '', re.I | re.S)
-    return m.group(1).strip().rstrip(';').strip() if m else ''
+    """从 apply_row_scope 改写后的单表 SELECT 中取出 WHERE 条件（AST 解析，无 WHERE 返回空串）
+
+    不再用正则切 WHERE：与 query_rows 一样，改写与取条件都基于同一棵 sqlglot AST，避免解析器差异。
+    """
+    try:
+        import sqlglot
+        from sqlglot import exp
+        ast = sqlglot.parse_one(sql or '', read='mysql')
+        where = ast.args.get('where') if isinstance(ast, exp.Select) else None
+        return where.this.sql(dialect='mysql') if where is not None else ''
+    except Exception:
+        return ''
 
 
 def _where_clause(*conds) -> str:
@@ -1063,6 +1098,7 @@ def table_sample(request: Request, table: str, limit: int = 10, offset: int = 0,
     """
     _check_token(request)
     role, dept = _identity_role_dept(request, role, dept)
+    _require_rbac_identity(role, dept)
     from graph import SAFE_TABLES
     if table not in SAFE_TABLES:
         raise HTTPException(status_code=400, detail=f'表名不在白名单：{table}')
@@ -1113,38 +1149,47 @@ def table_sample(request: Request, table: str, limit: int = 10, offset: int = 0,
 
 
 def _rows_sql_from(sql: str):
-    """把执行过的聚合 SQL 还原成「本次查询命中的明细行」SQL。
+    """把执行过的 SQL 还原成「本次查询命中的明细行」查询（同一棵 AST 上改写，不再正则切片）。
 
-    只支持单表 + WHERE（常见情形）：SELECT ... FROM t WHERE cond → SELECT * FROM t WHERE cond。
-    含 JOIN / GROUP BY / 窗口函数等复杂查询返回 None，由前端回退到整表样本。
+    只支持单表 SELECT（无 JOIN / GROUP BY / HAVING / 窗口函数）：返回 (table, alias, where_sql, ast)；
+    含 JOIN 等复杂查询返回 None，由前端回退到整表样本。表名/条件全部来自已解析的 AST，
+    不做二次字符串切片，避免「校验用 AST、执行用正则」的解析器差异。
     """
-    import re as _re
-    s = (sql or '').strip().rstrip(';')
-    low = s.lower()
-    if not low.startswith('select') or ' join ' in low or ' group ' in low or ' over(' in low.replace(' ', ''):
+    from sqlglot import exp
+    try:
+        ast = security._parse_single_query(sql)   # 单条只读查询（fail-closed）
+    except PermissionError:
+        raise
+    if not isinstance(ast, exp.Select):
         return None
-    m = _re.search(r'\bfrom\s+([a-zA-Z_][a-zA-Z0-9_]*)', s, _re.I)
-    if not m:
+    if ast.args.get('joins') or ast.args.get('group') or ast.args.get('having'):
         return None
-    table = m.group(1)
-    rest = s[m.end():]
-    wm = _re.search(r'\bwhere\b', rest, _re.I)
-    cond = ''
-    if wm:
-        cond = rest[wm.end():]
-        # 去掉尾部 ORDER BY / LIMIT / GROUP BY 等
-        cond = _re.split(r'\b(order\s+by|limit|group\s+by|having)\b', cond, flags=_re.I)[0].strip()
-    # 去掉表名限定（t.col → col），明细行查询不需要限定
-    cond = _re.sub(rf'\b{_re.escape(table)}\.\s*', '', cond)
-    return table, cond
+    if any(isinstance(n, exp.Window) for n in ast.walk()):
+        return None
+    from_ = ast.args.get('from_')
+    if not isinstance(from_, exp.From) or not isinstance(from_.this, exp.Table):
+        return None
+    tbl = from_.this
+    if tbl.db or tbl.catalog:
+        return None
+    table = str(tbl.name or '').strip()
+    if not table:
+        return None
+    alias_sql = ''
+    alias = tbl.args.get('alias')
+    if alias is not None and alias.name:
+        alias_sql = f' AS `{alias.name}`'
+    where = ast.args.get('where')
+    cond_sql = where.this.sql(dialect='mysql') if where is not None else ''
+    return table, alias_sql, cond_sql
 
 
 @app.get('/api/query_rows')
 def query_rows(request: Request, sql: str, limit: int = 50, role: str = '', dept: str = ''):
     """本次查询命中行：把答案所用 SQL 的 WHERE 条件还原成明细行，让人看到「答案用到的到底是哪几行」。
 
-    安全：原 SQL 过白名单校验；仅允许单表 SELECT；只读；行数上限 50。
-    RBAC 开启时按 role/dept 强制表级权限 + 部门行级范围（认证开启时身份取自令牌/反代头）。
+    安全：原 SQL 过白名单校验 + 单条只读 AST；仅允许单表 SELECT；只读；行数上限 50。
+    RBAC 开启时按 role/dept 强制表级权限 + 部门行级范围（dept 用 %s 参数化绑定，不拼进 SQL）。
     """
     _check_token(request)
     role, dept = _identity_role_dept(request, role, dept)
@@ -1159,42 +1204,45 @@ def query_rows(request: Request, sql: str, limit: int = 50, role: str = '', dept
     why = check_sql_whitelist(sql)
     if why != 'ok':
         raise HTTPException(status_code=400, detail=why)
+    _require_rbac_identity(role, dept)
     if RBAC_ENABLED:
-        if not role:
-            raise HTTPException(status_code=403, detail='RBAC 开启时必须提供角色（role）')
-        if role not in security.ROLE_DEFS:
-            raise HTTPException(status_code=403, detail=f'未知角色：{role}')
         try:
-            sql = security.apply_row_scope(sql, role, dept or None)
+            security.assert_table_access(sql, role)   # 表级越权/跨库/未知角色 → 403
         except PermissionError as e:
             raise HTTPException(status_code=403, detail=str(e))
-    parsed = _rows_sql_from(sql)
+    try:
+        parsed = _rows_sql_from(sql)   # 校验与改写用同一棵 AST
+    except PermissionError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     if not parsed:
         return {'fallback': True, 'table': '', 'matched': 0, 'columns': [], 'rows': [], 'limit': limit}
-    table, cond = parsed
-    if table not in SAFE_TABLES:
+    table, alias_sql, cond_sql = parsed
+    if table.lower() not in {t.lower() for t in SAFE_TABLES}:
         raise HTTPException(status_code=400, detail=f'表名不在白名单：{table}')
-    forced_dept = ''
+    params: list = []
+    dept_cond = ''
     if RBAC_ENABLED:
         if not security.can_access_table(table, role):
             raise HTTPException(status_code=403, detail=f'角色 {role} 无权访问表：{table}')
-        # 部门行级强制：即使原 SQL 自带 dept 条件（如 WHERE dept='其他部门'）也必须叠加本部门范围，
-        # 防止用显式 dept 条件绕过 apply_row_scope 的注入
+        # 部门行级强制：即使原 SQL 自带 dept 条件（如 WHERE dept='其他部门'）也叠加本部门范围；
+        # 部门值走参数化绑定（%s），引号/反斜杠/通配符/注释符都不会改变 SQL 语义
         role_def = security.ROLE_DEFS.get(role) or {}
-        dept_col = security.TABLE_DEPT_COLUMNS.get(table)
+        dept_col = security.TABLE_DEPT_COLUMNS.get(table.lower())
         if role_def.get('dept_scope') == 'dept' and dept and dept_col:
-            safe_dept = str(dept).replace("'", "''")
-            forced_dept = f"{dept_col} = '{safe_dept}'"
-    cond = ' AND '.join(f'({c})' for c in (cond, forced_dept) if c)
+            dept_cond = f'`{dept_col}` = %s'
+            params.append(dept)
+    conds = [f'({c})' for c in (cond_sql, dept_cond) if c]
+    where_sql = (' WHERE ' + ' AND '.join(conds)) if conds else ''
+    scope = f'{alias_sql}{where_sql}'
     limit = max(1, min(int(limit or 50), 50))
-    scope = f' WHERE {cond}' if cond else ''
     try:
         conn = pymysql.connect(**DB)
         try:
             with conn.cursor() as cur:
-                cur.execute(f'SELECT COUNT(*) FROM {table}{scope}')
+                cur.execute(f'SELECT COUNT(*) FROM `{table}`{scope}', tuple(params))
                 matched = int(cur.fetchone()[0])
-                cur.execute(f'SELECT * FROM {table}{scope} LIMIT %s', (limit,))
+                cur.execute(f'SELECT * FROM `{table}`{scope} LIMIT %s',
+                            tuple(params) + (limit,))
                 columns = [d[0] for d in (cur.description or [])]
                 rows = cur.fetchall()
         finally:
@@ -1204,7 +1252,7 @@ def query_rows(request: Request, sql: str, limit: int = 50, role: str = '', dept
         raise HTTPException(status_code=500, detail='命中行查询失败')
     rows = [[v if isinstance(v, (int, float)) or v is None else str(v) for v in r] for r in rows]
     _log('INFO', 'query_rows', table=table, matched=matched, rows=len(rows), role=role, dept=dept)
-    return {'fallback': False, 'table': table, 'where': cond, 'matched': matched,
+    return {'fallback': False, 'table': table, 'where': where_sql.strip(), 'matched': matched,
             'columns': columns, 'rows': rows, 'limit': limit}
 
 

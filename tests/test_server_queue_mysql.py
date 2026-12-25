@@ -77,7 +77,7 @@ class _MemStore:
 
     def save_job(self, job_id, session_id, question, status, created=None, started=None,
                  finished=None, result=None, error=None, role=None, dept=None,
-                 kind=None, request_id=None, log_id=None):
+                 kind=None, request_id=None, log_id=None, worker_id=None, lease_token=None):
         row = dict(self.jobs.get(job_id) or {})
         row.update({'job_id': job_id, 'session_id': session_id, 'question': question,
                     'status': status,
@@ -93,6 +93,7 @@ class _MemStore:
         if status in ('done', 'error'):
             row.pop('worker_id', None)
             row.pop('lease_until', None)
+            row.pop('lease_token', None)
         self.jobs[job_id] = row
 
     def get_job(self, job_id):
@@ -129,11 +130,12 @@ class _MemStore:
         job = dict(job)
         job['status'] = 'running'
         job['worker_id'] = worker_id
+        job['lease_token'] = f'tok-{worker_id}-{job["job_id"]}'
         self.jobs[job['job_id']] = {**self.jobs.get(job['job_id'], {}), **job}
         return job
 
-    def heartbeat_job(self, job_id, worker_id, lease_seconds=120):
-        self.heartbeats.append((job_id, worker_id, lease_seconds))
+    def heartbeat_job(self, job_id, worker_id, lease_seconds=120, lease_token=None):
+        self.heartbeats.append((job_id, worker_id, lease_seconds, lease_token))
         return True
 
     def save_audit(self, record):
@@ -362,7 +364,7 @@ def test_mysql_job_metadata_save_get_claim(monkeypatch):
     meta_row = ('j1', 's1', 'q', 'done', 1.0, 2.0, 3.0, '{"answer": "ok"}', None,
                 'finance', '工程部', 'chat', 'req-1', 7)
     claimed_row = ('j2', 's2', 'q2', 'running', 1.0, now, None, None, None, 'w1', now + 60,
-                   'admin', '采购部', 'agent', 'req-2', 8)
+                   'tok-w1', 'admin', '采购部', 'agent', 'req-2', 8)
     conn = _use_fake_mysql(monkeypatch, responses=[
         ('INSERT INTO jobs', {'rowcount': 1}),
         ('SELECT job_id,session_id', {'row': meta_row}),
@@ -391,6 +393,7 @@ def test_mysql_job_metadata_save_get_claim(monkeypatch):
     assert 'FOR UPDATE SKIP LOCKED' in conn.executed[2][0]
     assert claimed['job_id'] == 'j2' and claimed['status'] == 'running'
     assert claimed['worker_id'] == 'w1' and claimed['lease_until'] == now + 60
+    assert claimed['lease_token'] == 'tok-w1'
     assert (claimed['role'], claimed['dept'], claimed['kind'],
             claimed['request_id'], claimed['log_id']) == ('admin', '采购部', 'agent', 'req-2', 8)
     assert conn.closed

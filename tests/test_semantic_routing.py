@@ -91,3 +91,26 @@ def test_change_amount_question_requires_sum(monkeypatch):
     r = graph.validate_sql({'question': '滨海应急指挥平台项目变更后合同金额合计是多少？',
                             'sql': _CHANGE_SQL})
     assert r['validation'] == 'ok'
+
+
+# ---------------- G1 P0-5：每轮入口必须重置上一轮瞬态字段 ----------------
+
+def test_classify_resets_previous_turn_transient_fields(monkeypatch):
+    # 检查点跨轮持久化：上一轮残留的 entity_missing/retry_count/sql_rows 等必须在本轮入口清零
+    stale = {
+        'question': '2026年8月资产总额是多少？', 'intent': 'sql', 'answer': '旧答案', 'source': '旧来源',
+        'sql': 'SELECT 1', 'validation': '旧校验错误', 'retry_count': 3,
+        'entity_missing': '不存在的公司', 'metric_missing': '不存在的指标',
+        'sources': [{'text': '旧语料'}], 'sql_rows': [[1]], 'sql_columns': ['x'], 'sql_row_count': 1,
+        'slots': {},
+    }
+    monkeypatch.setattr(graph, '_classify_impl', lambda st: {'intent': 'sql', 'slots': {}})
+    out = graph.classify(stale)
+    assert out['entity_missing'] == '' and out['metric_missing'] == ''
+    assert out['retry_count'] == 0
+    assert out['validation'] == '' and out['sql'] == ''
+    assert out['sources'] == [] and out['sql_rows'] == [] and out['sql_columns'] == []
+    assert out['sql_row_count'] == 0
+    # 上一轮 entity_missing 不再把本轮合法 SQL 问题锁死在 clarify
+    merged = {**stale, **out}
+    assert graph.route_after_classify(merged) == 'sql'

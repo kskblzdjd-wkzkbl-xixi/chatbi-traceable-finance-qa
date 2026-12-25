@@ -214,6 +214,60 @@ def test_mysql_tx_retry_is_bounded(fake_mysql, monkeypatch):
     assert all(c.closed for c in fake_mysql)
 
 
+def test_mysql_tx_commit_lost_does_not_replay_non_idempotent_write(fake_mysql, monkeypatch):
+    # 提交阶段断连（2013）：结果未知（可能已落盘），非幂等写严禁重放，避免重复入库
+    real_new = state_store._new_mysql_conn
+
+    def new_conn():
+        raw = real_new()
+
+        def _commit_lost():
+            raise pymysql.err.OperationalError(2013, 'Lost connection during query')
+
+        raw.commit = _commit_lost
+        return raw
+
+    monkeypatch.setattr(state_store, '_new_mysql_conn', new_conn)
+    with pytest.raises(pymysql.err.OperationalError):
+        state_store.log_query('j1', 's1', 'q')
+    assert len(fake_mysql) == 1          # 不重放、不新建连接
+    assert fake_mysql[0].closed is True  # 断连连接被销毁
+    assert fake_mysql[0].rollbacks == 1
+
+
+def test_mysql_non_connection_operational_error_not_retried(fake_mysql, monkeypatch):
+    # 1205 锁等待属于服务端资源错误，不是断连：不重试、不销毁健康连接
+    real_new = state_store._new_mysql_conn
+
+    def new_conn():
+        raw = real_new()
+        raw.fail_execute = pymysql.err.OperationalError(1205, 'Lock wait timeout exceeded')
+        return raw
+
+    monkeypatch.setattr(state_store, '_new_mysql_conn', new_conn)
+    with pytest.raises(pymysql.err.OperationalError):
+        state_store.log_query('j1', 's1', 'q')
+    assert len(fake_mysql) == 1
+    assert fake_mysql[0].rollbacks == 1
+    assert fake_mysql[0].closed is False
+
+
+def test_mysql_base_exception_rolls_back_before_returning_conn(fake_mysql, monkeypatch):
+    # BaseException（线程取消/KeyboardInterrupt）也要先回滚，不能把脏事务随连接归还复用
+    real_new = state_store._new_mysql_conn
+
+    def new_conn():
+        raw = real_new()
+        raw.fail_execute = KeyboardInterrupt()
+        return raw
+
+    monkeypatch.setattr(state_store, '_new_mysql_conn', new_conn)
+    with pytest.raises(KeyboardInterrupt):
+        state_store.log_query('j1', 's1', 'q')
+    assert len(fake_mysql) == 1
+    assert fake_mysql[0].rollbacks == 1
+
+
 def test_mysql_tx_rolls_back_and_reuses_conn_on_generic_error(fake_mysql, monkeypatch):
     real_new = state_store._new_mysql_conn
 

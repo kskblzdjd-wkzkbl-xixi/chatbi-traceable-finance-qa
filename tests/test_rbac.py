@@ -135,3 +135,96 @@ def test_server_rbac_forbidden_table_marks_job_error(monkeypatch):
         j = _wait_job(client, job_id)
     assert j['status'] == 'error'
     assert '无权访问' in j['error']
+
+
+# ---------------- A2 审计整改：RBAC fail-closed（空 role / 空 dept / 合同 Agent 越权 / 执行前收窄） ----------------
+
+def test_server_rbac_enabled_rejects_empty_role_and_empty_dept(monkeypatch):
+    # RBAC 开启：空角色、未知角色、finance 不带部门一律 403（不再 fail-open 跳过隔离）
+    monkeypatch.setattr(server, 'RBAC_ENABLED', True)
+    with TestClient(server.app) as client:
+        assert client.post('/api/chat', json={'question': '你好', 'session_id': 'a2-norole'}).status_code == 403
+        assert client.post('/api/chat', json={'question': '你好', 'session_id': 'a2-guest',
+                                              'role': 'guest'}).status_code == 403
+        assert client.post('/api/chat', json={'question': '你好', 'session_id': 'a2-nodept',
+                                              'role': 'finance'}).status_code == 403
+        # 合同审查 Agent 入口同一套校验
+        assert client.post('/api/agent/review',
+                           json={'question': '审查 HT-2026-001', 'session_id': 'a2-agent-norole'}).status_code == 403
+        assert client.post('/api/agent/review',
+                           json={'question': '审查 HT-2026-001', 'session_id': 'a2-agent-nodept',
+                                 'role': 'finance'}).status_code == 403
+
+
+def test_agent_review_respects_dept_scope(monkeypatch):
+    import contract_agent
+    rows = [
+        {'contract_no': 'HT-2026-001', 'project_name': '工程部项目', 'contract_name': '工程合同',
+         'dept': '工程部'},
+        {'contract_no': 'HT-2026-002', 'project_name': '采购部项目', 'contract_name': '采购合同',
+         'dept': '采购部'},
+    ]
+    monkeypatch.setattr(contract_agent, '_q', lambda sql, args=(): rows)
+    # finance + 工程部：跨部门合同编号查不到，只能定位本部门合同
+    assert contract_agent.resolve_targets('审查 HT-2026-002', role='finance', dept='工程部') == []
+    got = contract_agent.resolve_targets('审查 HT-2026-001', role='finance', dept='工程部')
+    assert [r['contract_no'] for r in got] == ['HT-2026-001']
+    # admin 不受部门限制
+    assert len(contract_agent.resolve_targets('审查 HT-2026-002', role='admin', dept='工程部')) == 1
+
+
+def test_agent_review_no_target_does_not_leak_other_dept_projects(monkeypatch):
+    import contract_agent
+    rows = [
+        {'contract_no': 'HT-2026-001', 'project_name': '工程部项目', 'contract_name': '工程合同',
+         'dept': '工程部'},
+        {'contract_no': 'HT-2026-002', 'project_name': '采购部项目', 'contract_name': '采购合同',
+         'dept': '采购部'},
+    ]
+    monkeypatch.setattr(contract_agent, '_q', lambda sql, args=(): rows)
+    out = contract_agent.run_review('审查不存在的合同', role='finance', dept='工程部')
+    assert '工程部项目' in out['answer']
+    assert '采购部项目' not in out['answer']    # 不枚举全公司项目名
+
+
+def test_apply_row_scope_is_idempotent():
+    sql = 'SELECT SUM(paid_amount) FROM payment_tb'
+    once = security.apply_row_scope(sql, 'finance', '工程部')
+    twice = security.apply_row_scope(once, 'finance', '工程部')
+    assert twice == once          # 已注入过同部门条件不再重复追加
+
+
+def test_graph_run_sql_scopes_before_execution(monkeypatch):
+    import graph
+    import settings as st
+
+    executed = []
+
+    class _Cur:
+        description = [('total',)]
+
+        def execute(self, sql, *a, **kw):
+            executed.append(sql)
+
+        def fetchall(self):
+            return [(1500000,)]
+
+    from contextlib import contextmanager
+
+    @contextmanager
+    def fake_cursor():
+        yield None, _Cur()
+
+    monkeypatch.setattr(graph, '_db_cursor', fake_cursor)
+    monkeypatch.setattr(st, 'RBAC_ENABLED', True)
+    graph._SQL_CACHE.clear()
+    out = graph.run_sql({'sql': 'SELECT SUM(paid_amount) FROM payment_tb',
+                         'question': '付款合计', 'role': 'finance', 'dept': '工程部'})
+    assert executed and all("payment_tb.dept = '工程部'" in s for s in executed if 'SELECT' in s)
+    assert out['source'].startswith('SQL查询')
+    # auditor 查 fin_report_tb：执行前就被拒绝，不落任何查询
+    executed.clear()
+    out2 = graph.run_sql({'sql': "SELECT ytd_amount FROM fin_report_tb WHERE report_month='202608'",
+                          'question': '8月资产总额', 'role': 'auditor'})
+    assert out2['source'] == 'SQL-FAIL' and '无权访问' in out2['answer']
+    assert not [s for s in executed if 'fin_report_tb' in s]

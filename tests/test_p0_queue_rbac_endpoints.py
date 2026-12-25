@@ -184,6 +184,7 @@ def test_mysql_enqueue_atomic_ok_inserts_job_and_log_in_one_tx(monkeypatch):
         ("SELECT COUNT(*) FROM jobs WHERE status='queued'", {'row': (0,)}),
         ('INSERT INTO query_log', {'lastrowid': 7}),
         ('INSERT INTO jobs', {'rowcount': 1}),
+        ('RELEASE_LOCK', {'row': (1,)}),
     ])
     res = state_store.enqueue_job_atomic(
         'j1', 's1', 'q', 1, created=1.0, role='finance', dept='工程部',
@@ -196,20 +197,22 @@ def test_mysql_enqueue_atomic_ok_inserts_job_and_log_in_one_tx(monkeypatch):
     insert_params = next(p for s, p in conn.executed if 'INSERT INTO jobs' in s)
     assert insert_params[0] == 'j1' and insert_params[3] == 'queued'
     assert ('finance', '工程部', 'chat', 'req-1', 7) == insert_params[5:10]
-    assert conn.commits == 1 and conn.rollbacks == 0 and conn.closed
+    # 业务提交 1 次 + RELEASE_LOCK 后显式提交 1 次（避免空事务随连接归还）
+    assert conn.commits == 2 and conn.rollbacks == 0 and conn.closed
 
 
 def test_mysql_enqueue_atomic_session_active_rejects_without_writes(monkeypatch):
     conn = _use_fake_mysql_store(monkeypatch, responses=[
         ('GET_LOCK', {'row': (1,)}),
         ('SELECT job_id FROM jobs WHERE session_id', {'row': ('j-old',)}),
+        ('RELEASE_LOCK', {'row': (1,)}),
     ])
     res = state_store.enqueue_job_atomic('j2', 's1', 'q', 10)
     assert res == {'status': 'session_active'}
     sqls = [s for s, _ in conn.executed]
     assert not any('INSERT INTO' in s for s in sqls)
     assert any('RELEASE_LOCK' in s for s in sqls)
-    assert conn.rollbacks == 1 and conn.commits == 0 and conn.closed
+    assert conn.rollbacks == 1 and conn.commits == 1 and conn.closed
 
 
 def test_mysql_enqueue_atomic_queue_full_rejects_without_writes(monkeypatch):
@@ -217,13 +220,14 @@ def test_mysql_enqueue_atomic_queue_full_rejects_without_writes(monkeypatch):
         ('GET_LOCK', {'row': (1,)}),
         ('SELECT job_id FROM jobs WHERE session_id', {'row': None}),
         ("SELECT COUNT(*) FROM jobs WHERE status='queued'", {'row': (1,)}),
+        ('RELEASE_LOCK', {'row': (1,)}),
     ])
     res = state_store.enqueue_job_atomic('j3', 's2', 'q', 1)
     assert res == {'status': 'queue_full', 'waiting': 1}
     sqls = [s for s, _ in conn.executed]
     assert not any('INSERT INTO' in s for s in sqls)
     assert any('RELEASE_LOCK' in s for s in sqls)
-    assert conn.rollbacks == 1 and conn.commits == 0 and conn.closed
+    assert conn.rollbacks == 1 and conn.commits == 1 and conn.closed
 
 
 def test_mysql_enqueue_atomic_lock_busy(monkeypatch):
@@ -303,7 +307,11 @@ class _EndpointCursor:
 
     def execute(self, sql, args=None):
         self.conn.executed.append((sql, args))
-        low = (sql or '').lower()
+        # 模拟数据库参数绑定：把 %s 占位符替换成实参，供 rows_for 判断部门过滤是否生效
+        bound = sql or ''
+        for a in (args or ()):
+            bound = bound.replace('%s', str(a), 1)
+        low = (bound or '').lower()
         self.description = None
         self._one = None
         self._all = None
@@ -311,10 +319,10 @@ class _EndpointCursor:
             self._all = [('paid_amount',), ('unpaid_amount',)]
             return
         if 'count(*)' in low:
-            self._one = (len(self.conn.rows_for(sql)),)
+            self._one = (len(self.conn.rows_for(bound)),)
             return
         self.description = [(c,) for c in ('contract_no', 'dept', 'paid_amount')]
-        self._all = self.conn.rows_for(sql)
+        self._all = self.conn.rows_for(bound)
 
     def fetchone(self):
         return self._one
@@ -479,8 +487,11 @@ def test_query_rows_rbac_finance_forced_dept_scope(monkeypatch):
             'role': 'finance', 'dept': '工程部'})
         assert r.status_code == 200, r.text
         assert r.json()['rows'] == [['HT-OWN', '工程部', 100]]
+        # 部门值走参数化绑定（%s），不拼进 SQL 文本
+        bound_args = [a for _, args in conn.executed for a in (args or ())]
+        assert any('工程部' in str(a) for a in bound_args)
         sqls = [s for s, _ in conn.executed]
-        assert any('工程部' in s for s in sqls)
+        assert all('工程部' not in s for s in sqls)
 
         # 显式写其他部门条件：必须叠加本部门范围，不能拿到其他部门行
         conn.executed.clear()
@@ -490,8 +501,8 @@ def test_query_rows_rbac_finance_forced_dept_scope(monkeypatch):
         assert r2.status_code == 200, r2.text
         body = r2.json()
         assert body['rows'] == [] and body['matched'] == 0
-        sqls2 = [s for s, _ in conn.executed]
-        assert sqls2 and all('工程部' in s for s in sqls2 if 'payment_tb' in s)
+        bound_args2 = [a for _, args in conn.executed for a in (args or ())]
+        assert any('工程部' in str(a) for a in bound_args2)
 
 
 def test_query_rows_rbac_admin_full_access(monkeypatch):
@@ -566,3 +577,35 @@ def test_health_skips_external_llm_by_default_or_without_key(monkeypatch):
         h2 = client.get('/api/health').json()
     assert h2['checks'] == {'mysql': 'ok', 'ollama': 'ok'}
     assert probed == []
+
+
+# ---------------- A3 审计整改：query_rows AST 改写 + dept 参数化绑定 ----------------
+
+def test_query_rows_dept_special_chars_are_parameterized(monkeypatch):
+    _clear_auth_env(monkeypatch)
+    monkeypatch.setattr(server, 'RBAC_ENABLED', True)
+    conn = _install_fake_endpoint_db(monkeypatch)
+    with TestClient(server.app) as client:
+        for dept in ["工程\\部", "工程'部", "工程%部", "工程部' OR '1'='1", "工程部--"]:
+            conn.executed.clear()
+            r = client.get('/api/query_rows', params={
+                'sql': 'SELECT SUM(paid_amount) FROM payment_tb',
+                'role': 'finance', 'dept': dept})
+            assert r.status_code == 200, (dept, r.text)
+            sqls = [s for s, _ in conn.executed]
+            args = [a for _, a in conn.executed for a in (a or ()) if isinstance(a, str)]
+            assert sqls and all('%s' in s for s in sqls)      # 部门条件走占位符
+            assert all(dept not in s for s in sqls)           # 特殊字符不拼进 SQL 文本
+            assert dept in args                               # 值只出现在绑定参数里
+
+
+def test_query_rows_rejects_union_and_comment_injection(monkeypatch):
+    _clear_auth_env(monkeypatch)
+    monkeypatch.setattr(server, 'RBAC_ENABLED', True)
+    _install_fake_endpoint_db(monkeypatch)
+    with TestClient(server.app) as client:
+        bad = ('SELECT SUM(paid_amount) FROM payment_tb '
+               'UNION SELECT SUM(paid_amount) FROM payment_tb')
+        assert client.get('/api/query_rows', params={'sql': bad, 'role': 'admin'}).status_code == 400
+        bad2 = "SELECT * FROM payment_tb WHERE dept='a' OR 1=1 -- "
+        assert client.get('/api/query_rows', params={'sql': bad2, 'role': 'admin'}).status_code == 400

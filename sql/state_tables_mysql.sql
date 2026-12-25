@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     error TEXT NULL,
     worker_id VARCHAR(128) NULL,
     lease_until DOUBLE NULL,
+    lease_token VARCHAR(64) NULL,
     role VARCHAR(32) NULL,
     dept VARCHAR(100) NULL,
     kind VARCHAR(32) NULL,

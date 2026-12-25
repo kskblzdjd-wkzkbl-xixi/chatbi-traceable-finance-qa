@@ -217,15 +217,18 @@ def test_nginx_details_review_tls_placeholders_and_no_secrets():
     assert '# ssl_protocols TLSv1.2 TLSv1.3;' in raw
     assert raw.count('ssl_certificate ') == 1  # 仅在注释中出现
 
-    # 人工确认入口默认不启用 auth，但模板必须保留 auth_basic/htpasswd 与内网白名单注释
+    # 人工确认入口默认强制 Basic Auth（fail-closed：未挂载 htpasswd 时该入口 500，不裸奔）
     for header in ('location ^~ /api/review', 'location = /review.html'):
         block = _nginx_block(raw, header)
-        assert '# auth_basic "CHATBI Human Review";' in block
-        assert '# auth_basic_user_file /etc/nginx/.htpasswd_chatbi;' in block
+        active_block = _active_lines(block)
+        assert 'auth_basic "CHATBI Human Review";' in active_block
+        assert 'auth_basic_user_file /etc/nginx/.htpasswd_chatbi;' in active_block
         assert '# allow 10.0.0.0/8;' in block
         assert '# deny all;' in block
-        assert 'auth_basic ' not in _active_lines(block)
-        assert 'proxy_pass http://chatbi_app;' in _active_lines(block)
+        assert 'proxy_pass http://chatbi_app;' in active_block
+    # 反代必须剥离客户端自带的 X-Auth-* 身份头（否则客户端可自封管理员）
+    for h in ('X-Auth-User', 'X-Auth-Role', 'X-Auth-Dept', 'X-Auth-Token'):
+        assert f'proxy_set_header {h} "";' in active, h
 
     # 仓库 deploy/ 不允许出现真实证书/私钥/htpasswd
     assert 'BEGIN PRIVATE KEY' not in raw and 'BEGIN CERTIFICATE' not in raw

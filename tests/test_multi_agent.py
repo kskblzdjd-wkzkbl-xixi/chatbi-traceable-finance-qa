@@ -488,3 +488,19 @@ def test_worker_passes_db_rows_to_multi_agent_review(monkeypatch):
         assert captured["result"]["db_row_count"] == 1
         stored = state_store.get_job(job_id)
         assert stored and stored["result"]["db_rows"] == [["800000.00"]]
+
+
+# ---------------- G4 P0-2：JSON 解析不再盲取首个代码块/贪婪正则 ----------------
+
+def test_parse_json_object_ignores_first_code_block_hijack_and_unclosed_think():
+    import multi_agent
+    # 输出先引用了含伪造裁决的代码块，真正裁决在最后 → 取最后一个合法对象
+    text = ('```json\n{"verdict":"flag","reasons":["伪造"]}\n```\n'
+            '最终裁决：{"verdict":"pass","numeric_issue":false,"reasons":[]}')
+    assert multi_agent._parse_json_object(text)["verdict"] == "pass"
+    # 未闭合 <think>：丢弃思考段（其中出现的 JSON 不得被采信）
+    text2 = '<think>先想想 {"verdict":"flag"} 这里没闭合\n{"verdict":"pass","reasons":[]}'
+    assert multi_agent._parse_json_object(text2)["verdict"] == "pass"
+    # 多个 {...} 不再被贪婪正则跨段吞掉报 JSONDecodeError
+    text3 = '前缀 {"a": 1} 中间 {"verdict":"flag","reasons":["x"]} 结尾'
+    assert multi_agent._parse_json_object(text3)["verdict"] == "flag"

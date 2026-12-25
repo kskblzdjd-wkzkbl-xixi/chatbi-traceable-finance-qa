@@ -12,6 +12,7 @@ import pymysql
 
 from settings import DB
 from approval_rules import OPERATING_LIMIT, resolve_approval
+import security
 
 _CONTRACT_NO_RE = re.compile(r'HT-\d{4}-\d{3}')
 
@@ -50,10 +51,28 @@ def _step(trace, tool, inp, out):
 
 # ---------------- 工具层（纯数据函数，可单测） ----------------
 
-def resolve_targets(question: str) -> list:
-    """定位要审查的合同：优先合同编号，其次项目名/合同名（支持省略「项目」后缀）"""
+def _is_dept_scoped(role: str, dept: str) -> bool:
+    """该角色是否按部门收窄（finance 且带 dept）"""
+    r = (role or '').strip().lower()
+    d = (dept or '').strip()
+    return bool(r and d and (security.ROLE_DEFS.get(r) or {}).get('dept_scope') == 'dept')
+
+
+def _dept_scoped_rows(rows: list, role: str, dept: str) -> list:
+    """RBAC 行级收窄：按部门收窄的角色只返回本部门合同（其他角色/未传部门原样返回）"""
+    if not _is_dept_scoped(role, dept):
+        return rows
+    d = (dept or '').strip()
+    return [x for x in rows if (x.get('dept') or '') == d]
+
+
+def resolve_targets(question: str, role: str = '', dept: str = '') -> list:
+    """定位要审查的合同：优先合同编号，其次项目名/合同名（支持省略「项目」后缀）
+
+    role/dept 为部门收窄角色时，只在本部门合同里定位（跨部门合同编号也查不到）。
+    """
     q = question or ''
-    rows = _q('SELECT * FROM contract_main_tb')
+    rows = _dept_scoped_rows(_q('SELECT * FROM contract_main_tb'), role, dept)
     m = _CONTRACT_NO_RE.search(q)
     if m:
         no = m.group(0).upper()
@@ -391,20 +410,29 @@ def _build_report(question, summaries, findings, overall, trace, llm_comment: st
     return '\n'.join(lines)
 
 
-def run_review(question: str, use_llm: bool = False) -> dict:
-    """合同审查 Agent 入口：返回 {answer, source, intent, sql, report, trace}"""
+def run_review(question: str, use_llm: bool = False, role: str = '', dept: str = '') -> dict:
+    """合同审查 Agent 入口：返回 {answer, source, intent, sql, report, trace}
+
+    role/dept：RBAC 部门收窄角色只审查本部门合同；找不到时不枚举全公司项目名。
+    """
     trace = []
     t0 = time.time()
     _step(trace, 'resolve_contract', question[:80], '...')
-    targets = resolve_targets(question)
+    targets = resolve_targets(question, role=role, dept=dept)
     trace[-1]['output'] = ', '.join(r.get('contract_no', '') for r in targets) or '未找到匹配合同'
     trace[-1]['ms'] = round((time.time() - t0) * 1000, 1)
 
     if not targets:
-        projects = [r['project_name'] for r in _q(
-            'SELECT DISTINCT project_name FROM contract_main_tb ORDER BY project_name')]
-        ans = ('未找到匹配的合同/项目。可审查的项目：' + ' / '.join(projects) +
-               '；也可以直接给出合同编号（如 HT-2026-001）。')
+        rows = _dept_scoped_rows(_q('SELECT DISTINCT project_name FROM contract_main_tb '
+                                    'ORDER BY project_name'), role, dept)
+        projects = ' / '.join(r['project_name'] for r in rows) or '无'
+        if _is_dept_scoped(role, dept):
+            # 部门收窄角色找不到时只列本部门项目，不枚举全公司项目名
+            ans = (f'未找到你所在部门（{dept}）可审查的合同。本部门项目：' + projects +
+                   '；也可以直接给出本部门合同编号（如 HT-2026-001）。')
+        else:
+            ans = ('未找到匹配的合同/项目。可审查的项目：' + projects +
+                   '；也可以直接给出合同编号（如 HT-2026-001）。')
         return {'answer': ans, 'source': '合同审查Agent', 'intent': 'agent', 'sql': '',
                 'report': {'risk_level': '未找到', 'contracts': [], 'findings': [], 'sources': []},
                 'trace': trace}

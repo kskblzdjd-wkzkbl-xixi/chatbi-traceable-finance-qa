@@ -294,8 +294,9 @@ def _coverage_boost(q_low: str, table: str) -> float:
 
 def _score(q_low: str, name: str, doc: dict) -> float:
     s = 0.0
-    if name in q_low:
-        s += 8                       # 问题里直接点了表名
+    # 词边界匹配：问题里直接点了表名才加分（contract_party_tb 不能命中 party_tb）
+    if re.search(rf'(?<![a-z0-9_]){re.escape(name)}(?![a-z0-9_])', q_low):
+        s += 8
     w = 4 if name in _SUBTABLES else 3
     strong_hit = any(kw in q_low for kw in doc.get('strong', []))
     s += sum(w for kw in doc.get('strong', []) if kw in q_low)
@@ -337,6 +338,14 @@ def select_tables(question: str, top_k: int = 3) -> list[str]:
     return _with_parent(weak_hits) if weak_hits else _DEFAULT_TABLES[:top_k]
 
 
+def allowed_tables(question: str) -> set[str]:
+    """SQL 选表校验的允许集合：候选表 + 主表带出的子表（JOIN 变更/验收/付款阶段等子表属正常口径）"""
+    allowed = set(select_tables(question))
+    if 'contract_main_tb' in allowed:
+        allowed |= set(_SUBTABLES)
+    return allowed
+
+
 def routing_evidence(question: str) -> dict:
     """结构化路由证据：强表命中 / 字段中文名命中 / 业务事件命中。
 
@@ -366,9 +375,13 @@ def tables_block(tables: list[str]) -> str:
 
 
 def used_tables(sql: str) -> set[str]:
-    """从 SQL 里提取实际用到的表（按 _tb 后缀匹配）"""
-    import re
-    return set(re.findall(r'\b([a-z_][a-z0-9_]*_tb)\b', (sql or '').lower()))
+    """从 SQL 里提取实际用到的真实表（AST 解析，跳过 CTE 名与字面量；解析失败回退词边界正则）"""
+    try:
+        import security
+        return {t.lower() for t in security.referenced_tables(sql or '')}
+    except Exception:
+        return set(re.findall(r'(?<![a-z0-9_])([a-z_][a-z0-9_]*_tb)(?![a-z0-9_])',
+                              (sql or '').lower()))
 
 
 # ---- 覆盖范围：哪张表覆盖哪些业务值（数据字典核心，替代 prompt 里的散文和代码里的硬编码）----

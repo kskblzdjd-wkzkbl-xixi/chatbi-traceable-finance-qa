@@ -118,3 +118,79 @@ def test_ast_allows_existing_fewshot_examples():
     import graph
     for ex in graph.sql_examples:
         assert check_sql_whitelist(ex['a']) == 'ok', ex['a']
+
+
+# ---------------- A5 审计整改：作用域隔离 / 全 AST 递归 / 单遍词法 / 列别名不污染 ----------------
+
+def test_ast_scoped_cte_and_nested_bypasses_blocked():
+    bad = [
+        # 自引用非递归 CTE：CTE 名不得豁免同名真实表
+        'WITH secret_tb AS (SELECT * FROM secret_tb) SELECT * FROM secret_tb',
+        # 子查询内声明的 CTE 不得豁免外层同名真实表
+        ('SELECT * FROM (WITH secret_tb AS (SELECT 1 AS x FROM contract_tb) '
+         'SELECT * FROM secret_tb) AS t JOIN secret_tb ON 1=1'),
+        # 嵌套子查询里的 UNION / SELECT INTO / 锁子句
+        ('SELECT * FROM contract_tb WHERE contract_no IN '
+         '(SELECT contract_no FROM payment_tb UNION SELECT contract_no FROM contract_tb)'),
+        'SELECT * FROM (SELECT * INTO @x FROM contract_tb) AS t',
+        'SELECT * FROM (SELECT * FROM contract_tb FOR UPDATE) AS t',
+        # 混合引号 + 注释：单遍词法扫描下注释仍被识别（两趟正则会把注释藏进「字面量」）
+        'SELECT "a\'b" FROM contract_tb /* hidden */',
+        'SELECT "a\'b" FROM contract_tb -- tail',
+        # 列别名不得污染物理列白名单（WHERE 里引用 password 不能借 AS password 豁免）
+        "SELECT tax_amount AS password FROM contract_tb WHERE password='x'",
+    ]
+    for sql in bad:
+        assert check_sql_whitelist(sql) != 'ok', sql
+
+
+def test_relax_eq_filters_ast_only_entity_columns_and_escapes_wildcards():
+    import graph
+    sql = ("SELECT * FROM payment_tb WHERE project_name='a%b_c' "
+           "AND dept='采购部' AND contract_no!='HT-1'")
+    out = graph._relax_eq_filters(sql)
+    assert 'project_name LIKE' in out                 # 实体名称列：放宽为 LIKE
+    assert '\\%' in out and '\\_' in out               # 通配符已转义
+    assert "dept = '采购部'" in out                    # 非实体名称列不放宽
+    assert "contract_no <> 'HT-1'" in out              # 复合比较符不被误改
+    # 解析失败的 SQL 原样返回，不抛异常
+    assert graph._relax_eq_filters('SELECT ???') == 'SELECT ???'
+
+
+# ---------------- A6 审计整改：表名/列白名单漂移 ----------------
+
+def test_used_tables_ast_word_boundary_and_subset_check():
+    import graph
+    import schema_index
+    # AST 取表名：contract_party_tb 不能命中 party_tb
+    used = schema_index.used_tables('SELECT * FROM contract_party_tb')
+    assert used == {'contract_party_tb'} and 'party_tb' not in used
+    # contract_payment_tb 不能被当成 payment_tb 触发同构表换表
+    sql = 'SELECT SUM(amount) FROM contract_payment_tb'
+    assert graph._swap_paid_table(sql) == sql
+    # payment_allocation_tb.invoice_no 与 schema 保持一致：补进列白名单
+    assert 'invoice_no' in graph.SAFE_COLUMNS
+    assert check_sql_whitelist('SELECT invoice_no FROM payment_allocation_tb') == 'ok'
+    # 选表校验是子集而不是交集：公开问题里混入旧合成表要拒绝
+    r = graph.validate_sql({
+        'question': '2024 财年合同金额最高的授予机构是谁？',
+        'sql': ('SELECT a.awarding_agency_name FROM pub_contract_agency_year_tb AS a '
+                'JOIN contract_main_tb AS m ON 1=1')})
+    assert '选表超出检索层候选范围' in r['validation']
+
+
+# ---------------- Carbon P0-05 收尾：SELECT * 不再无条件放行 ----------------
+
+def test_select_star_rejected_when_table_has_column_outside_whitelist(monkeypatch):
+    import graph
+    import schema_index
+    fake_docs = dict(schema_index.TABLE_DOCS)
+    fake_docs['leak_tb'] = {'title': '含未授权列的表', 'columns': ['contract_no', 'secret_col']}
+    monkeypatch.setattr(schema_index, 'TABLE_DOCS', fake_docs)
+    monkeypatch.setattr(graph, 'SAFE_TABLES', graph.SAFE_TABLES | {'leak_tb'})
+    msg = check_sql_whitelist('SELECT * FROM leak_tb')
+    assert '禁止 SELECT *' in msg and 'secret_col' in msg
+    # 显式列出白名单列仍放行
+    assert check_sql_whitelist('SELECT contract_no FROM leak_tb') == 'ok'
+    # 现有业务表文档列全部在白名单内：SELECT * 行为不变
+    assert check_sql_whitelist('SELECT * FROM contract_tb') == 'ok'

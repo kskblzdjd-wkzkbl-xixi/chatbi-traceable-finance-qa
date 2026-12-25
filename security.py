@@ -179,6 +179,21 @@ def _check_table_access(ast, role: str) -> None:
         raise PermissionError(f'角色 {role} 无权访问: {", ".join(denied)}')
 
 
+def assert_table_access(sql: str, role: str):
+    """表级权限校验（单条只读 AST）：未知角色/越权表/跨库表抛 PermissionError，返回解析后的 AST"""
+    ast = _parse_single_query(sql)
+    _check_table_access(ast, role)
+    return ast
+
+
+def _table_qualifier(table: exp.Table) -> str:
+    """表引用在 SQL 里的限定名（有别名用别名，否则用表名）"""
+    alias = table.args.get('alias')
+    if alias is not None and getattr(alias, 'this', None) is not None:
+        return str(alias.this.name or '').lower()
+    return str(table.name or '').lower()
+
+
 def _dept_condition(table: exp.Table, dept_value: str, dept_col: str) -> exp.Expression:
     """构造带别名/表名限定的部门等值条件：p.dept = '当前部门'"""
     alias = table.args.get('alias')
@@ -190,6 +205,23 @@ def _dept_condition(table: exp.Table, dept_value: str, dept_col: str) -> exp.Exp
         qualifier = exp.to_identifier(table.name or '')
     col = exp.Column(this=exp.to_identifier(dept_col), table=qualifier)
     return exp.Paren(this=exp.EQ(this=col, expression=exp.Literal.string(str(dept_value))))
+
+
+def _has_same_dept_condition(where_node, qualifier: str, dept_col: str, dept_value: str) -> bool:
+    """该作用域的 WHERE 是否已存在同一个「限定列 = 当前部门」条件（保证 apply_row_scope 幂等）"""
+    if where_node is None:
+        return False
+    for eq in where_node.find_all(exp.EQ):
+        col, lit = eq.this, eq.expression
+        if not isinstance(col, exp.Column) or not isinstance(lit, exp.Literal):
+            continue
+        if str(col.name or '').lower() != dept_col.lower():
+            continue
+        if str(col.table or '').lower() not in ('', qualifier):
+            continue
+        if str(lit.this) == str(dept_value):
+            return True
+    return False
 
 
 def _apply_dept_scope(ast, dept_value: str) -> bool:
@@ -205,6 +237,7 @@ def _apply_dept_scope(ast, dept_value: str) -> bool:
             if isinstance(join, exp.Join) and join.this is not None:
                 sources.append(join.this)
         conds: list[exp.Expression] = []
+        where_existing = sel.args.get('where')
         for src in sources:
             if not isinstance(src, exp.Table) or _is_cte_reference(src):
                 continue
@@ -212,6 +245,10 @@ def _apply_dept_scope(ast, dept_value: str) -> bool:
                 continue
             dept_col = TABLE_DEPT_COLUMNS.get((src.name or '').lower())
             if not dept_col:
+                continue
+            # 幂等：同一作用域已注入过同部门条件就不再重复追加（避免二次调用叠加重复条件）
+            if where_existing is not None and _has_same_dept_condition(
+                    where_existing.this, _table_qualifier(src), dept_col, dept_value):
                 continue
             conds.append(_dept_condition(src, dept_value, dept_col))
         if not conds:

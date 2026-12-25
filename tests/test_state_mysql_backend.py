@@ -272,6 +272,64 @@ def test_mysql_tx_rolls_back_on_error(monkeypatch):
     assert conn.rollbacks == 1 and conn.commits == 0 and conn.closed
 
 
+# ---------------- A4 审计整改：Fencing Token + 释放锁异常不静默 ----------------
+
+def test_mysql_save_job_fencing_rejects_stale_worker(monkeypatch):
+    # 租约过期被回收/被新 worker 领取后，旧 worker 迟到回写：条件更新命中 0 行 → 丢弃并返回 False
+    conn = _use_fake_mysql(monkeypatch, responses=[('UPDATE jobs SET status=%s', {'rowcount': 0})])
+    ok = state_store.save_job('j1', 's1', 'q', 'done', finished=3.0, result={'answer': 'old'},
+                              worker_id='w-old', lease_token='tok-old')
+    assert ok is False
+    sql, params = conn.executed[-1]
+    assert "worker_id=%s AND lease_token=%s AND status='running'" in sql
+    assert params[-3:] == ('j1', 'w-old', 'tok-old')
+
+
+def test_mysql_save_job_fencing_accepts_current_worker(monkeypatch):
+    conn = _use_fake_mysql(monkeypatch, responses=[('UPDATE jobs SET status=%s', {'rowcount': 1})])
+    ok = state_store.save_job('j1', 's1', 'q', 'done', finished=3.0,
+                              worker_id='w-new', lease_token='tok-new')
+    assert ok is True
+
+
+def test_enqueue_atomic_release_lock_failure_invalidates_connection(monkeypatch):
+    class _Conn(_FakeConn):
+        def __init__(self):
+            super().__init__(responses=[
+                ('GET_LOCK', {'row': (1,)}),
+                ('SELECT job_id FROM jobs WHERE session_id', {'row': None}),
+                ("SELECT COUNT(*) FROM jobs WHERE status='queued'", {'row': (0,)}),
+                ('INSERT INTO query_log', {'lastrowid': 1}),
+                ('INSERT INTO jobs', {'rowcount': 1}),
+            ])
+            self.destroyed = False
+
+        def cursor(self):
+            cur = super().cursor()
+            orig = cur.execute
+
+            def execute(sql, params=None):
+                if 'RELEASE_LOCK' in sql:
+                    raise RuntimeError('lock release failed')
+                return orig(sql, params)
+
+            cur.execute = execute
+            return cur
+
+        def destroy(self):
+            self.destroyed = True
+
+    conn = _Conn()
+    monkeypatch.setattr(state_store, 'STATE_BACKEND', 'mysql')
+    monkeypatch.setattr(state_store, '_mysql_connect', lambda: conn)
+    monkeypatch.setattr(state_store, '_get_conn',
+                        lambda: (_ for _ in ()).throw(AssertionError('不应调用 SQLite')))
+    res = state_store.enqueue_job_atomic('j1', 's1', 'q', 1)
+    assert res['status'] == 'ok'
+    # 释放锁失败不能静默吞：销毁连接（不把可能持锁的坏连接归还线程本地缓存）
+    assert conn.destroyed is True
+
+
 # ---------------- SQLite 默认后端：租约队列真实往返 ----------------
 
 @pytest.fixture()

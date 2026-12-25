@@ -18,6 +18,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from settings import DB, OLLAMA_URL as OLLAMA, LLM_MODEL as MODEL, STATE_DB, RAG_TOP_K  # 配置统一来自 settings（.env 可覆盖）
 import settings  # LLM 适配层：按 settings.LLM_PROVIDER 切换 Ollama / OpenAI 兼容接口
 import schema_index   # schema 检索：生成 SQL 前把候选表缩到 top-k，降低选错表概率
+import security       # RBAC：执行前按 role/dept 做表级/行级收窄（不依赖 graph，无循环导入）
 SQL_BLOCK_KEYWORDS = ('insert','update','delete','drop','alter','truncate',
                       'create','grant','revoke','set','call')
 SAFE_TABLES = {'contract_tb','payment_tb','fin_report_tb',
@@ -69,6 +70,7 @@ SAFE_COLUMNS = {
     'plan_no', 'installment_no', 'due_date', 'portion_pct', 'planned_amount', 'amended_from_plan_no',
     'payment_no', 'plan_id', 'payment_date', 'payment_method', 'payer_party_id', 'payee_party_id',
     'voucher_no', 'external_ref', 'reversal_of_payment_no',
+    'invoice_no',   # payment_allocation_tb 有该列，补进白名单与 schema_index 保持一致（G6 P0-3）
     'receipt_no', 'receipt_date', 'receipt_method', 'reversal_of_receipt_no',
     'allocation_no', 'allocated_amount', 'allocation_date', 'difference_amount', 'reversal_of_allocation_no',
     'source_batch', 'source_dataset', 'source_file', 'source_row_no', 'source_row_hash',
@@ -93,7 +95,6 @@ def find_block_keyword(sql: str) -> str:
 
 
 _SYSTEM_SCHEMAS = ('mysql', 'information_schema', 'performance_schema', 'sys')
-_COMMENT_MARK_RE = re.compile(r'--|#|/\*|\*/')
 _BLOCKED_SQL_FUNCS = {
     'sleep', 'benchmark', 'load_file', 'get_lock', 'release_lock', 'is_free_lock', 'is_used_lock',
     'master_pos_wait', 'wait_for_executed_gtid_set',
@@ -101,14 +102,77 @@ _BLOCKED_SQL_FUNCS = {
     'database', 'schema', 'current_schema', 'version', 'current_version', 'connection_id',
     'uuid', 'uuid_short', 'password', 'random_bytes',
     'aes_encrypt', 'aes_decrypt', 'des_decrypt', 'encrypt', 'decrypt', 'md5', 'sha1', 'sha2', 'sha',
+    'extractvalue', 'updatexml',   # 报错注入常用函数
 }
 
 
-def _strip_sql_literals(sql: str) -> str:
-    """去掉字符串字面量，避免注释/系统库等词法检查误伤业务文本。"""
-    sql = re.sub(r"'(?:[^'\\]|\\.|'')*'", "''", sql)
-    sql = re.sub(r'"(?:[^"\\]|\\.|"")*"', '""', sql)
-    return sql
+def _scan_sql(sql: str):
+    """单遍词法扫描：返回 (剥离字符串字面量后的 SQL, 是否出现注释)。
+
+    一次扫描同时识别单引号/双引号字符串（含 \\ 转义与 '' 双写）、反引号标识符、
+    -- / # / /* */ 注释，避免多趟独立正则互相错位（混合引号把注释藏进「字面量」里）。
+    """
+    out: list[str] = []
+    i, n = 0, len(sql)
+    has_comment = False
+    while i < n:
+        ch = sql[i]
+        nxt = sql[i + 1] if i + 1 < n else ''
+        if ch in ("'", '"'):
+            quote = ch
+            i += 1
+            while i < n:
+                if sql[i] == '\\':
+                    i += 2
+                    continue
+                if sql[i] == quote:
+                    if i + 1 < n and sql[i + 1] == quote:
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            out.append(quote + quote)
+            continue
+        if ch == '`':
+            # 反引号是标识符：去掉定界符后原样保留（内部不按注释/引号解释）
+            i += 1
+            buf = []
+            while i < n:
+                if sql[i] == '`':
+                    if i + 1 < n and sql[i + 1] == '`':
+                        buf.append('`')
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                buf.append(sql[i])
+                i += 1
+            out.append(''.join(buf))
+            continue
+        if ch == '-' and nxt == '-':
+            has_comment = True
+            while i < n and sql[i] not in '\r\n':
+                i += 1
+            out.append(' ')
+            continue
+        if ch == '#':
+            has_comment = True
+            while i < n and sql[i] not in '\r\n':
+                i += 1
+            out.append(' ')
+            continue
+        if ch == '/' and nxt == '*':
+            has_comment = True
+            i += 2
+            while i + 1 < n and not (sql[i] == '*' and sql[i + 1] == '/'):
+                i += 1
+            i = min(n, i + 2)
+            out.append(' ')
+            continue
+        out.append(ch)
+        i += 1
+    return ''.join(out), has_comment
 
 
 def _alias_has_as(sql: str, ident) -> bool:
@@ -120,13 +184,112 @@ def _alias_has_as(sql: str, ident) -> bool:
     return bool(re.search(r'(?is)\bas\s*$', sql[:start]))
 
 
+def _cte_scope(node) -> dict:
+    """节点位置可见的 CTE 映射 {CTE 名: CTE 节点}（按词法作用域，沿父链逐层收集 WITH）。
+
+    - 只收集祖先链上的 WITH 子句：子查询内部声明的 CTE 不会污染外层；
+    - 排除节点自身所在 CTE 的名字（非 RECURSIVE 语义下自引用按真实表处理，防止同名 CTE 豁免真实表）。
+    """
+    mapping: dict = {}
+    own: set[str] = set()
+    cur = node
+    while cur is not None:
+        if isinstance(cur, exp.CTE):
+            own.add(str(cur.alias_or_name or '').strip().lower())
+        with_ = cur.args.get('with_')
+        if isinstance(with_, exp.With):
+            for cte in with_.expressions:
+                name = str(cte.alias_or_name or '').strip().lower()
+                if name and name not in mapping:
+                    mapping[name] = cte
+        cur = cur.parent
+    for name in own:
+        mapping.pop(name, None)
+    return mapping
+
+
+def _select_sources(sel):
+    """一个 SELECT 的 FROM / JOIN 数据源节点列表"""
+    sources = []
+    from_ = sel.args.get('from_')
+    if isinstance(from_, exp.From):
+        if from_.this is not None:
+            sources.append(from_.this)
+        sources.extend(from_.args.get('expressions') or [])
+    for join in sel.args.get('joins') or []:
+        if isinstance(join, exp.Join) and join.this is not None:
+            sources.append(join.this)
+    return sources
+
+
+def _source_columns(src, cte_map: dict):
+    """派生表 / CTE 数据源的输出列集合；真实物理表返回 None（走 SAFE_COLUMNS 校验）"""
+    inner = None
+    cols: set[str] = set()
+    if isinstance(src, exp.Subquery):
+        inner = src.this
+        ta = src.args.get('alias')
+        if ta is not None:
+            cols |= {str(c.name).strip().lower() for c in (ta.args.get('columns') or [])
+                     if getattr(c, 'name', '')}
+    elif isinstance(src, exp.Table):
+        name = str(src.name or '').strip().lower()
+        if not src.db and not src.catalog and name in cte_map:
+            cte = cte_map[name]
+            inner = cte.this
+            cta = cte.args.get('alias')
+            if cta is not None:
+                cols |= {str(c.name).strip().lower() for c in (cta.args.get('columns') or [])
+                         if getattr(c, 'name', '')}
+    if inner is None:
+        return None
+    if isinstance(inner, exp.Select):
+        try:
+            cols |= {str(c).strip().lower() for c in inner.named_selects if c}
+        except Exception:
+            pass
+    return cols
+
+
+def _projection_aliases(sel) -> set[str]:
+    """该 SELECT 投影里用 AS 起的列别名（ORDER BY / GROUP BY 可引用）"""
+    out = set()
+    for expr in sel.expressions or []:
+        if isinstance(expr, exp.Alias):
+            name = str(expr.alias or '').strip().lower()
+            if name:
+                out.add(name)
+    return out
+
+
+def _in_alias_ref_position(col, sel) -> bool:
+    """该列是否位于允许引用投影别名的位置（ORDER BY / GROUP BY / HAVING）；WHERE 里引用别名不合法"""
+    cur = col.parent
+    while cur is not None and cur is not sel:
+        if isinstance(cur, (exp.Order, exp.Group, exp.Having)):
+            return True
+        cur = cur.parent
+    return False
+
+
+def _star_exposes_unlisted(table_name: str) -> list[str]:
+    """该表用 SELECT * 会带出的、不在 SAFE_COLUMNS 里的列（空列表 = 安全，允许 SELECT *）"""
+    doc = getattr(schema_index, 'TABLE_DOCS', {}).get((table_name or '').lower()) or {}
+    cols = [str(c).strip().lower() for c in (doc.get('columns') or [])]
+    return sorted(c for c in cols if c and c not in SAFE_COLUMNS)
+
+
 def check_sql_whitelist(sql: str) -> str:
-    """基于 sqlglot AST 的只读 SQL 白名单护栏（MySQL 方言）。"""
+    """基于 sqlglot AST 的只读 SQL 白名单护栏（MySQL 方言）
+
+    四道关：① 单遍词法扫描（字面量剥离 + 注释检测）② 整棵 AST 递归检查（集合运算/锁/INTO/参数/危险函数）
+    ③ 表名按词法作用域区分 CTE 与真实表 ④ 列名按作用域校验（别名/派生表列不污染物理列白名单）。
+    """
     if not sql or not str(sql).strip():
         return '空 SQL'
     sql = str(sql)
-    stripped = _strip_sql_literals(sql)
-    if _COMMENT_MARK_RE.search(stripped):
+    stripped, has_comment = _scan_sql(sql)
+    if has_comment:
         return '禁止 SQL 中包含注释'
     # 系统库/未授权 schema 一律拒绝（如 mysql.user / information_schema.tables）
     if re.search(r'\b(mysql|information_schema|performance_schema|sys)\s*\.', stripped.lower()):
@@ -138,15 +301,21 @@ def check_sql_whitelist(sql: str) -> str:
     if len(parsed) != 1 or any(s is None for s in parsed):
         return '仅允许单条 SELECT 语句（禁止多语句）'
     stmt = parsed[0]
-    if isinstance(stmt, exp.Union):
+    if isinstance(stmt, exp.SetOperation):
         return '禁止 UNION 查询注入'
     if not isinstance(stmt, exp.Select):
         return '仅允许 SELECT 只读查询'
-    if stmt.args.get('locks'):
-        return '禁止加锁查询（FOR UPDATE / LOCK IN SHARE MODE）'
-    if stmt.args.get('into'):
-        return '禁止 SELECT INTO'
+    # 递归整棵 AST：嵌套子查询/CTE 里的 UNION、锁子句、SELECT INTO、不可解析命令一律拒绝
     for node in stmt.walk():
+        if isinstance(node, exp.SetOperation):
+            return '禁止 UNION 查询注入'
+        if isinstance(node, exp.Command):
+            return '仅允许 SELECT 只读查询'
+        if isinstance(node, exp.Select):
+            if node.args.get('locks'):
+                return '禁止加锁查询（FOR UPDATE / LOCK IN SHARE MODE）'
+            if node.args.get('into'):
+                return '禁止 SELECT INTO'
         if isinstance(node, (exp.SessionParameter, exp.Parameter)):
             return '禁止使用会话变量或参数'
     for fn in stmt.find_all(exp.Func):
@@ -160,24 +329,13 @@ def check_sql_whitelist(sql: str) -> str:
         if fname.lower() in _BLOCKED_SQL_FUNCS:
             return f'禁止使用危险函数: {fname.lower()}'
 
-    cte_names = {str(cte.alias_or_name or '').strip().lower()
-                 for cte in stmt.find_all(exp.CTE)} - {''}
-    table_aliases = set()
-    column_aliases = set()
-    # 表别名 / 子查询别名：只允许显式 AS；CTE 名称不算真实表
+    # 别名必须显式 AS（表/子查询别名、列别名）
     for ta in stmt.find_all(exp.TableAlias):
         alias_name = str(ta.name or '').strip().lower()
-        alias_cols = ta.args.get('columns') or []
-        if isinstance(ta.parent, exp.CTE):
-            column_aliases |= {str(c.name).strip().lower() for c in alias_cols if getattr(c, 'name', '')}
-            continue
-        if not alias_name:
+        if isinstance(ta.parent, exp.CTE) or not alias_name:
             continue
         if not _alias_has_as(sql, ta.this):
             return f'表/子查询别名必须使用 AS 关键字: {alias_name}'
-        table_aliases.add(alias_name)
-        column_aliases |= {str(c.name).strip().lower() for c in alias_cols if getattr(c, 'name', '')}
-    # 列别名（AS total_paid / AS rn 等），GROUP BY / ORDER BY / 外层限定列均可引用
     for al in stmt.find_all(exp.Alias):
         alias_name = str(al.alias or '').strip().lower()
         if not alias_name:
@@ -185,8 +343,8 @@ def check_sql_whitelist(sql: str) -> str:
         alias_ident = al.args.get('alias')
         if alias_ident is not None and not _alias_has_as(sql, alias_ident):
             return f'列别名必须使用 AS 关键字: {alias_name}'
-        column_aliases.add(alias_name)
 
+    # 表名：按词法作用域判断是否为 CTE 引用；非 CTE 必须命中 SAFE_TABLES
     for tbl in stmt.find_all(exp.Table):
         name = str(tbl.name or '').strip().lower()
         db = str(tbl.db or '').strip().lower()
@@ -198,13 +356,37 @@ def check_sql_whitelist(sql: str) -> str:
             return f'禁止跨库引用: {schema_name}.{name}'
         if not name:
             return 'SQL 中存在无法识别的表引用'
-        if name in cte_names:
+        if name in _cte_scope(tbl):
             continue
         if name not in SAFE_TABLES:
             return f'表名未在白名单内: {name}'
 
-    allowed_relations = SAFE_TABLES | table_aliases | cte_names
-    allowed_idents = SAFE_COLUMNS | SQL_KEYWORDS | SAFE_TABLES | table_aliases | column_aliases
+    # SELECT * / t.*：星号会带出整表所有列，目标表若有白名单之外的列一律拒绝（不再无条件放行）
+    for star in stmt.find_all(exp.Star):
+        parent = star.parent
+        qualifier = str(parent.table or '').strip().lower() if isinstance(parent, exp.Column) else ''
+        sel = star.find_ancestor(exp.Select)
+        if sel is None:
+            continue
+        cte_map = _cte_scope(star)
+        sources = _select_sources(sel)
+        if qualifier:
+            sources = [s for s in sources
+                       if str(s.alias_or_name or '').strip().lower() == qualifier]
+            if not sources:
+                return f'未知表名或别名: {qualifier}'
+        for tgt in sources:
+            if not isinstance(tgt, exp.Table):
+                continue          # 派生表/CTE 的列来自已校验的内层查询
+            tname = str(tgt.name or '').strip().lower()
+            if tname in cte_map:
+                continue
+            bad_cols = _star_exposes_unlisted(tname)
+            if bad_cols:
+                return (f'禁止 SELECT * 暴露未授权列: {tname}({", ".join(bad_cols)})，'
+                        '请显式列出列名')
+
+    # 列名：按所在 SELECT 作用域解析（派生表/CTE 的列、当前投影别名可引用；物理列只认 SAFE_COLUMNS）
     unknown = set()
     for col in stmt.find_all(exp.Column):
         cname = str(col.name or '').strip().lower()
@@ -212,16 +394,51 @@ def check_sql_whitelist(sql: str) -> str:
         db = str(col.args.get('db') or '').strip().lower()
         if db:
             return f'禁止跨库列引用: {db}.{qualifier}.{cname}'
+        cte_map = _cte_scope(col)
+        # 所在 SELECT 及外层 SELECT 链（支持相关子查询引用外层别名）
+        sel_chain = []
+        s = col.find_ancestor(exp.Select)
+        while s is not None:
+            sel_chain.append(s)
+            s = s.find_ancestor(exp.Select)
+        src_map: dict = {}
+        for owner in sel_chain:
+            for src in _select_sources(owner):
+                if isinstance(src, exp.Table):
+                    qn = str(src.alias_or_name or '').strip().lower()
+                    if qn:
+                        src_map.setdefault(qn, src)
+                elif isinstance(src, exp.Subquery):
+                    ta = src.args.get('alias')
+                    if ta is not None and ta.name:
+                        src_map.setdefault(str(ta.name).strip().lower(), src)
+        own_sel = sel_chain[0] if sel_chain else None
         if isinstance(col.this, exp.Star) or cname == '*':
-            if qualifier and qualifier not in allowed_relations:
-                return f'未知表名或别名: {qualifier}'
-            continue
+            continue          # 星号暴露面由下面的 exp.Star 统一检查
         if not cname:
             continue
-        if qualifier and qualifier not in allowed_relations:
-            return f'未知表名或别名: {qualifier}'
-        if cname not in allowed_idents:
-            unknown.add(cname)
+        if qualifier:
+            if qualifier not in src_map:
+                return f'未知表名或别名: {qualifier}'
+            dcols = _source_columns(src_map[qualifier], cte_map)
+            if dcols is not None:
+                if cname not in dcols and cname not in SAFE_COLUMNS and cname not in SQL_KEYWORDS:
+                    unknown.add(cname)
+                continue
+            if cname not in SAFE_COLUMNS and cname not in SQL_KEYWORDS:
+                unknown.add(cname)
+            continue
+        # 无限定列：物理列白名单 / 当前 SELECT 投影别名 / 当前 FROM 数据源（派生表、CTE）输出列
+        if cname in SAFE_COLUMNS or cname in SQL_KEYWORDS:
+            continue
+        if (own_sel is not None and _in_alias_ref_position(col, own_sel)
+                and cname in _projection_aliases(own_sel)):
+            continue
+        if own_sel is not None and any(
+                cname in (_source_columns(src, cte_map) or set())
+                for src in _select_sources(own_sel)):
+            continue
+        unknown.add(cname)
     if unknown:
         return '列名/标识符未在白名单内: ' + ', '.join(sorted(unknown))[:150]
     return 'ok'
@@ -316,6 +533,18 @@ class FinanceState(TypedDict):
     sql_rows: list          # SQL 执行结果行预览（JSON-safe，最多 20 行，供多 Agent 复核取证）
     sql_columns: list       # SQL 结果列名
     sql_row_count: int      # SQL 执行结果总行数
+    role: str               # RBAC 角色（server 传入；执行前在 validate/run_sql 收窄，检查点只留隔离后结果）
+    dept: str               # RBAC 部门（finance 角色按此做行级过滤）
+
+
+def _apply_state_rbac_scope(sql: str, state) -> str:
+    """执行前 RBAC 收窄：RBAC 开启且带 role 时按 role/dept 改写 SQL；越权抛 PermissionError"""
+    role = str((state or {}).get('role') or '').strip().lower()
+    if not role or not getattr(settings, 'RBAC_ENABLED', False):
+        return sql
+    return security.apply_row_scope(sql, role, (state or {}).get('dept') or None)
+
+
 def _build_llm():
     # LLM 适配层：provider=openai/vllm 走 OpenAI 兼容接口（延迟导入，默认 ollama 不依赖 langchain-openai）
     if settings.LLM_PROVIDER == 'openai':
@@ -898,7 +1127,7 @@ def _turn_record(state: FinanceState, answer) -> dict:
     # 每轮在终点节点落一条完整记录（问题+意图+答案摘要），供下一轮指代消解
     return {'history':[{'q':state.get('question',''),'intent':state.get('intent',''),
                         'a':str(answer)[:120]}]}
-def classify(state:FinanceState)-> dict:
+def _classify_impl(state:FinanceState)-> dict:
     q = state['question']
     slots = _extract_slots(q, state.get('slots'))
     # 审批类问题直接走确定性规则（省一次 LLM 调用，高并发下更快、且 Ollama 不可用也能答）
@@ -935,6 +1164,27 @@ def classify(state:FinanceState)-> dict:
                 not any(k in q for k in ('制度', '规则', '流程', '为什么', '如何', '办法', '规范', '口径', '区别')):
             intent = 'sql'
     return _intent_result(q, slots, intent)
+
+
+# 每轮入口要清零的瞬态字段：检查点跨轮持久化，不清零会把上一轮状态带进本轮（G1 P0-5）
+_TURN_RESET = {
+    'intent': '', 'answer': '', 'source': '', 'sql': '', 'validation': '',
+    'retry_count': 0, 'entity_missing': '', 'metric_missing': '',
+    'sources': [], 'sql_rows': [], 'sql_columns': [], 'sql_row_count': 0,
+}
+
+
+def classify(state: FinanceState) -> dict:
+    """每轮入口：先重置上一轮遗留的瞬态字段，再分类（返回本轮分类结果覆盖默认值）。
+
+    不重置会导致：entity_missing/metric_missing 永久黏连锁死 clarify；
+    retry_count 跨轮累加到 3 后反思重试失效；validation/sql_rows/sources 串台破坏取证一致性。
+    """
+    out = dict(_TURN_RESET)
+    out.update(_classify_impl(state) or {})
+    return out
+
+
 def route_intent(state: FinanceState) -> str:
     return state['intent']
 
@@ -1297,10 +1547,10 @@ def validate_sql(state:FinanceState) -> dict:
     # 触发词刻意不含"累计/是多少"——"本年累计是多少"是 ytd_amount 单值 lookup，不是聚合。
     if _AGG_QUESTION_RE.search(state.get('question','')) and not _AGG_FUNC_RE.search(sql):
         return {'validation': '语义校验失败:汇总类问题必须用 SUM/COUNT 聚合,当前SQL只查明细,请重写为聚合查询'}
-    # 选表范围校验：SQL 用到的表必须落在 schema 检索层的候选表内（完全不相交则判失败重试）
+    # 选表范围校验：SQL 用到的表必须全部落在候选表（含主表带出的子表）内（子集校验，不是有交集就放行）
     used = schema_index.used_tables(sql)
-    allowed = set(schema_index.select_tables(state.get('question', '')))
-    if used and not (used & allowed):
+    allowed = schema_index.allowed_tables(state.get('question', ''))
+    if used and not used <= allowed:
         return {'validation': f'选表超出检索层候选范围:{sorted(used)};本题应优先用{sorted(allowed)},请重写SQL'}
     eff_slots = _effective_slots(state)
     quarter = eff_slots.get('quarter')
@@ -1309,11 +1559,15 @@ def validate_sql(state:FinanceState) -> dict:
         if not re.search(r"(?i)\bsource_month\s*=\s*'" + re.escape(quarter) + r"'", sql):
             return {'validation': f"季度过滤校验失败:本题要求 {expected}，请按 source_month 季度值重写SQL"}
     try:
-        if 'limit' not in low:
-            sql += ' LIMIT 50'
+        scoped = _apply_state_rbac_scope(sql, state)   # RBAC 开启时先收窄再校验（越权抛 PermissionError）
+    except PermissionError as e:
+        return {'validation': f'RBAC 越权拒绝: {e}'}
+    if 'limit' not in low:
+        scoped += ' LIMIT 50'
+    try:
         with _db_cursor() as (_conn, cur):
             cur.execute('SET SESSION max_execution_time=5000')   # 查询超时护栏：单条 SQL 最多 5s
-            cur.execute(sql)
+            cur.execute(scoped)
             cur.fetchall()
         return {'validation': 'ok'}
     except Exception as e:
@@ -1324,17 +1578,48 @@ def route_validate(state: FinanceState) -> str:
     if state.get('retry_count',0) >= 3:
         return 'fail'
     return 'retry'
+# 允许从「等值」放宽为「LIKE 包含」的实体名称列（币种/状态/编号/期间等枚举列不放宽，避免口径污染）
+_RELAXABLE_EQ_COLUMNS = {
+    'project_name', 'contract_name', 'party_name', 'company', 'party_a', 'party_b',
+    'item', 'handler', 'acceptance_unit', 'acceptor', 'changed', 'reason', 'remark',
+}
+
+
 def _relax_eq_filters(sql: str) -> str:
-    # 语义回退：字符串等值过滤放宽为 LIKE 包含匹配（治实体名截断导致的精确匹配落空）
-    # 注意替换串带前导空格：'=' 被整体替换，需保留列名与 LIKE 之间的分隔
-    return re.sub(r"=\s*'([^']*)'", lambda m: " LIKE '%" + m.group(1) + "%'", sql)
+    """语义回退：实体名称列的字符串等值过滤放宽为 LIKE 包含匹配（AST 改写，不用正则）。
+
+    只改 EQ（不会碰 != / >= / <=），字面量里的 % _ \\ 先转义再包 %...%；
+    解析失败/无匹配时原样返回，由调用方再过白名单校验后才执行。
+    """
+    try:
+        parsed = sqlglot.parse(sql, read='mysql')
+    except Exception:
+        return sql
+    if len(parsed) != 1 or parsed[0] is None:
+        return sql
+    stmt = parsed[0]
+    changed = False
+    for eq in list(stmt.find_all(exp.EQ)):
+        col, lit = eq.this, eq.expression
+        if not isinstance(col, exp.Column) or not isinstance(lit, exp.Literal) or not lit.is_string:
+            continue
+        if str(col.name or '').lower() not in _RELAXABLE_EQ_COLUMNS:
+            continue
+        raw = str(lit.this)
+        escaped = raw.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+        eq.replace(exp.Like(this=col.copy(), expression=exp.Literal.string(f'%{escaped}%')))
+        changed = True
+    if not changed:
+        return sql
+    return stmt.sql(dialect='mysql')
 # ---- 同构表重查：两张台账都有 paid_amount，但覆盖的项目/部门不重叠 ----
 # 换哪张表不再硬编码：查数据字典（哪些表有该列、源表有哪些独有列），见 schema_index
 def _swap_paid_table(sql: str) -> str:
     """把 paid_amount 查询换成另一张台账表（确定性，零 LLM 调用）。不适用时原样返回。"""
     low = (sql or '').lower()
     sibs = schema_index.tables_with_column('paid_amount')
-    src = next((t for t in sibs if t in low), '')
+    # 词边界匹配表名：contract_payment_tb 不能命中 payment_tb
+    src = next((t for t in sibs if re.search(rf'(?<![a-z0-9_]){re.escape(t)}(?![a-z0-9_])', low)), '')
     if not src or not re.search(r'\bpaid_amount\b', low):
         return sql
     if len(set(re.findall(r'\b[a-z_][a-z0-9_]*_tb\b', low))) != 1:
@@ -1367,6 +1652,12 @@ def _rows_preview(rows, limit: int = _SQL_EVIDENCE_LIMIT) -> list:
 
 def run_sql(state:FinanceState) -> dict:
     sql = state.get('sql','')
+    try:
+        sql = _apply_state_rbac_scope(sql, state)   # 执行前收窄（幂等：validate 已收窄过则不再重复注入）
+    except PermissionError as e:
+        ans = f'无法执行：{e}'
+        return {'answer': ans, 'source': 'SQL-FAIL', 'sql': '',
+                'sql_rows': [], 'sql_columns': [], 'sql_row_count': 0, **_turn_record(state, ans)}
     if 'limit' not in sql.lower():
         sql += ' LIMIT 50'
     relaxed = False
@@ -1389,8 +1680,14 @@ def run_sql(state:FinanceState) -> dict:
                     if alt == sql or alt in tried:
                         continue
                     tried.add(alt)
-                    cur.execute(alt)
-                    rows2 = cur.fetchall()
+                    # 回退改写后的 SQL 必须重新过白名单与危险词校验（防校验后篡改 / 解析器差异）
+                    if find_block_keyword(alt) or check_sql_whitelist(alt) != 'ok':
+                        continue
+                    try:
+                        cur.execute(alt)
+                        rows2 = cur.fetchall()
+                    except Exception:
+                        continue   # 候选改写执行失败：跳过，继续下一个候选，不中断主流程
                     if rows2 and any(v is not None for r in rows2 for v in r):
                         rows, cols, sql, relaxed = rows2, [d[0] for d in cur.description], alt, True
                         break

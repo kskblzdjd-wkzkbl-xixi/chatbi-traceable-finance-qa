@@ -6,7 +6,7 @@
 >
 > **3 个关键指标**（均为仓库内实测数据）：
 > 1. **答案准确率**：开发集 **96.7%（87/90）** / 留出集 **91.7%（22/24）**（118 题分层评估，qwen3:8b + 真实 MySQL；留出集三轮同为 22/24）。
-> 2. **测试**：pytest 单测 **498 项** / 58 个测试文件（本机实测 497 passed / 1 skipped，跳过项需外部 MySQL 开关）。
+> 2. **测试**：pytest 单测 **517 项** / 58 个测试文件（本机实测 516 passed / 1 skipped，跳过项需外部 MySQL 开关；以 `python -m pytest --collect-only` 收集数为准）。
 > 3. **并发边界**：本地 Ollama（8B+4B）单 Agent 路径 20 并发 **20/20 done**（e2e P50 85.1s / P95 151.9s）；云上 A10 双 vLLM（8B-AWQ + 4B-AWQ，多 Agent 复核，**MySQL 队列 + 4 worker 线程 / 调用池 4**）20 并发 **20/20 done**，e2e P50 60.5s / P95 102.6s（单 worker 对照 P50 191.2s / P95 370.0s）；40 并发提交 34 接受 + 6 个 503 受控拒绝；60 分钟浸泡 116/116 done。**仍不是生产高可用**（50 并发未重跑、无真实用户流量）。
 >
 > **1 个真实端到端演示入口**：`.\start-chatbi.ps1` → 打开 `http://127.0.0.1:8000`。
@@ -105,7 +105,7 @@ FastAPI 网关 server.py（X-Request-Id + JSON 日志 + 安全响应头；/api/h
           可选：vLLM(OpenAI 兼容双端点) ｜ Qdrant 本地持久化(默认) / FAISS(回退) ｜ Spark(PySpark 3.5 离线分析)
 ```
 
-状态机 `FinanceState`（15 个字段）：`question / intent / sql / validation / retry_count / answer / source / slots(实体槽位) / history(Reducer 累加，含答案摘要) / sources(命中语料原文) / entity_missing / metric_missing / sql_rows / sql_columns / sql_row_count`。
+状态机 `FinanceState`（17 个字段）：`question / intent / sql / validation / retry_count / answer / source / slots(实体槽位) / history(Reducer 累加，含答案摘要) / sources(命中语料原文) / entity_missing / metric_missing / sql_rows / sql_columns / sql_row_count / role / dept`（后两个为 RBAC 身份，执行前收窄 SQL）。
 三层职责边界：**LangGraph 管控制流、LangChain 管能力层、裸 Python 管规则层**。
 
 ### 关键设计取舍（ADR 摘要）
@@ -137,7 +137,7 @@ FastAPI 网关 server.py（X-Request-Id + JSON 日志 + 安全响应头；/api/h
 - **多 Agent 监督审查（防错数 / 防假数）**：`multi_agent.py` 三角色协同——**DeepSeek Flash**（`openai/deepseek-flash`）负责规划与最终审查；**qwen3:8b + qwen3:4b** 两个独立模型并发交叉复核（线程池、结果保序、客户端缓存复用、超时/轻量熔断）；中间叠加确定性检查（SQL 只读/白名单、`db_rows` 真值、RAG 证据/数字落地、审批规则）。任一模型 `flag/uncertain`、模型分歧、确定性检查失败或复核失败 → 带上一轮原因做**多轮复审**（`review_mode="re_review_only"`，只重规划检查步骤并复审同一结果，不重新检索/生成/执行 SQL；默认最多 2 轮）→ 仍不通过或财务 SQL/规则/Agent 高风险结果 → `requires_human=True` 自动进入人工确认队列。复核只校验不篡改原回答；`CHATBI_MULTI_AGENT=1` 开启（默认关闭）。
 - **人工确认队列与审核台（human-in-the-loop）**：`state_store.py` 维护 `review_queue` + `review_events` 审计日志（入队/批准/驳回、操作人、角色、备注）；多 Agent 复核 `requires_human=true` 时自动入队并返回 `review_id`；前端审核台 **`/review.html`** 支持按状态筛选、查看多 Agent 复核详情并提交决定；RBAC 开启时仅 `admin` / `finance` 可批准或驳回，`auditor` 只读 403。
 - **幻觉防线（实体校验 / 指标校验 / 数字落地校验）**：`sql` 意图先过实体校验（词表取自库内公司/项目/部门/相对方/合同名）与指标校验（`metrics.py` 指标名与关键词 + 字段中文名 + 报表指标项），问题里出现字典里没有的实体或指标 → 走 `clarify` 明确说没有、不做猜测；RAG 回答做数字落地校验；`eval_hallucination.py` 20 条压力集 20/20、幻觉/越界作答率 0%。
-- **LangGraph 状态机工作流**：意图路由 → `rag` / `sql` / `chat` / `clarify` / `rule` 五路；执行拓扑由状态机写死，LLM 只在节点内生成/分类；审批流走确定性规则引擎。状态 `FinanceState`（15 个字段）：`question / intent / sql / validation / retry_count / answer / source / slots / history / sources / entity_missing / metric_missing / sql_rows / sql_columns / sql_row_count`。三层职责边界：**LangGraph 管控制流、LangChain 管能力层、裸 Python 管规则层**。
+- **LangGraph 状态机工作流**：意图路由 → `rag` / `sql` / `chat` / `clarify` / `rule` 五路；执行拓扑由状态机写死，LLM 只在节点内生成/分类；审批流走确定性规则引擎。状态 `FinanceState`（17 个字段）：`question / intent / sql / validation / retry_count / answer / source / slots / history / sources / entity_missing / metric_missing / sql_rows / sql_columns / sql_row_count / role / dept`。三层职责边界：**LangGraph 管控制流、LangChain 管能力层、裸 Python 管规则层**。
 - **澄清节点**：`sql` 意图下「既无时间、又无对象」的泛问（如"付了多少钱？"）→ 反问补齐时间范围/对象，不硬猜。
 - **多轮对话记忆（持久化）**：LangGraph Checkpointer（默认 `SqliteSaver`，重启不丢；`CHATBI_CHECKPOINT_BACKEND=mysql` 可多 worker 共享）+ `history` Reducer（问题+意图+答案摘要）+ 轻量实体槽位（季度/合同类型/公司/报表月份/合同号），对"那施工类呢""那它的合同金额呢"式追问做显式指代消解；追问意图漂移用确定性规则兜底。
 - **多用户并发（排队不雪崩）**：`POST /api/chat` 立即返回 `job_id`（提交/轮询分离），后端队列执行；默认单 worker 串行（适配本地 Ollama 单实例）；单机部署可切 `CHATBI_STATE_BACKEND=mysql` + `CHATBI_WORKERS=N` 启动多 worker 线程池（租约/心跳/崩溃回收、`enqueue_job_atomic` 原子入队），并可用 `CHATBI_OLLAMA_POOL` 控制同时打给模型的请求数；同 session 防重（429）、全局队列上限默认 30（满 503）、已完成任务 `JOB_TTL` 过期清理；审批类问题在 classify 直接短路进确定性规则引擎（不调 LLM，毫秒级）；可选访问口令；前端轮询容错 + 排队位次 + ETA 估算。
@@ -180,6 +180,8 @@ python load_data.py
 ```
 
 > 重新灌数会清空业务表；如已生成 Spark 离线结果表，请重跑 `python spark_analytics.py` 刷新。
+>
+> **库与 `synthetic/*.csv` 必须同步**：`synthetic/` 是数据源，改了 CSV（例如 2026-12-23 把 13 个财务比率科目改成合理值）之后必须重跑 `python load_data.py`，否则 MySQL 里仍是旧值，评测锚点与库数据对不上（2026-12-24 审计整改时就踩过：库里资产负债率仍是旧值 123906.98，而锚点已是 43.94）。
 
 **想跑规模数据（约 10 万行级）？**
 
@@ -232,9 +234,9 @@ CHATBI_MULTI_AGENT=1
 OPENAI_API_KEY=sk-...                 # DeepSeek API Key（未配置时规划/审查回退 ollama/qwen3:8b）
 OPENAI_BASE_URL=https://api.deepseek.com
 OPENAI_MODEL=deepseek-flash           # 示例；settings 默认值 deepseek-chat，按需覆盖
-# 可选：覆盖多 Agent 角色与超时/熔断（注意 MAX_ROUNDS 无 CHATBI_ 前缀）
+# 可选：覆盖多 Agent 角色与超时/熔断（MAX_ROUNDS 也兼容旧写法 MULTI_AGENT_MAX_ROUNDS）
 # MULTI_AGENT_EXECUTORS=ollama/qwen3:8b,ollama/qwen3:4b
-# MULTI_AGENT_MAX_ROUNDS=2
+# CHATBI_MULTI_AGENT_MAX_ROUNDS=2
 # MULTI_AGENT_LLM_TIMEOUT_S=60.0
 # MULTI_AGENT_CIRCUIT_FAIL_THRESHOLD=3
 # MULTI_AGENT_CIRCUIT_COOLDOWN_S=30.0
@@ -253,7 +255,7 @@ OPENAI_MODEL=deepseek-flash           # 示例；settings 默认值 deepseek-cha
 ### 6. 测试与评估
 
 ```bash
-python -m pytest -q        # 单测 498 项（58 个测试文件）
+python -m pytest -q        # 单测 517 项（58 个测试文件）
 python eval_harness.py     # 一键回归：pytest + 15 个评估/自检步骤（共 16 步）→ reports/eval_summary.txt
 ```
 
@@ -338,7 +340,7 @@ docker compose up --build      # app:8000 + mysql:3306；Ollama / Spark 离线�
 | 200 题主评测集（v1） | 开卷 155 题 / 闭卷留出 45 题；qwen3:4b：**开卷 153/155 = 98.7%**、**闭卷 44/45 = 97.8%**（按纪律不回头调参） |
 | 复杂 SQL 留出集 | `bench_v2_holdout_sql.py --verify-db`：JOIN/窗口/同比/环比 14 题 **14/14 PASS**（真实 MySQL） |
 | 公开固定评测集 v1 · 独立答题（51 题） | qwen3:4b 独立作答 **49/51 = 96.1%**（solver qwen3:4b ≠ reviewer qwen3:8b；标签 `independent_answer_eval_not_human_gold`）；薄弱项：aggregate 3/5、负值/零值陷阱 |
-| faithfulness（独立 judge，小样本冒烟） | 2 条真实 RAG 输出、17 claims：15 supported / 2 uncertain / 0 unsupported，claim 支持率 **0.8824**；无独立 judge 时明确 `skipped`，不伪造分数 |
+| faithfulness（独立 judge） | 最新 12 条真实 RAG 输出、70 claims：50 supported / 15 uncertain / 5 unsupported，claim 支持率 **0.7143**（样本级 4/12 = 0.3333；`eval_reports/faithfulness/20261223_rag12/faithfulness_report.json`）；无独立 judge 时明确 `skipped`，不伪造分数 |
 | 检索级指标（20 题） | Hit@1 95% · Hit@3 100% · Hit@5 100% · MRR 0.975 · Recall@5 100% |
 | 审批规则引擎（14 题） | 14/14 = 100%（确定性秒出） |
 | 安全层（13 项） | 13/13 = 100%（PII 脱敏 / 敏感词过滤 / SQL 护栏） |
@@ -348,8 +350,48 @@ docker compose up --build      # app:8000 + mysql:3306；Ollama / Spark 离线�
 | 可追溯评估层（10 条） | 10/10 = 100%（口径 / 来源表 / 数据截止 / SQL） |
 | 幻觉 / 拒答压力集（20 条） | 20/20 = 100%，幻觉/越界作答率 0/20 |
 | 前端冒烟（17 项） | 17/17（无头 Edge 真点主流程） |
-| pytest 单测 | 498 项（本机实测 497 passed / 1 skipped；58 个测试文件） |
+| 新锚点重跑（2026-12-24 审计整改后，单轮；含重灌库前后两次） | 意图 114/114 · SQL 64/78 = 82.1% · RAG 23/23 · CHAT 13/13 · 安全 4/4 · 综合 **100/114 = 87.7%**（重灌库前后两次同分）；未过 14 题全在 SQL 路，均为模型生成 SQL 问题（把月份写成 `2026-08` 而非 `202608`、`remark` 写成 `contract_type`、`unpaid_amount` 写成 `payable_unpaid`、`change_no` 写成 `contract_no` 等）；已用 `git worktree` 在原版 HEAD 上 A/B 复现：原版同样错 14 题，**掉分与审计整改无关**；重灌库已把 13 个财务比率科目同步为 CSV 合理值（资产负债率 123906.98 → 43.94），第 42 题仍因模型月份格式失败；按红线不改规则追分，两套口径都公开（`reports/archive/2026-12-24/eval_report_newanchor.txt`、`eval_report_newanchor_after_reload.txt`） |
+| pytest 单测 | 517 项（本机实测 516 passed / 1 skipped；58 个测试文件） |
 | 并发压测（本地 + 云上） | 本地 Ollama 单 Agent 20 并发 20/20 done（e2e P50 85.1s / P95 151.9s）；云上 A10 双 vLLM 多 Agent 20 并发 20/20 done（调优后 P50 60.5s / P95 102.6s）；40 并发提交 34 接受 + 6 个 503；60 分钟浸泡 116/116 done、显存稳定 18820 MiB |
+
+## 第三方审计与已知边界（2026-12-24）
+
+2026-12-24 请独立第三方（不参与本项目）做了交叉审计：Neon + Carbon 两个模型各做一次全仓审计，再按 8 个模块组并行深审（graph / server / state_store / multi_agent / contract_agent / schema+finance_rules / rag+qdrant / deploy+scripts），并用独立评审逐条复核 118 题评测。**共报出 186 条问题（去重前），其中 P0 45 条。**
+
+**处理原则**：不追求全修，只修 8 项（A1–A8），其余 P0 全部写进本节声明；**不为评测分数加规则、不改锚点迎合输出、不隐藏审计报告**。
+
+**P0 账本（45 条，按报告条目计）**：已修 **29 条**（A2–A8，含重复报告的同一根因）+ 部分修 **1 条**（A7 的 TLS/HSTS 只给模板）+ 未修 **15 条**（B 档声明）。
+
+### 已修 8 项（A1–A8）
+
+| # | 问题 | 修法 |
+|---|---|---|
+| A1 | 数字口径不一致：第 42 题锚点漂移（旧 `123906.98` vs 现行 `43.94`）、成绩单 7 处对不上、faithfulness 旧数 | 旧归档报告标注「旧锚点作废」；78 号成绩单按审计逐条修订并加修订记录；README 同步最新数字；用 `python load_data.py` 把 MySQL 与 `synthetic/fin_report.csv` 同步（13 个财务比率科目由旧值改为 CSV 的合理值，资产负债率 123906.98 → 43.94）；新增「新锚点重跑」基线报告 |
+| A2 | RBAC fail-open：空 role/dept 放行、`/api/agent/review` 跳过 RBAC、先无隔离执行再后置重跑污染检查点 | `server.py` 入口 fail-closed 强校验（空/未知角色、部门收窄角色无 dept 一律 403）；role/dept 随状态进图，在 `validate_sql`/`run_sql` **执行前**收窄 SQL；`contract_agent` 按部门收窄且不再枚举全公司项目名 |
+| A3 | `/api/query_rows` SQL 注入 + 校验/执行解析器差异 | 删除手写转义与正则切片：同一棵 sqlglot AST 完成校验与改写；dept 用 `%s` 参数化绑定，不拼进 SQL |
+| A4 | MySQL 队列无 Fencing Token：租约回收后旧 worker 迟到回写把任务逆转 | 任务表加 `lease_token`；`save_job` 带 worker 时走 `WHERE job_id=? AND worker_id=? AND lease_token=? AND status='running'` 条件更新，0 行即丢弃并记审计；`RELEASE_LOCK` 异常不再静默（记日志 + 销毁连接） |
+| A5 | SQL 白名单 AST 跨作用域绕过 | 单遍词法扫描（字面量/引号/反引号/注释一次识别）；整棵 AST 递归查 UNION/锁/INTO/参数/危险函数；CTE 名按词法作用域判定；列别名只在 ORDER BY/GROUP BY/HAVING 生效、不污染物理列白名单；`_relax_eq_filters` 改 AST 改写（只放宽实体名称列并转义通配符），回退 SQL 重新过白名单 |
+| A6 | 表名/列白名单漂移 | 表名匹配加词边界；`invoice_no` 补进 `SAFE_COLUMNS`；`used_tables` 改 AST 取表名，选表校验改**子集**（含主表带出的子表） |
+| A7 | 部署配置 | Nginx 剥离客户端 `X-Auth-*` 身份头；人工确认台 `/api/review` 与 `/review.html` 默认强制 Basic Auth（未挂载 htpasswd 时 fail-closed 500）；补 HSTS/TLS 模板说明 |
+| A8 | 5 条代码级真 P0 收尾（二次封盘）：G1 P0-5 瞬态字段不重置、G3 P0-3 重试非幂等、G3 P0-2 `BaseException` 未回滚、G4 P0-2 JSON 解析/提示词边界、Carbon P0-05 `SELECT *` 放行 | ① `classify` 每轮入口重置 `intent/answer/source/sql/validation/retry_count/entity_missing/metric_missing/sources/sql_rows/sql_columns/sql_row_count`；② `_mysql_retry` 只重试 2006/2013 且 commit 阶段断连（打标）禁止重放；③ `_mysql_tx`/`_mysql_enqueue_job_atomic` 改 `except BaseException` 回滚，回滚失败即销毁连接；`RELEASE_LOCK` 校验返回值并提交，失败销毁连接；④ `_parse_json_object` 去掉首代码块盲取与贪婪正则，从后向前 `raw_decode` 取最后一个含裁决键的对象；提示词加数据边界并截断不可信字段；⑤ `SELECT *` 仅当目标表文档列全部在 `SAFE_COLUMNS` 内才放行 |
+
+### 已知边界 / 上线前提（B 档，不修但要声明）
+
+| 问题 | 为什么不修 | 上线前提 |
+|---|---|---|
+| 多租户 / IDOR / 跨用户检查点归属校验缺失（Carbon P0-04、G2 P0-6） | 项目是单机演示，没有真实多用户 | 上线前必须做多租户隔离与资源归属校验 |
+| 容器以 root 运行、挂 docker.sock（G8 P0-2）、备份恢复守卫（G8 P0-4）、最小权限脚本（G8 P0-5） | 属生产运维，不在作品集范围 | 生产需非 root、只读挂载、最小权限 |
+| Qdrant 本地锁冲突 / FAISS pickle 反序列化 / 索引先删后写非原子（G7 P0-1~3） | 索引是本地可信文件；换格式要重建库重跑评测 | 生产需哈希校验 + 原子写 + 独立进程 |
+| `rag_policy.py` 只做离线门禁，未接在线链路（G7 P0-4） | 策略层定位是离线入库门禁 | 上线前把策略校验接入在线检索链路 |
+| 多 Agent：数字真值校验未落地（G4 P0-1）、熔断半开缺失 / 嵌套线程池无墙钟超时（G4 P0-3/4） | 默认 `CHATBI_MULTI_AGENT=0`，只在复核旁路 | 开启多 Agent 前需补齐 |
+| 合同审查 11 条规则单边为零盲区（G5 P0-2）、跨表无快照一致性（G5 P0-3） | 改规则等于改业务口径，需业务确认 | 业务确认口径后补规则与快照读 |
+| MySQL 队列毒丸任务无最大重试上限（G3 P1-1） | SQLite 单机演示不涉及；多实例上线前补 | 上 MySQL 多实例前加 `attempt/max_attempts` 死信化 |
+| `.env.prod` 被多个容器共享（G8 P0-6） | 当前为单机 compose 演示部署 | 生产按容器拆分环境变量并做密钥管理 |
+| TLS/HSTS 仅模板未启用（G8 P0-3 部分修） | 需域名证书与运维口令，不入库 | 上线时启用 TLS/HSTS 并挂载 htpasswd |
+| 自动化评分 97.4% 与独立评审严格口径 84.75% 的差距 | 差在 RAG 语料外扩写、路由错、锚点漂移；两套口径都公开 | 对外只报可复核口径，不刷分 |
+| P1 85 条 / P2 56 条 | 逐条改完评测口径全变，面试讲不清改了什么 | 按需逐条处理，不批量改 |
+
+审计报告原件共 19 份已归档进仓库：`reports/audit_2026-12-24/`（`audit_2026`、`audit_carbon`、`audit_G1..G8`、`independent_review*`、`number_check`、`doc_consistency`、`test_gaps`、`holdout_new100`、`quickstart_fix`、`tests_added`、`interview_30_questions`），按"不隐藏"原则保留。
 
 ## 项目结构
 
@@ -380,7 +422,7 @@ chatbi/
 ├── check_docs.py             # 文档数字自检（AST/import 实测代码数字比对 README / 评审材料）
 ├── static/index.html         # 极光玻璃拟态前端
 ├── static/review.html        # 人工确认审核台
-├── tests/                    # pytest 单测 498 项（58 个文件）
+├── tests/                    # pytest 单测 517 项（58 个文件）
 ├── scripts/                  # 数据/知识治理、部署冒烟/压测、备份恢复、公开评测脚本
 ├── knowledge_assets/         # 知识资产清单与指纹
 ├── eval_reports/             # 评测报告与证据（含云上运维测试矩阵证据）

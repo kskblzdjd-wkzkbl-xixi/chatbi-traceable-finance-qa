@@ -302,6 +302,8 @@ services:
       - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       # 真实证书与 htpasswd 由运维注入（不要入库）：
       # - ./deploy/certs:/etc/nginx/certs:ro
+      # 人工确认台已默认强制 Basic Auth：上线前必须生成 deploy/.htpasswd_chatbi 并取消下面这行注释，
+      # 否则 /api/review 与 /review.html 会 fail-closed 返回 500（不会裸奔）
       # - ./deploy/.htpasswd_chatbi:/etc/nginx/.htpasswd_chatbi:ro
     depends_on:
       app:

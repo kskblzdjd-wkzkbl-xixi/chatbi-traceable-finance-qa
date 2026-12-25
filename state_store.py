@@ -4,15 +4,19 @@
 # （多 worker 共享状态 + 租约任务队列）。接口隔离在此层，业务代码无需感知后端差异。
 import functools
 import json
+import logging
 import os
 import sqlite3
 import threading
 import time
+import uuid
 from contextlib import contextmanager
 
 import pymysql
 
 import settings
+
+_log = logging.getLogger('chatbi.state_store')
 
 STATE_DB = settings.STATE_DB
 STATE_BACKEND = str(getattr(settings, 'STATE_BACKEND', 'sqlite') or 'sqlite').strip().lower()
@@ -28,6 +32,7 @@ _JOB_META_DDL_MYSQL = (
     ('kind', 'VARCHAR(32) NULL'),
     ('request_id', 'VARCHAR(64) NULL'),
     ('log_id', 'BIGINT NULL'),
+    ('lease_token', 'VARCHAR(64) NULL'),
 )
 _JOB_META_DDL_SQLITE = (
     ('role', 'TEXT'),
@@ -35,6 +40,7 @@ _JOB_META_DDL_SQLITE = (
     ('kind', 'TEXT'),
     ('request_id', 'TEXT'),
     ('log_id', 'INTEGER'),
+    ('lease_token', 'TEXT'),
 )
 _REVIEW_COLS = ('id,ts,job_id,session_id,question,intent,answer,sql_text,meta_json,'
                 'status,reviewer,decision_note,decided_ts')
@@ -53,6 +59,7 @@ _MYSQL_DDL = (
         error TEXT NULL,
         worker_id VARCHAR(128) NULL,
         lease_until DOUBLE NULL,
+        lease_token VARCHAR(64) NULL,
         role VARCHAR(32) NULL,
         dept VARCHAR(100) NULL,
         kind VARCHAR(32) NULL,
@@ -133,7 +140,44 @@ def _use_mysql() -> bool:
 
 
 _MYSQL_CONN_ERRORS = (pymysql.err.OperationalError, pymysql.err.InterfaceError)
+# 只把明确的断连类错误当作可重试：2006 CR_SERVER_GONE_ERROR / 2013 CR_SERVER_LOST
+# 1040 连接数满 / 1045 鉴权 / 1054 未知列 / 1205 锁等待 / 1213 死锁 等 OperationalError 不重试、不销毁连接
+_MYSQL_RETRYABLE_CODES = {2006, 2013}
 _mysql_tls = threading.local()
+
+
+def _is_conn_broken(err) -> bool:
+    """异常是否意味着底层连接已坏（需要销毁重建）"""
+    if isinstance(err, pymysql.err.InterfaceError):
+        return True
+    if isinstance(err, pymysql.err.OperationalError):
+        return bool(getattr(err, 'args', None)) and err.args[0] in _MYSQL_RETRYABLE_CODES
+    return False
+
+
+def _is_retryable_mysql_error(err) -> bool:
+    return _is_conn_broken(err)
+
+
+def _mysql_rollback_ok(conn) -> bool:
+    """回滚并返回是否成功；回滚失败的连接必须销毁，不能带脏事务归还复用"""
+    try:
+        conn.rollback()
+        return True
+    except Exception:
+        return False
+
+
+def _mysql_commit_or_mark(conn):
+    """提交并标记“提交阶段已发起”：提交时断连结果未知（可能已落盘），非幂等写禁止重放"""
+    try:
+        conn.commit()
+    except BaseException as e:
+        try:
+            setattr(e, '_chatbi_commit_attempted', True)
+        except Exception:
+            pass
+        raise
 
 
 class _PooledConn:
@@ -239,13 +283,12 @@ def _mysql_tx():
     conn = _mysql_connect()
     try:
         yield conn
-        conn.commit()
-    except _MYSQL_CONN_ERRORS:
-        _mysql_rollback_quiet(conn)
-        _mysql_invalidate(conn)
-        raise
-    except Exception:
-        _mysql_rollback_quiet(conn)
+        _mysql_commit_or_mark(conn)
+    except BaseException as e:
+        # BaseException（线程取消 / KeyboardInterrupt 等）也必须回滚，避免脏事务随连接归还复用
+        rolled = _mysql_rollback_ok(conn)
+        if (not rolled) or _is_conn_broken(e):
+            _mysql_invalidate(conn)
         raise
     finally:
         try:
@@ -255,12 +298,18 @@ def _mysql_tx():
 
 
 def _mysql_retry(fn):
-    """连接级异常：连接已在 _mysql_tx 中失效，重建后最多重试一次。"""
+    """仅对“断连类错误且发生在 commit 之前”重试一次。
+
+    - 非断连类 OperationalError（1040/1045/1054/1205/1213 等）不重试、不销毁连接；
+    - commit() 阶段断连（可能已落盘）打 _chatbi_commit_attempted 标记，非幂等写事务严禁重放。
+    """
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
         try:
             return fn(*args, **kwargs)
-        except _MYSQL_CONN_ERRORS:
+        except BaseException as e:
+            if not _is_retryable_mysql_error(e) or getattr(e, '_chatbi_commit_attempted', False):
+                raise
             return fn(*args, **kwargs)
     return wrapper
 
@@ -283,6 +332,7 @@ def _get_conn():
             error TEXT,
             worker_id TEXT,
             lease_until REAL,
+            lease_token TEXT,
             role TEXT,
             dept TEXT,
             kind TEXT,
@@ -421,9 +471,23 @@ def _mysql_finish_query(log_id, intent='', source='', status='', elapsed_ms=None
 @_mysql_retry
 def _mysql_save_job(job_id, session_id, question, status, created=None, started=None,
                     finished=None, result=None, error=None, role=None, dept=None,
-                    kind=None, request_id=None, log_id=None):
+                    kind=None, request_id=None, log_id=None,
+                    worker_id=None, lease_token=None):
     with _mysql_tx() as conn:
         cur = conn.cursor()
+        if worker_id is not None or lease_token is not None:
+            # Fencing Token：只有仍持有该租约（worker_id + lease_token）且任务仍是 running 的 worker 才允许回写；
+            # 租约过期被回收/被新 worker 领取后，旧 worker 的迟到写入 rowcount=0 直接丢弃（不覆盖新结果）
+            cur.execute(
+                '''UPDATE jobs SET status=%s, started=%s, finished=%s, result_json=%s, error=%s,
+                                  worker_id=IF(%s IN ('done','error'), NULL, worker_id),
+                                  lease_until=IF(%s IN ('done','error'), NULL, lease_until),
+                                  lease_token=IF(%s IN ('done','error'), NULL, lease_token)
+                   WHERE job_id=%s AND worker_id=%s AND lease_token=%s AND status='running' ''',
+                (status, started, finished,
+                 json.dumps(result, ensure_ascii=False) if result is not None else None, error,
+                 status, status, status, job_id, worker_id, lease_token))
+            return cur.rowcount > 0
         cur.execute(
             '''INSERT INTO jobs(job_id, session_id, question, status, created, started, finished,
                                 result_json, error, role, dept, kind, request_id, log_id)
@@ -441,6 +505,7 @@ def _mysql_save_job(job_id, session_id, question, status, created=None, started=
             (job_id, session_id, question, status, created, started, finished,
              json.dumps(result, ensure_ascii=False) if result is not None else None, error,
              role, dept, kind, request_id, log_id))
+    return True
 
 
 def _job_dict(row, with_lease: bool = False):
@@ -453,7 +518,8 @@ def _job_dict(row, with_lease: bool = False):
     if with_lease:
         data['worker_id'] = row[9] if len(row) > 9 else None
         data['lease_until'] = row[10] if len(row) > 10 else None
-        idx = 11
+        data['lease_token'] = row[11] if len(row) > 11 else None
+        idx = 12
     # 元数据列只在实际存在且非空时附加：兼容旧调用方的精确 dict 断言
     for i, key in enumerate(_JOB_META_COLS):
         if len(row) > idx + i and row[idx + i] is not None:
@@ -609,6 +675,7 @@ def _mysql_claim_next_job(worker_id, lease_seconds=120):
     now = time.time()
     lease_until = now + max(1, int(lease_seconds or 120))
     wid = (worker_id or '')[:128]
+    token = uuid.uuid4().hex
     with _mysql_tx() as conn:
         cur = conn.cursor()
         cur.execute(
@@ -622,10 +689,11 @@ def _mysql_claim_next_job(worker_id, lease_seconds=120):
             return None
         job_id = row[0]
         cur.execute(
-            '''UPDATE jobs SET status='running', worker_id=%s, started=%s, lease_until=%s
-               WHERE job_id=%s''', (wid, now, lease_until, job_id))
+            '''UPDATE jobs SET status='running', worker_id=%s, started=%s, lease_until=%s,
+                              lease_token=%s
+               WHERE job_id=%s''', (wid, now, lease_until, token, job_id))
         cur.execute(
-            'SELECT ' + _JOB_COLS + ',worker_id,lease_until,role,dept,kind,request_id,log_id '
+            'SELECT ' + _JOB_COLS + ',worker_id,lease_until,lease_token,role,dept,kind,request_id,log_id '
             'FROM jobs WHERE job_id=%s', (job_id,))
         job_row = cur.fetchone()
     return _job_dict(job_row, with_lease=True)
@@ -668,14 +736,20 @@ def _mysql_session_active_job(session_id):
 
 
 @_mysql_retry
-def _mysql_heartbeat_job(job_id, worker_id, lease_seconds=120):
+def _mysql_heartbeat_job(job_id, worker_id, lease_seconds=120, lease_token=None):
     lease_until = time.time() + max(1, int(lease_seconds or 120))
     wid = (worker_id or '')[:128]
     with _mysql_tx() as conn:
         cur = conn.cursor()
-        cur.execute(
-            "UPDATE jobs SET lease_until=%s WHERE job_id=%s AND worker_id=%s AND status='running'",
-            (lease_until, job_id, wid))
+        if lease_token is not None:
+            cur.execute(
+                "UPDATE jobs SET lease_until=%s WHERE job_id=%s AND worker_id=%s "
+                "AND lease_token=%s AND status='running'",
+                (lease_until, job_id, wid, lease_token))
+        else:
+            cur.execute(
+                "UPDATE jobs SET lease_until=%s WHERE job_id=%s AND worker_id=%s AND status='running'",
+                (lease_until, job_id, wid))
         return cur.rowcount > 0
 
 
@@ -685,7 +759,7 @@ def _mysql_reclaim_expired_jobs(now=None):
     with _mysql_tx() as conn:
         cur = conn.cursor()
         cur.execute(
-            "UPDATE jobs SET status='queued', worker_id=NULL, lease_until=NULL "
+            "UPDATE jobs SET status='queued', worker_id=NULL, lease_until=NULL, lease_token=NULL "
             "WHERE status='running' AND lease_until IS NOT NULL AND lease_until < %s", (now,))
         return cur.rowcount
 
@@ -742,27 +816,35 @@ def _mysql_enqueue_job_atomic(job_id, session_id, question, max_queue, created=N
             (job_id, session_id, question, 'queued',
              created if created is not None else time.time(),
              role, dept, kind, request_id, log_id))
-        conn.commit()
+        _mysql_commit_or_mark(conn)
         return {'status': 'ok', 'job_id': job_id, 'log_id': log_id}
-    except _MYSQL_CONN_ERRORS:
-        _mysql_rollback_quiet(conn)
-        _mysql_invalidate(conn)
-        invalidated = True
-        raise
-    except Exception:
-        _mysql_rollback_quiet(conn)
+    except BaseException as e:
+        # BaseException 也要回滚；回滚失败或连接已坏一律销毁，不把脏连接/持锁连接归还复用
+        rolled = _mysql_rollback_ok(conn)
+        if (not rolled) or _is_conn_broken(e):
+            _mysql_invalidate(conn)
+            invalidated = True
         raise
     finally:
         if locked and not invalidated and cur is not None:
             try:
                 cur.execute('SELECT RELEASE_LOCK(%s)', (_ENQUEUE_LOCK_NAME,))
-            except Exception:
-                pass
+                row = cur.fetchone()
+                released = bool(row and int(row[0]) == 1)
+                if not released:
+                    raise RuntimeError(f'RELEASE_LOCK 未确认释放: {row!r}')
+                # autocommit=False 下 RELEASE_LOCK 的 SELECT 会隐式开启新事务，显式提交避免空事务随连接归还
+                conn.commit()
+            except Exception as re_err:
+                # 不能静默吞：释放锁失败说明连接可能已坏，继续归还会把持锁连接留在连接池里造成全局锁泄漏
+                _log.warning('release_lock_failed job_id=%s err=%s', job_id, str(re_err)[:200])
+                invalidated = True
+                _mysql_invalidate(conn)
         if not invalidated:
             try:
                 conn.close()
-            except Exception:
-                pass
+            except Exception as ce:
+                _log.warning('enqueue_conn_close_failed job_id=%s err=%s', job_id, str(ce)[:200])
 
 
 # ---------------- 公共 API ----------------
@@ -806,10 +888,14 @@ def init_db():
 def save_job(job_id: str, session_id: str, question: str, status: str,
              created: float = None, started: float = None, finished: float = None,
              result: dict = None, error: str = None, role: str = None, dept: str = None,
-             kind: str = None, request_id: str = None, log_id: int = None):
+             kind: str = None, request_id: str = None, log_id: int = None,
+             worker_id: str = None, lease_token: str = None):
+    """落库任务状态。MySQL 后端传入 worker_id+lease_token 时走 Fencing 条件更新：
+    仅当该 worker 仍持有该租约且任务仍为 running 才写入，否则返回 False（旧 worker 迟到写被丢弃）。"""
     if _use_mysql():
         return _mysql_save_job(job_id, session_id, question, status, created, started,
-                               finished, result, error, role, dept, kind, request_id, log_id)
+                               finished, result, error, role, dept, kind, request_id, log_id,
+                               worker_id=worker_id, lease_token=lease_token)
     with _lock:
         conn = _get_conn()
         conn.execute(
@@ -825,7 +911,8 @@ def save_job(job_id: str, session_id: str, question: str, status: str,
                  request_id=COALESCE(excluded.request_id, jobs.request_id),
                  log_id=COALESCE(excluded.log_id, jobs.log_id),
                  worker_id=CASE WHEN excluded.status IN ('done','error') THEN NULL ELSE jobs.worker_id END,
-                 lease_until=CASE WHEN excluded.status IN ('done','error') THEN NULL ELSE jobs.lease_until END''',
+                 lease_until=CASE WHEN excluded.status IN ('done','error') THEN NULL ELSE jobs.lease_until END,
+                 lease_token=CASE WHEN excluded.status IN ('done','error') THEN NULL ELSE jobs.lease_token END''',
             (job_id, session_id, question, status, created, started, finished,
              json.dumps(result, ensure_ascii=False) if result is not None else None, error,
              role, dept, kind, request_id, log_id))
@@ -1123,6 +1210,7 @@ def claim_next_job(worker_id: str, lease_seconds: int = 120):
     now = time.time()
     lease_until = now + max(1, int(lease_seconds or 120))
     wid = (worker_id or '')[:128]
+    token = uuid.uuid4().hex
     with _lock:
         conn = _get_conn()
         row = conn.execute(
@@ -1135,39 +1223,45 @@ def claim_next_job(worker_id: str, lease_seconds: int = 120):
             return None
         job_id = row[0]
         conn.execute(
-            "UPDATE jobs SET status='running', worker_id=?, started=?, lease_until=? WHERE job_id=?",
-            (wid, now, lease_until, job_id))
+            "UPDATE jobs SET status='running', worker_id=?, started=?, lease_until=?, lease_token=? "
+            "WHERE job_id=?", (wid, now, lease_until, token, job_id))
         conn.commit()
         job_row = conn.execute(
-            'SELECT ' + _JOB_COLS + ',worker_id,lease_until,role,dept,kind,request_id,log_id '
+            'SELECT ' + _JOB_COLS + ',worker_id,lease_until,lease_token,role,dept,kind,request_id,log_id '
             'FROM jobs WHERE job_id=?', (job_id,)).fetchone()
     return _job_dict(job_row, with_lease=True)
 
 
-def heartbeat_job(job_id, worker_id, lease_seconds: int = 120) -> bool:
-    """worker 续租：仅当该 worker 仍持有 running 任务时延长 lease_until。"""
+def heartbeat_job(job_id, worker_id, lease_seconds: int = 120, lease_token=None) -> bool:
+    """worker 续租：仅当该 worker 仍持有 running 任务（且租约令牌一致）时延长 lease_until。"""
     lease_until = time.time() + max(1, int(lease_seconds or 120))
     wid = (worker_id or '')[:128]
     if _use_mysql():
-        return _mysql_heartbeat_job(job_id, wid, lease_seconds)
+        return _mysql_heartbeat_job(job_id, wid, lease_seconds, lease_token=lease_token)
     with _lock:
         conn = _get_conn()
-        cur = conn.execute(
-            "UPDATE jobs SET lease_until=? WHERE job_id=? AND worker_id=? AND status='running'",
-            (lease_until, job_id, wid))
+        if lease_token is not None:
+            cur = conn.execute(
+                "UPDATE jobs SET lease_until=? WHERE job_id=? AND worker_id=? "
+                "AND lease_token=? AND status='running'",
+                (lease_until, job_id, wid, lease_token))
+        else:
+            cur = conn.execute(
+                "UPDATE jobs SET lease_until=? WHERE job_id=? AND worker_id=? AND status='running'",
+                (lease_until, job_id, wid))
         conn.commit()
         return cur.rowcount > 0
 
 
 def reclaim_expired_jobs(now=None) -> int:
-    """回收租约过期的 running 任务为 queued；返回受影响行数。"""
+    """回收租约过期的 running 任务为 queued（并清空 worker/租约令牌）；返回受影响行数。"""
     now = time.time() if now is None else float(now)
     if _use_mysql():
         return _mysql_reclaim_expired_jobs(now)
     with _lock:
         conn = _get_conn()
         cur = conn.execute(
-            "UPDATE jobs SET status='queued', worker_id=NULL, lease_until=NULL "
+            "UPDATE jobs SET status='queued', worker_id=NULL, lease_until=NULL, lease_token=NULL "
             "WHERE status='running' AND lease_until IS NOT NULL AND lease_until < ?", (now,))
         conn.commit()
         return cur.rowcount
