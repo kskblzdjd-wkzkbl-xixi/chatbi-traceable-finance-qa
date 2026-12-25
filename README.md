@@ -303,6 +303,21 @@ FastAPI server.py（中间件 / 健康检查 / 指标 / 任务队列 / 多 worke
 - **同库新问法**：`gen-13`「付款阶段在2026年6月之后支付的款项合计是多少？」为题面歧义：模型按「6 月之后 = 7 月起」答 90000，校准 SQL 按 `pay_date > '2026-06-01'` 锚点为 290000；保留失败，不修改锚点。
 - **独立评审**：严格口径 84.75%（旧锚点、早期版本代码），与自动判分口径不同，两者均公开、不混用。
 
+### 跨库最小竖切片（2026-12-25 新增）
+
+- **新库**：`chatbi_xdb_retail`，3 张表 `store_sales_tb` / `store_cost_tb` / `supplier_contract_tb`，表名、列名、期间字段（`period_label`）与 `finance_chatbi` 完全不同。
+- **口径**：20 题全部为新库问题、零 few-shot（prompt 无示例 SQL，仅给表结构/字段取值说明）；锚点由只读 `ref_sql` 打真实 MySQL 校准；不启用演示库的指标字典、槽位、季度归一化、同构表换表特判。
+- **结果**：**20/20 = 100%**（首次 **19/20 = 95.0%**）。`xdb-19`（房租+人工费用合计）首次模型多加了未要求的 `approved=1` 过滤；在数据中放入一条未审批的房租/人工记录后，该题首次失败、第 2 次重试修正通过，说明“重试 + 数据设计”能抓出“答案碰巧对”的假阳性。
+- **边界**：仅 3 张表、简单单表聚合与标量子查询，schema/取值说明较完整，没有多轮、复杂 JOIN、口径歧义和真实企业脏数据；**不能据此宣称生产跨库泛化**。
+- **复现**：
+
+```bash
+python evals/eval_cross_db_slice.py --init-db --verify
+python evals/eval_cross_db_slice.py --run
+```
+
+报告见 [reports/archive/2026-12-25/eval_cross_db_slice.txt](reports/archive/2026-12-25/eval_cross_db_slice.txt)。
+
 ### 复现命令
 
 ```bash

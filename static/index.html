@@ -118,6 +118,33 @@
   .top-right { display: flex; align-items: center; gap: 8px; flex: none; }
   .feature-pill { padding: 5px 10px; border-radius: 999px; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase;
     color: #cdd8ff; background: rgba(255,255,255,.055); border: 1px solid var(--stroke-soft); }
+  .status-btn { cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 999px; font-size: 10.5px; letter-spacing: .04em; color: #cfe3ff;
+    background: linear-gradient(135deg, rgba(110,168,255,.18), rgba(79,227,193,.12));
+    border: 1px solid rgba(126,190,255,.38); transition: .2s; }
+  .status-btn:hover { border-color: rgba(159,231,217,.7); color: #fff; transform: translateY(-1px); }
+  .status-btn i { width: 6px; height: 6px; border-radius: 50%; background: #4fe3c1; box-shadow: 0 0 8px rgba(79,227,193,.9); }
+  .status-mask { position: fixed; inset: 0; z-index: 120; display: none; align-items: center; justify-content: center;
+    padding: 24px; background: rgba(3,6,18,.72); backdrop-filter: blur(10px); }
+  .status-mask.show { display: flex; }
+  .status-modal { width: min(860px, 100%); max-height: 86vh; overflow: auto; border-radius: 22px;
+    background: linear-gradient(160deg, rgba(18,28,58,.98), rgba(8,13,30,.98));
+    border: 1px solid rgba(126,170,255,.32); box-shadow: 0 30px 80px rgba(0,0,0,.65); padding: 22px 24px; }
+  .status-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 14px; }
+  .status-kicker { font-size: 10.5px; letter-spacing: .12em; color: #7fe6d4; text-transform: uppercase; }
+  .status-head h2 { margin: 4px 0 0; font-size: 18px; color: #f2f7ff; }
+  .status-close { cursor: pointer; width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--stroke-soft);
+    background: rgba(255,255,255,.05); color: #cbd8f5; font-size: 18px; line-height: 1; }
+  .status-close:hover { border-color: rgba(255,255,255,.35); color: #fff; }
+  .status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .status-card { border: 1px solid var(--stroke-soft); border-radius: 14px; padding: 12px 14px; background: rgba(255,255,255,.035); }
+  .status-card h3 { margin: 0 0 5px; font-size: 12.5px; color: #dce8ff; }
+  .status-card p { margin: 0; font-size: 11.8px; line-height: 1.75; color: #9fb0cc; white-space: normal; }
+  .status-card b { color: #eaf2ff; }
+  .status-card.warn { border-color: rgba(255,184,107,.35); background: rgba(255,184,107,.06); }
+  .status-card.warn h3 { color: #ffd2a6; }
+  .status-note { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(110,168,255,.07);
+    border: 1px solid rgba(110,168,255,.2); font-size: 11.5px; color: #9fb0cc; line-height: 1.7; white-space: normal; }
   .status { display: inline-flex; align-items: center; gap: 8px; padding: 6px 13px; border-radius: 999px;
     font-size: 11.5px; color: #d7e1ff; background: rgba(255,255,255,.06); border: 1px solid var(--stroke-soft);
     box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
@@ -342,6 +369,8 @@
     .brand-text h1 .brand-sub { display: none; }
     .brand-text p { max-width: 180px; }
     .feature-pill { display: none; }
+    .status-btn { display: none; }
+    .status-grid { grid-template-columns: 1fr; }
     #chat { padding: 18px 14px 8px; }
     .body { max-width: calc(100% - 44px); }
     .dock { padding: 10px 14px 12px; }
@@ -373,6 +402,7 @@
     <div class="top-right">
       <span class="feature-pill">Workflow</span>
       <span class="feature-pill">Multi-Agent</span>
+      <button class="status-btn" id="openStatusBtn" type="button" title="查看项目状态、评测口径与已知边界"><i></i>项目状态 · 556 项测试</button>
       <a class="feature-pill" href="/review.html" target="_blank" style="text-decoration:none;color:inherit;">人工确认台</a>
       <span class="status"><span class="dot" id="statusDot"></span><span id="statusText">连接中…</span></span>
     </div>
@@ -396,6 +426,37 @@
   </div>
 </div>
 
+<div class="status-mask" id="statusModal" aria-hidden="true">
+  <div class="status-modal" role="dialog" aria-modal="true" aria-labelledby="statusTitle">
+    <div class="status-head">
+      <div>
+        <div class="status-kicker">2026-12-25 · 上线前加固版</div>
+        <h2 id="statusTitle">CHATBI 项目状态与评测口径</h2>
+      </div>
+      <button class="status-close" id="statusClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="status-grid">
+      <div class="status-card">
+        <h3>同库主评测（qwen3:8b + 真实 MySQL）</h3>
+        <p>200 题开卷 155：<b>95.5% / 97.4%</b>；闭卷 45 一次性验收：<b>95.6%</b>；118 题回归均值 <b>95.9%</b>；seen/unseen 分栏公开，不改锚点迎合输出。</p>
+      </div>
+      <div class="status-card">
+        <h3>泛化与检索</h3>
+        <p>同库新问法 <b>19/20 = 95.0%</b>；跨库最小竖切片 <b>20/20 = 100%（首次 19/20）</b>；检索 Hit@1 95% · Hit@3 100% · MRR 0.975。</p>
+      </div>
+      <div class="status-card">
+        <h3>工程与上线加固</h3>
+        <p><b>556 项 pytest</b>（555 passed / 1 skipped）；多租户/IDOR 归属、多 Agent 出网门禁、容器非 root/只读/降权、索引原子写/写锁/受限反序列化、数字真值/半开/墙钟超时、SQL 缓存 LRU。</p>
+      </div>
+      <div class="status-card warn">
+        <h3>诚实边界（不冒充生产）</h3>
+        <p>faithfulness 0.7143（4/12）<b>未过发布门禁</b>；跨库仅 3 表简单 schema 竖切片，<b>不等于生产跨库泛化</b>；真实容器/GPU/TLS 未验收；合同规则盲区、MySQL 毒丸任务待处理。</p>
+      </div>
+    </div>
+    <div class="status-note">数据说明：当前业务库为合成演示数据，公开数据仅以 ADS 小表参与问答；评测分数为同库稳定复现口径，不对外宣称生产准确率。</div>
+  </div>
+</div>
+
 <script>
   const chat = document.getElementById('chat');
   const input = document.getElementById('input');
@@ -416,6 +477,22 @@
   const scrollBottom = () => { chat.scrollTop = chat.scrollHeight; };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // 项目状态弹层：展示当前评测口径、上线加固与已知边界
+  (function initStatusModal() {
+    const mask = document.getElementById('statusModal');
+    const openBtn = document.getElementById('openStatusBtn');
+    const closeBtn = document.getElementById('statusClose');
+    if (!mask || !openBtn) return;
+    const open = () => { mask.classList.add('show'); mask.setAttribute('aria-hidden', 'false'); };
+    const close = () => { mask.classList.remove('show'); mask.setAttribute('aria-hidden', 'true'); };
+    openBtn.addEventListener('click', open);
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    mask.addEventListener('click', e => { if (e.target === mask) close(); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && mask.classList.contains('show')) close();
+    });
+  })();
 
   // 顶栏服务状态探活
   (function pingHealth() {
@@ -736,8 +813,9 @@
         '<div class="feat"><b>智能问数</b><span>NL2SQL · 五层护栏 · 多表 JOIN · 多轮追问问答</span></div>' +
         '<div class="feat"><b>制度问答</b><span>向量 + BM25 混合检索 · 领域加权 · 轻量重排 · 参考来源</span></div>' +
         '<div class="feat"><b>审批规则</b><span>确定性规则引擎 · 审批链查询 · 区间分档</span></div>' +
-        '<div class="feat"><b>合同审查 Agent</b><span>多步工具 · 10 条规则 · 三阶段审批流 · 证据与 trace</span></div>' +
-        '<div class="feat"><b>多 Agent 监督</b><span>DeepSeek Flash 规划/审查 · qwen3:8b/4b 执行复核 · 分歧/高风险进人工确认</span></div>' +
+        '<div class="feat"><b>合同审查 Agent</b><span>多步工具 · 11 条规则 · 三阶段审批流 · 证据与 trace</span></div>' +
+        '<div class="feat"><b>多 Agent 监督</b><span>DeepSeek Flash 规划/审查 · qwen3:8b/4b 执行复核 · 数字真值/半开/墙钟超时 · 出网门禁</span></div>' +
+        '<div class="feat"><b>评测与上线加固</b><span>556 项单测 · 200 题同库 95.5%/97.4% · 跨库竖切片 20/20 · 可追溯四件套 · 索引原子写</span></div>' +
       '</div>';
     body.appendChild(meta);
     body.appendChild(bubble);
