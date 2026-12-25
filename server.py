@@ -378,16 +378,29 @@ def _multi_agent_review(question: str, result: dict) -> dict:
         import multi_agent
 
         planner_spec = multi_agent.planner_spec()
+        exec_specs = multi_agent.executor_specs()
+        sup_spec = multi_agent.supervisor_spec()
+        # P0-2 数据出网硬门禁：多 Agent 开启时，外部模型端点必须是本机或内网地址；
+        # 公网 DeepSeek / 公网 vLLM 一律拒绝执行（fail-closed），防止 db_rows / SQL 出网。
+        all_specs = ([planner_spec] if settings.MULTI_AGENT_PLANNER_LLM else []) + list(exec_specs) + [sup_spec]
+        blocked = [(p, m) for p, m in all_specs if not settings.multi_agent_egress_allowed(p, m)]
+        if blocked:
+            _log('ERROR', 'multi_agent_egress_blocked',
+                 endpoints=[f'{p}/{m}' for p, m in blocked])
+            return {
+                'enabled': True, 'verdict': 'refused', 'requires_human': True,
+                'human_confirmation': 'pending',
+                'reason': '多 Agent 数据出网被拒：外部模型端点必须为本机或内网地址；请改用本地 Ollama / 内网 vLLM',
+                'blocked_endpoints': [f'{p}/{m}' for p, m in blocked],
+            }
         planner_llm = (
             multi_agent.build_llm(*planner_spec)
             if settings.MULTI_AGENT_PLANNER_LLM else None
         )
-        exec_specs = multi_agent.executor_specs()
         executor_llms = [
             (f'{p}/{m}', multi_agent.build_llm(p, m))
             for p, m in exec_specs
         ]
-        sup_spec = multi_agent.supervisor_spec()
         supervisor_llm = (
             f'{sup_spec[0]}/{sup_spec[1]}', multi_agent.build_llm(*sup_spec)
         )

@@ -130,6 +130,26 @@ def check_llm():
         fail('Ollama 服务', f'{OLLAMA_URL} 不可用: {str(e)[:120]}')
 
 
+def check_multi_agent_egress():
+    """P0-2：多 Agent 开启时，外部模型端点必须为本机或内网地址。"""
+    import settings
+    if not settings.MULTI_AGENT_ENABLED:
+        ok('多 Agent 出网', '默认关闭（CHATBI_MULTI_AGENT=0）')
+        return
+    try:
+        import multi_agent
+        specs = ([multi_agent.planner_spec()] if settings.MULTI_AGENT_PLANNER_LLM else [])
+        specs += list(multi_agent.executor_specs()) + [multi_agent.supervisor_spec()]
+    except Exception as e:
+        fail('多 Agent 出网', f'模型配置解析失败: {str(e)[:120]}')
+        return
+    blocked = [(p, m) for p, m in specs if not settings.multi_agent_egress_allowed(p, m)]
+    if blocked:
+        fail('多 Agent 出网', f'外部端点非本机/内网: {blocked}（请改用本地 Ollama / 内网 vLLM）')
+    else:
+        ok('多 Agent 出网', f'端点均为本机/内网: {[f"{p}/{m}" for p, m in specs]}')
+
+
 def check_embedding():
     if EMBED_PROVIDER == 'ollama':
         try:
@@ -196,6 +216,7 @@ def main():
     print(f'=== CHATBI 上线前自检（LLM {llm_desc} / Embedding {EMBED_MODEL}（{EMBED_PROVIDER}））===')
     check_mysql()
     check_llm()
+    check_multi_agent_egress()
     check_embedding()
     check_index()
     check_server()

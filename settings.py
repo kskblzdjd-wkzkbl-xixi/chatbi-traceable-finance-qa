@@ -124,3 +124,57 @@ MULTI_AGENT_PLANNER_LLM = os.getenv('CHATBI_MULTI_AGENT_PLANNER_LLM', '1') == '1
 # 兼容两种写法：CHATBI_MULTI_AGENT_MAX_ROUNDS（推荐）或旧写法 MULTI_AGENT_MAX_ROUNDS
 MULTI_AGENT_MAX_ROUNDS = int(os.getenv('CHATBI_MULTI_AGENT_MAX_ROUNDS',
                                        os.getenv('MULTI_AGENT_MAX_ROUNDS', '2')))
+
+
+def is_local_or_private_url(url: str) -> bool:
+    """判断 URL 是否指向本机或内网地址（多 Agent 数据出网硬门禁用）。"""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+
+    raw = (url or '').strip()
+    if not raw:
+        return False
+    try:
+        parsed = urlparse(raw)
+    except Exception:
+        return False
+    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower()
+    if host in ('localhost', 'host.docker.internal', 'gateway.docker.internal') or host.endswith(('.local', '.internal')):
+        return True
+
+    def _ip_ok(addr: str) -> bool:
+        try:
+            ip = ipaddress.ip_address(addr.split('%')[0])
+            return ip.is_loopback or ip.is_private or ip.is_link_local
+        except ValueError:
+            return False
+
+    if _ip_ok(host):
+        return True
+    try:
+        infos = socket.getaddrinfo(
+            host, parsed.port or (443 if parsed.scheme == 'https' else 80),
+            proto=socket.IPPROTO_TCP)
+    except Exception:
+        return False
+    ips = [info[4][0] for info in infos if info and info[4]]
+    return bool(ips) and all(_ip_ok(addr) for addr in ips)
+
+
+def multi_agent_egress_allowed(provider: str = 'openai', model: str = '') -> bool:
+    """多 Agent 复核调用的模型端点是否允许出网：openai/vllm 必须为本机或内网地址。
+
+    - 多 Agent 默认关闭（MULTI_AGENT_ENABLED=False）时始终返回 True；
+    - 开启后，任何指向公网地址的 openai/vllm 端点都会被拒绝（fail-closed）。
+    """
+    if not MULTI_AGENT_ENABLED:
+        return True
+    if provider == 'openai':
+        return is_local_or_private_url(OPENAI_BASE_URL)
+    if provider == 'vllm':
+        url = VLLM_BASE_URL_4B if '4b' in (model or '').lower() else VLLM_BASE_URL_8B
+        return is_local_or_private_url(url)
+    return True

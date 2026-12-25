@@ -48,7 +48,7 @@
 | 公开固定评测集（51 题） | qwen3:4b 独立作答 49/51 = 96.1% |
 | 检索级指标（20 题） | Hit@1 95% · Hit@3 100% · Hit@5 100% · MRR 0.975 |
 | faithfulness（独立 judge） | claim 支持率 0.7143（样本级 4/12）；无独立 judge 时标记 `skipped` |
-| pytest 单测 | 529 项（本机实测 528 passed / 1 skipped；61 个测试文件） |
+| pytest 单测 | 532 项（本机实测 531 passed / 1 skipped；62 个测试文件） |
 | 并发边界 | 本地单 Agent 20 并发 20/20；云上双 vLLM 20 并发 20/20；60 分钟浸泡 116/116 |
 
 ## 架构
@@ -142,14 +142,24 @@ python server.py                         # 或 .\start-chatbi.ps1
 | 本地演示（默认） | `CHATBI_STATE_BACKEND=sqlite`、`CHATBI_WORKERS=1`、`LLM_PROVIDER=ollama` | 单 worker 串行，`CHATBI_OLLAMA_POOL=1` 限流 |
 | 单机多 worker | `CHATBI_STATE_BACKEND=mysql`、`CHATBI_CHECKPOINT_BACKEND=mysql`、`CHATBI_WORKERS=4` | MySQL 任务队列 + 租约/心跳/崩溃回收 |
 | 云上 vLLM | `LLM_PROVIDER=vllm`、`VLLM_BASE_URL_8B` / `VLLM_BASE_URL_4B` | OpenAI 兼容双端点，多 Agent 执行与复核分别指向 |
-| 多 Agent 复核 | `CHATBI_MULTI_AGENT=1` + `OPENAI_API_KEY` / `OPENAI_BASE_URL` | 默认关闭；结果只复核、不篡改原回答 |
+| 多 Agent 复核 | `CHATBI_MULTI_AGENT=1` + `OPENAI_API_KEY` / `OPENAI_BASE_URL` | 默认关闭；结果只复核、不篡改原回答；外部模型端点仅允许本机/内网，公网地址拒绝执行 |
 
 ## 测试与评估
 
-pytest 单测 **529 项**（61 个测试文件；本机实测 528 passed / 1 skipped）。
+pytest 单测 **532 项**（62 个测试文件；本机实测 531 passed / 1 skipped）。
+
+干净环境复现（不调 LLM、不连 MySQL）：
 
 ```bash
-python -m pytest -q        # 单测 529 项（61 个测试文件）
+python -m venv .venv && .venv\Scripts\activate   # Windows；Linux/macOS: source .venv/bin/activate
+pip install -r requirements-dev.txt
+python scripts/repro_check.py                    # 依赖导入 + pytest 532 项 + check_docs
+```
+
+> 建议 Python 3.11–3.13（实测 3.13）。若 Windows 安装 `faiss-cpu` 失败：先 `python -m pip install -U pip`，仍失败则改用 Python 3.11/3.12 或可用的镜像源；`faiss` 仅作为检索回退后端，核心测试不依赖外部服务。
+
+```bash
+python -m pytest -q        # 单测 532 项（62 个测试文件）
 python evals/eval_harness.py     # 一键回归：pytest + 15 个评估/自检步骤（共 16 步）
 python check_docs.py       # 文档数字自检
 python verify_bench.py     # 200 题结构与锚点自检（PASS 1839 / FAIL 0）
@@ -201,7 +211,7 @@ python evals/eval_agent.py                     # 合同审查 Agent（8 例）
 - **公开真实数据**：SEC FSDS / submissions / companyfacts 与 USAspending 归档（约 9.99 GiB、3.54 亿条原始记录）用于清洗标注、数据画像与 Spark 规模验证，采集目录在仓库外、不进 Git，也不进入在线问答链路。
 - **合规边界**：仓库不含真实企业数据与客户名称；公开美国数据不冒充中国企业合同/付款数据；规则预标注不是人工金标。
 
-**已知边界（上线前待办）**：多租户 / IDOR 资源归属校验、容器最小权限与 `docker.sock`、索引原子写与反序列化安全、多 Agent 数据出网与数字真值校验、合同规则盲区、0 行换表语义漂移、`_SQL_CACHE` 容量与失效、faithfulness 发布门禁、跨库零 few-shot 泛化。详见 [docs/上线前待办.md](docs/上线前待办.md)。
+**已知边界（上线前待办）**：多租户 / IDOR 资源归属校验、容器最小权限与 `docker.sock`、索引原子写与反序列化安全、多 Agent 数字真值校验、合同规则盲区、0 行换表语义漂移、`_SQL_CACHE` 容量与失效、faithfulness 发布门禁、跨库零 few-shot 泛化。多 Agent 数据出网已加硬门禁（公网端点拒绝执行）。详见 [docs/上线前待办.md](docs/上线前待办.md)。
 
 ## 项目结构
 
@@ -228,7 +238,7 @@ chatbi/
 ├── check_docs.py             # 文档数字自检
 ├── static/index.html         # 前端主界面
 ├── static/review.html        # 人工确认审核台
-├── tests/                    # pytest 单测 529 项（61 个文件）
+├── tests/                    # pytest 单测 532 项（62 个文件）
 ├── scripts/                  # 数据/知识治理、部署冒烟、压测、备份恢复、公开评测
 ├── knowledge_assets/         # 知识资产清单与指纹
 ├── eval_reports/             # 评测报告与证据
