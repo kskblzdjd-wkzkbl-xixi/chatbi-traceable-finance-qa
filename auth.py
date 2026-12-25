@@ -86,13 +86,15 @@ def _normalize_headers(headers) -> dict:
     return out
 
 
-def _ok(user: str, role: str, dept: str, method: str) -> dict:
+def _ok(user: str, role: str, dept: str, method: str, tenant: str = 'default') -> dict:
     return {'ok': True, 'user': user, 'role': role, 'dept': dept,
+            'tenant': (tenant or 'default').strip() or 'default',
             'method': method, 'error': ''}
 
 
 def _fail(error: str) -> dict:
-    return {'ok': False, 'user': '', 'role': '', 'dept': '', 'method': '', 'error': error}
+    return {'ok': False, 'user': '', 'role': '', 'dept': '', 'tenant': '',
+            'method': '', 'error': error}
 
 
 def _extract_token(headers: dict) -> str:
@@ -200,7 +202,7 @@ def resolve_identity(headers=None, body_role: str = '', body_dept: str = '',
         return _ok('anonymous', (body_role or '').strip(), (body_dept or '').strip(), 'dev')
 
     # 2) 可信反代身份：仅在显式信任开关打开且请求带反代头时生效
-    if cfg.trust_proxy_auth and any(h.get(k) for k in ('x-auth-user', 'x-auth-role', 'x-auth-dept')):
+    if cfg.trust_proxy_auth and any(h.get(k) for k in ('x-auth-user', 'x-auth-role', 'x-auth-dept', 'x-auth-tenant')):
         role = (h.get('x-auth-role') or '').strip().lower()
         if not role:
             return _fail('反代身份缺少角色（X-Auth-Role）')
@@ -208,7 +210,8 @@ def resolve_identity(headers=None, body_role: str = '', body_dept: str = '',
             return _fail(f'反代身份角色不在允许范围: {role}')
         user = (h.get('x-auth-user') or '').strip() or f'proxy:{role}'
         dept = (h.get('x-auth-dept') or '').strip()
-        return _ok(user, role, dept, 'proxy')
+        tenant = (h.get('x-auth-tenant') or 'default').strip() or 'default'
+        return _ok(user, role, dept, 'proxy', tenant)
 
     # 3) 令牌身份
     token = _extract_token(h)
@@ -238,7 +241,8 @@ def resolve_identity(headers=None, body_role: str = '', body_dept: str = '',
                     return _fail(f'签名身份角色不在允许范围: {role or "空"}')
                 user = str(payload.get('user') or payload.get('sub') or f'signed:{role}').strip()
                 dept = str(payload.get('dept') or '').strip()
-                return _ok(user, role, dept, 'signed')
+                tenant = str(payload.get('tenant') or 'default').strip() or 'default'
+                return _ok(user, role, dept, 'signed', tenant)
 
         return _fail('身份令牌无效')
 

@@ -99,7 +99,7 @@ def test_settings_state_backend_defaults_to_sqlite():
 def test_sql_file_contains_required_tables_and_indexes():
     text = (ROOT / 'sql' / 'state_tables_mysql.sql').read_text(encoding='utf-8')
     tables = set(re.findall(r'CREATE TABLE IF NOT EXISTS\s+(\w+)', text, re.I))
-    assert tables == {'jobs', 'audit', 'feedback', 'query_log', 'review_queue', 'review_events'}
+    assert tables == {'jobs', 'audit', 'feedback', 'query_log', 'review_queue', 'review_events', 'resource_owners'}
     assert 'utf8mb4' in text and 'ENGINE=InnoDB' in text
     # 租约列
     assert 'worker_id' in text and 'lease_until' in text
@@ -122,9 +122,9 @@ def test_sql_file_contains_required_tables_and_indexes():
 def test_mysql_init_db_executes_idempotent_ddl(monkeypatch):
     conn = _use_fake_mysql(monkeypatch)
     state_store.init_db()
-    assert len(conn.executed) == len(state_store._MYSQL_DDL) == 6
+    assert len(conn.executed) == len(state_store._MYSQL_DDL) == 7
     sqls = '\n'.join(s for s, _ in conn.executed)
-    for table in ('jobs', 'audit', 'feedback', 'query_log', 'review_queue', 'review_events'):
+    for table in ('jobs', 'audit', 'feedback', 'query_log', 'review_queue', 'review_events', 'resource_owners'):
         assert f'CREATE TABLE IF NOT EXISTS {table}' in sqls
     assert sqls.count('utf8mb4') >= 6
     assert conn.commits == 1 and conn.closed
@@ -189,7 +189,7 @@ def test_mysql_review_functions(monkeypatch):
         ('SELECT id FROM review_queue', {'row': None}),
         ('INSERT INTO review_queue', {'lastrowid': 9}),
         ('SELECT id FROM review_queue', {'row': (9,)}),
-        ('SELECT id,ts,job_id', {'rows': [row]}),
+        ('SELECT r.id,r.ts', {'rows': [row]}),
         ('UPDATE review_queue SET status', {'rowcount': 1}),
         ('SELECT id,ts,job_id', {'row': decided}),
         ('UPDATE review_queue SET status', {'rowcount': 0}),

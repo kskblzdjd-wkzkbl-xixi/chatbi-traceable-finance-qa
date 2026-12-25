@@ -92,3 +92,13 @@ CREATE TABLE IF NOT EXISTS review_events (
     note TEXT NULL,
     KEY idx_review_events_ts (ts)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS resource_owners (
+    resource_type VARCHAR(32) NOT NULL,
+    resource_id VARCHAR(128) NOT NULL,
+    tenant_id VARCHAR(64) NOT NULL DEFAULT 'default',
+    user_id VARCHAR(128) NOT NULL DEFAULT 'anonymous',
+    created_ts DOUBLE NULL,
+    PRIMARY KEY (resource_type, resource_id),
+    KEY idx_resource_owners_owner (tenant_id, user_id, resource_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

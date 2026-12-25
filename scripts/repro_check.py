@@ -61,7 +61,7 @@ def main() -> int:
     if not check_imports():
         return 1
     ok = True
-    ok &= run_step('pytest（532 项）',
+    ok &= run_step('pytest（534 项）',
                    [sys.executable, '-m', 'pytest', '-q', '-p', 'no:warnings', '-o', 'addopts='])
     ok &= run_step('check_docs（文档数字自检）', [sys.executable, 'check_docs.py'])
     if args.with_bench:

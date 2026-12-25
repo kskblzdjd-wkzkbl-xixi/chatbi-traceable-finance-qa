@@ -286,7 +286,7 @@ def _check_token(request: Request):
         if ACCESS_TOKEN and request.headers.get('X-Access-Token') != ACCESS_TOKEN \
                 and request.query_params.get('token') != ACCESS_TOKEN:
             raise HTTPException(status_code=401, detail='需要访问口令（X-Access-Token 或 ?token=）')
-        ident = {'ok': True, 'user': 'anonymous', 'role': '', 'dept': '',
+        ident = {'ok': True, 'user': 'anonymous', 'role': '', 'dept': '', 'tenant': 'default',
                  'method': 'dev', 'error': ''}
     request.state.identity = ident
     request.state.auth_enabled = auth_on
@@ -299,6 +299,68 @@ def _identity_role_dept(request: Request, body_role: str, body_dept: str):
         ident = getattr(request.state, 'identity', None) or {}
         return ident.get('role', ''), ident.get('dept', '')
     return body_role, body_dept
+
+
+def _identity_owner(request: Request) -> tuple[str, str]:
+    """当前请求的 (tenant_id, user_id)；认证关闭时为 default/anonymous。"""
+    if getattr(request.state, 'auth_enabled', False):
+        ident = getattr(request.state, 'identity', None) or {}
+        return (ident.get('tenant') or 'default'), (ident.get('user') or 'anonymous')
+    return 'default', 'anonymous'
+
+
+def _get_owner(resource_type: str, resource_id) -> dict:
+    fn = getattr(state_store, 'get_resource_owner', None)
+    if not callable(fn):
+        return {'tenant_id': 'default', 'user_id': 'anonymous'}
+    try:
+        return fn(resource_type, resource_id)
+    except Exception:
+        return {'tenant_id': 'default', 'user_id': 'anonymous'}
+
+
+def _set_owner(resource_type: str, resource_id, tenant: str, user: str) -> None:
+    fn = getattr(state_store, 'set_resource_owner', None)
+    if callable(fn):
+        try:
+            fn(resource_type, resource_id, tenant, user)
+        except Exception as e:
+            _log('WARNING', 'resource_owner_persist_failed', resource_type=resource_type,
+                 resource_id=str(resource_id), err=str(e)[:120])
+
+
+def _owner_allowed(request: Request, resource_type: str, resource_id) -> bool:
+    """多租户/IDOR 校验：认证开启时仅资源归属人或 admin 可访问；admin 跨租户访问记日志。"""
+    if not getattr(request.state, 'auth_enabled', False):
+        return True
+    ident = getattr(request.state, 'identity', None) or {}
+    tenant, user = _identity_owner(request)
+    owner = _get_owner(resource_type, resource_id)
+    if ident.get('role') == 'admin':
+        if (owner.get('tenant_id'), owner.get('user_id')) != (tenant, user):
+            _log('INFO', 'cross_tenant_access', resource_type=resource_type,
+                 resource_id=str(resource_id), tenant=tenant, user=user,
+                 owner_tenant=owner.get('tenant_id'), owner_user=owner.get('user_id'))
+        return True
+    return owner.get('tenant_id') == tenant and owner.get('user_id') == user
+
+
+def _review_owner_allowed(request: Request, review_id) -> bool:
+    """人工确认项归属：admin 可跨租户（记日志）；finance 可处理本租户；其他角色仅本人资源。"""
+    if not getattr(request.state, 'auth_enabled', False):
+        return True
+    ident = getattr(request.state, 'identity', None) or {}
+    tenant, user = _identity_owner(request)
+    owner = _get_owner('review', review_id)
+    if ident.get('role') == 'admin':
+        if (owner.get('tenant_id'), owner.get('user_id')) != (tenant, user):
+            _log('INFO', 'cross_tenant_access', resource_type='review',
+                 resource_id=str(review_id), tenant=tenant, user=user,
+                 owner_tenant=owner.get('tenant_id'), owner_user=owner.get('user_id'))
+        return True
+    if ident.get('role') == 'finance':
+        return owner.get('tenant_id') == tenant
+    return owner.get('tenant_id') == tenant and owner.get('user_id') == user
 
 
 def _require_rbac_identity(role: str, dept: str):
@@ -508,6 +570,8 @@ def _execute_job(job: dict):
                 try:
                     ma['review_id'] = state_store.add_review_item(
                         job_id, sid, job['question'], result, ma)
+                    _owner = _get_owner('job', job_id)
+                    _set_owner('review', ma['review_id'], _owner.get('tenant_id'), _owner.get('user_id'))
                 except Exception as e:
                     _log('ERROR', 'review_enqueue_failed', job=job_id, err=str(e)[:200])
             result['multi_agent'] = ma
@@ -660,6 +724,10 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
     request_id = getattr(request.state, 'request_id', None)
     role_meta = role or None
     dept_meta = dept or None
+    tenant, user = _identity_owner(request)
+    # 认证开启时按 tenant/user 隔离会话键与检查点 thread_id，防止猜到 session_id 后跨用户续写/读取历史
+    auth_on = bool(getattr(request.state, 'auth_enabled', False))
+    effective_session = f'{tenant}:{user}:{session_id}' if auth_on else session_id
     if _use_mysql_backend():
         # MySQL 后端：DB 是队列唯一事实源，不依赖进程内 _job_q/_jobs
         job_id = uuid.uuid4().hex[:12]
@@ -668,7 +736,7 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
             # 原子入队占位：同会话唯一 + 队列上限检查 + job/query_log 写入同一临界区（防并发 TOCTOU）
             try:
                 res = state_store.enqueue_job_atomic(
-                    job_id, session_id, q, MAX_QUEUE, created=created,
+                    job_id, effective_session, q, MAX_QUEUE, created=created,
                     role=role_meta, dept=dept_meta, kind=kind, request_id=request_id,
                     ua=request.headers.get('user-agent', ''))
             except Exception as e:
@@ -686,18 +754,22 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
             if st != 'ok':
                 raise HTTPException(status_code=503, headers={'Retry-After': '5'},
                                     detail='任务队列繁忙，请稍后重试')
+            try:
+                _set_owner('job', job_id, tenant, user)
+            except Exception as e:
+                _log('ERROR', 'job_owner_persist_failed', job=job_id, err=str(e)[:120])
             _counters['jobs_submitted'] += 1
             try:
                 pos = state_store.queue_position(job_id)
             except Exception:
                 pos = None
             pos = pos if pos is not None else 0
-            _log('INFO', 'job_enqueued', job=job_id, session=session_id, kind=kind,
+            _log('INFO', 'job_enqueued', job=job_id, session=effective_session, kind=kind,
                  queue_pos=pos, backend='mysql')
             return {'job_id': job_id, 'status': 'queued', 'queue_position': pos}
         # 内存假 store（测试注入）/不支持原子入队：保留分步检查路径
         try:
-            active = state_store.session_has_active_job(session_id)
+            active = state_store.session_has_active_job(effective_session)
             waiting = int(state_store.queue_size())
         except Exception as e:
             _log('ERROR', 'queue_check_failed', err=str(e)[:200])
@@ -711,14 +783,15 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
                                 detail=f'当前排队人数较多（{waiting} 个问题在等），请稍后再试')
         # 真实提问日志（脱敏后入库），任务完成时再补 intent/source/status
         try:
-            log_id = state_store.log_query(job_id, session_id, security.redact_pii(q),
+            log_id = state_store.log_query(job_id, effective_session, security.redact_pii(q),
                                            ua=request.headers.get('user-agent', ''))
         except Exception:
             log_id = None
         try:
-            state_store.save_job(job_id, session_id, q, 'queued', created=created,
+            state_store.save_job(job_id, effective_session, q, 'queued', created=created,
                                  role=role_meta, dept=dept_meta, kind=kind,
                                  request_id=request_id, log_id=log_id)
+            _set_owner('job', job_id, tenant, user)
         except Exception as e:
             _log('ERROR', 'job_persist_failed', job=job_id, err=str(e)[:200])
             raise HTTPException(status_code=503, headers={'Retry-After': '5'},
@@ -729,13 +802,13 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
         except Exception:
             pos = None
         pos = pos if pos is not None else 0
-        _log('INFO', 'job_enqueued', job=job_id, session=session_id, kind=kind,
+        _log('INFO', 'job_enqueued', job=job_id, session=effective_session, kind=kind,
              queue_pos=pos, backend='mysql')
         return {'job_id': job_id, 'status': 'queued', 'queue_position': pos}
     with _jobs_lock:
         # 同会话只允许一个问题在排队/执行中（防连点刷屏）
         for j in _jobs.values():
-            if j['session_id'] == session_id and j['status'] in ('queued', 'running'):
+            if j['session_id'] == effective_session and j['status'] in ('queued', 'running'):
                 raise HTTPException(status_code=429, headers={'Retry-After': '5'},
                                     detail='这个会话还有问题在排队，等它答完再问')
         # 队列槽位 = 排队中 + 执行中的任务：在锁内检查并创建 queued 占位（防并发请求同时看到空队列）
@@ -745,23 +818,25 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
                                 detail=f'当前排队人数较多（{active} 个问题在等），请稍后再试')
         job_id = uuid.uuid4().hex[:12]
         created = time.time()
-        _jobs[job_id] = {'status': 'queued', 'session_id': session_id,
+        _jobs[job_id] = {'status': 'queued', 'session_id': effective_session,
                          'question': q, 'created': created, 'kind': kind,
                          'job_id': job_id, 'role': role, 'dept': dept,
+                         'tenant_id': tenant, 'user_id': user,
                          'request_id': request_id, 'log_id': None}
     try:
         # 真实提问日志（脱敏后入库），任务完成时再补 intent/source/status
         try:
-            log_id = state_store.log_query(job_id, session_id, security.redact_pii(q),
+            log_id = state_store.log_query(job_id, effective_session, security.redact_pii(q),
                                            ua=request.headers.get('user-agent', ''))
         except Exception:
             log_id = None
         with _jobs_lock:
             if job_id in _jobs:
                 _jobs[job_id]['log_id'] = log_id
-        state_store.save_job(job_id, session_id, q, 'queued', created=created,
+        state_store.save_job(job_id, effective_session, q, 'queued', created=created,
                              role=role_meta, dept=dept_meta, kind=kind,
                              request_id=request_id, log_id=log_id)
+        _set_owner('job', job_id, tenant, user)
         _counters['jobs_submitted'] += 1
     except Exception as e:
         # 入队失败：释放锁内占位，避免内存 job/队列槽位泄漏
@@ -772,7 +847,7 @@ def _enqueue(question: str, session_id: str, request: Request, kind: str = 'chat
                             detail='任务队列暂不可用，请稍后重试')
     _job_q.put(job_id)
     pos = _queue_pos(job_id)
-    _log('INFO', 'job_enqueued', job=job_id, session=session_id, kind=kind,
+    _log('INFO', 'job_enqueued', job=job_id, session=effective_session, kind=kind,
          queue_pos=pos if pos is not None else 0)
     return {'job_id': job_id, 'status': 'queued', 'queue_position': pos if pos is not None else 0}
 
@@ -797,6 +872,8 @@ def submit_agent_review(req: ChatRequest, request: Request):
 @app.get('/api/job/{job_id}')
 def job_status(job_id: str, request: Request):
     _check_token(request)
+    if not _owner_allowed(request, 'job', job_id):
+        raise HTTPException(status_code=404, detail='job 不存在或已过期')
     if _use_mysql_backend():
         # MySQL 后端：任务状态/结果/排队位次一律以 DB 为准（不依赖本进程内存）
         try:
@@ -883,7 +960,18 @@ def list_reviews(request: Request, status: str = 'pending', limit: int = 50):
     st = (status or 'pending').strip().lower()
     if st not in ('pending', 'approved', 'rejected', 'all'):
         raise HTTPException(status_code=400, detail='status 只能为 pending/approved/rejected/all')
-    items = state_store.list_review_items(None if st == 'all' else st, limit)
+    tenant_f, user_f = None, None
+    if getattr(request.state, 'auth_enabled', False):
+        ident = getattr(request.state, 'identity', None) or {}
+        tenant, user = _identity_owner(request)
+        if ident.get('role') == 'admin':
+            tenant_f, user_f = None, None
+        elif ident.get('role') == 'finance':
+            tenant_f, user_f = tenant, None
+        else:
+            tenant_f, user_f = tenant, user
+    items = state_store.list_review_items(None if st == 'all' else st, limit,
+                                          tenant_id=tenant_f, user_id=user_f)
     return {'status': st, 'items': items,
             'events': state_store.list_review_events(20), **state_store.review_stats()}
 
@@ -908,6 +996,8 @@ def decide_review(review_id: int, req: ReviewDecisionRequest, request: Request):
     decision = (req.decision or '').strip().lower()
     if decision not in ('approved', 'rejected'):
         raise HTTPException(status_code=400, detail='decision 只能为 approved 或 rejected')
+    if not _review_owner_allowed(request, review_id):
+        raise HTTPException(status_code=404, detail='人工确认记录不存在')
     row = state_store.decide_review_item(
         review_id, decision, reviewer, (req.note or '').strip(), role)
     if row is None:
@@ -936,6 +1026,8 @@ def submit_feedback(req: FeedbackRequest, request: Request):
     _check_token(request)
     if req.rating not in (1, -1):
         raise HTTPException(status_code=400, detail='rating 只能为 1(赞) 或 -1(踩)')
+    if req.job_id and not _owner_allowed(request, 'job', req.job_id):
+        raise HTTPException(status_code=404, detail='job 不存在或已过期')
     row = state_store.get_job(req.job_id) if req.job_id else None
     res = (row or {}).get('result') or {}
     state_store.add_feedback(

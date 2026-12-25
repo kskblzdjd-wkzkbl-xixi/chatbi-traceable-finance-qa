@@ -132,6 +132,15 @@ _MYSQL_DDL = (
         note TEXT NULL,
         KEY idx_review_events_ts (ts)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci''',
+    '''CREATE TABLE IF NOT EXISTS resource_owners (
+        resource_type VARCHAR(32) NOT NULL,
+        resource_id VARCHAR(128) NOT NULL,
+        tenant_id VARCHAR(64) NOT NULL DEFAULT 'default',
+        user_id VARCHAR(128) NOT NULL DEFAULT 'anonymous',
+        created_ts DOUBLE NULL,
+        PRIMARY KEY (resource_type, resource_id),
+        KEY idx_resource_owners_owner (tenant_id, user_id, resource_type)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci''',
 )
 
 
@@ -404,6 +413,15 @@ def _get_conn():
             role TEXT,
             note TEXT
         )''')
+        # 资源归属（多租户/IDOR 防护）：job / review 等资源的 tenant_id + user_id
+        _conn.execute('''CREATE TABLE IF NOT EXISTS resource_owners (
+            resource_type TEXT NOT NULL,
+            resource_id TEXT NOT NULL,
+            tenant_id TEXT NOT NULL DEFAULT 'default',
+            user_id TEXT NOT NULL DEFAULT 'anonymous',
+            created_ts REAL,
+            PRIMARY KEY (resource_type, resource_id)
+        )''')
         # 兼容旧 SQLite 库：补齐租约列与任务元数据列（幂等）
         cols = {r[1] for r in _conn.execute('PRAGMA table_info(jobs)').fetchall()}
         for col, col_def in (('worker_id', 'TEXT'), ('lease_until', 'REAL')) + _JOB_META_DDL_SQLITE:
@@ -619,14 +637,50 @@ def _mysql_add_review_item(job_id, session_id, question, result, meta=None):
 
 
 @_mysql_retry
-def _mysql_list_review_items(status, limit):
-    sql = 'SELECT ' + _REVIEW_COLS + ' FROM review_queue '
+def _mysql_set_resource_owner(resource_type, resource_id, tenant_id, user_id):
     with _mysql_tx() as conn:
         cur = conn.cursor()
-        if status:
-            cur.execute(sql + 'WHERE status=%s ORDER BY id DESC LIMIT %s', (status, limit))
-        else:
-            cur.execute(sql + 'ORDER BY id DESC LIMIT %s', (limit,))
+        cur.execute(
+            '''INSERT INTO resource_owners(resource_type,resource_id,tenant_id,user_id,created_ts)
+               VALUES(%s,%s,%s,%s,%s)
+               ON DUPLICATE KEY UPDATE tenant_id=VALUES(tenant_id), user_id=VALUES(user_id)''',
+            (resource_type, resource_id, tenant_id, user_id, time.time()))
+
+
+@_mysql_retry
+def _mysql_get_resource_owner(resource_type, resource_id):
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            'SELECT tenant_id,user_id FROM resource_owners WHERE resource_type=%s AND resource_id=%s',
+            (resource_type, resource_id))
+        return cur.fetchone()
+
+
+@_mysql_retry
+def _mysql_list_review_items(status, limit, tenant_id=None, user_id=None):
+    sql = ('SELECT r.id,r.ts,r.job_id,r.session_id,r.question,r.intent,r.answer,r.sql_text,'
+           'r.meta_json,r.status,r.reviewer,r.decision_note,r.decided_ts '
+           'FROM review_queue r LEFT JOIN resource_owners o '
+           "ON o.resource_type='review' AND o.resource_id=CAST(r.id AS CHAR) ")
+    where = []
+    params = []
+    if status:
+        where.append('r.status=%s')
+        params.append(status)
+    if tenant_id:
+        where.append("COALESCE(o.tenant_id,'default')=%s")
+        params.append(tenant_id)
+    if user_id:
+        where.append("COALESCE(o.user_id,'anonymous')=%s")
+        params.append(user_id)
+    if where:
+        sql += 'WHERE ' + ' AND '.join(where) + ' '
+    sql += 'ORDER BY r.id DESC LIMIT %s'
+    params.append(limit)
+    with _mysql_tx() as conn:
+        cur = conn.cursor()
+        cur.execute(sql, tuple(params))
         rows = cur.fetchall()
     return [_review_row(r) for r in rows]
 
@@ -1108,24 +1162,75 @@ def add_review_item(job_id: str, session_id: str, question: str, result: dict,
         return cur.lastrowid
 
 
-def list_review_items(status: str = None, limit: int = 50) -> list[dict]:
-    limit = max(1, min(int(limit or 50), 200))
+def set_resource_owner(resource_type: str, resource_id, tenant_id: str = 'default',
+                       user_id: str = 'anonymous') -> None:
+    """记录资源归属（job / review），用于多租户/跨用户 IDOR 校验。"""
+    rtype = (resource_type or '').strip().lower()
+    rid = str(resource_id or '').strip()
+    if not rtype or not rid:
+        return
+    tenant = (tenant_id or 'default').strip() or 'default'
+    user = (user_id or 'anonymous').strip() or 'anonymous'
     if _use_mysql():
-        return _mysql_list_review_items(status, limit)
+        _mysql_set_resource_owner(rtype, rid, tenant, user)
+        return
     with _lock:
         conn = _get_conn()
+        conn.execute(
+            '''INSERT INTO resource_owners(resource_type,resource_id,tenant_id,user_id,created_ts)
+               VALUES(?,?,?,?,?)
+               ON CONFLICT(resource_type,resource_id) DO UPDATE SET
+                 tenant_id=excluded.tenant_id, user_id=excluded.user_id''',
+            (rtype, rid, tenant, user, time.time()))
+        conn.commit()
+
+
+def get_resource_owner(resource_type: str, resource_id) -> dict:
+    """返回 {'tenant_id','user_id'}；无记录时按默认租户/匿名用户处理（兼容旧数据）。"""
+    rtype = (resource_type or '').strip().lower()
+    rid = str(resource_id or '').strip()
+    if not rtype or not rid:
+        return {'tenant_id': 'default', 'user_id': 'anonymous'}
+    if _use_mysql():
+        row = _mysql_get_resource_owner(rtype, rid)
+    else:
+        with _lock:
+            conn = _get_conn()
+            row = conn.execute(
+                'SELECT tenant_id,user_id FROM resource_owners WHERE resource_type=? AND resource_id=?',
+                (rtype, rid)).fetchone()
+    if not row:
+        return {'tenant_id': 'default', 'user_id': 'anonymous'}
+    return {'tenant_id': row[0] or 'default', 'user_id': row[1] or 'anonymous'}
+
+
+def list_review_items(status: str = None, limit: int = 50, tenant_id: str = None,
+                      user_id: str = None) -> list[dict]:
+    limit = max(1, min(int(limit or 50), 200))
+    if _use_mysql():
+        return _mysql_list_review_items(status, limit, tenant_id=tenant_id, user_id=user_id)
+    with _lock:
+        conn = _get_conn()
+        where = []
+        params = []
         if status:
-            rows = conn.execute(
-                '''SELECT id,ts,job_id,session_id,question,intent,answer,sql_text,meta_json,
-                          status,reviewer,decision_note,decided_ts
-                   FROM review_queue WHERE status=? ORDER BY id DESC LIMIT ?''',
-                (status, limit)).fetchall()
-        else:
-            rows = conn.execute(
-                '''SELECT id,ts,job_id,session_id,question,intent,answer,sql_text,meta_json,
-                          status,reviewer,decision_note,decided_ts
-                   FROM review_queue ORDER BY id DESC LIMIT ?''',
-                (limit,)).fetchall()
+            where.append('r.status=?')
+            params.append(status)
+        if tenant_id:
+            where.append("COALESCE(o.tenant_id,'default')=?")
+            params.append(tenant_id)
+        if user_id:
+            where.append("COALESCE(o.user_id,'anonymous')=?")
+            params.append(user_id)
+        sql = ('SELECT r.id,r.ts,r.job_id,r.session_id,r.question,r.intent,r.answer,r.sql_text,'
+               'r.meta_json,r.status,r.reviewer,r.decision_note,r.decided_ts '
+               "FROM review_queue r LEFT JOIN resource_owners o "
+               "ON o.resource_type='review' AND o.resource_id=CAST(r.id AS TEXT) ")
+        if where:
+            sql += 'WHERE ' + ' AND '.join(where) + ' '
+        sql += 'ORDER BY r.id DESC LIMIT ?'
+        params.append(limit)
+        rows = conn.execute(sql, tuple(params)).fetchall()
     return [_review_row(r) for r in rows]
 
 

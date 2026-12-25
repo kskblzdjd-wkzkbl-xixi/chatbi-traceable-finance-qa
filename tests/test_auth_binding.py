@@ -30,7 +30,7 @@ def test_auth_disabled_preserves_body_role_and_dept():
     assert auth.AuthConfig.from_env().enabled is False
     r = auth.resolve_identity({}, body_role='finance', body_dept='工程部')
     assert r == {'ok': True, 'user': 'anonymous', 'role': 'finance', 'dept': '工程部',
-                 'method': 'dev', 'error': ''}
+                 'tenant': 'default', 'method': 'dev', 'error': ''}
 
 
 def test_auth_enabled_rejects_missing_and_invalid_token(monkeypatch):
