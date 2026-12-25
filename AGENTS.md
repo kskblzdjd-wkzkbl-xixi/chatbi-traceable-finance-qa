@@ -213,6 +213,7 @@ python scripts/run_public_answer_eval.py --mode live   # 公开固定集 51 题�
 | `docs/部署架构与运维手册.md`、`docs/deploy-readiness-checklist.md` | 部署、运维、备份恢复、可观测性 |
 | `docs/数据源与数据边界说明.md`、`docs/业务背景与数据边界.md`、`docs/data_sources_public.md` | 数据来源与 3.54 亿公开数据边界 |
 | `docs/architecture-map.html` | 8 层架构树 + 5 条链路 + 数据湖仓→ADS 映射 |
+| `docs/外部评审整改任务书-2026-12-25.md` | 本轮外部评审整改任务清单（T1–T8，交付 Agent 执行） |
 | `reports/audit_2026-12-24/`（19 份） | 第三方审计原件 |
 | `reports/archive/2026-12-23|24|25/` | 历史评测报告归档 |
 
