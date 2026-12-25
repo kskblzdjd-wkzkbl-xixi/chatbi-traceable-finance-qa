@@ -33,6 +33,34 @@ def test_slots_block_hints_quarter_for_full_question_only_on_contract_tb():
     assert graph._slots_block(st, ['payment_tb']) == ''
 
 
+def test_slots_block_injects_report_month_yyyymm_for_fin_report():
+    # C 选项：已算出的 report_month 槽位（202608）必须喂给模型，避免模型写成 2026-08
+    st = {'question': '2026年8月净利润本年累计是多少？'}
+    block = graph._slots_block(st, ['fin_report_tb'])
+    assert '报表月份(report_month)=202608' in block
+    assert 'YYYYMM' in block and '不要写成 2026-08' in block
+    # 不落到 fin_report_tb 时不注入，避免污染其它表的提示词
+    assert graph._slots_block(st, ['payment_tb']) == ''
+
+
+def test_tables_block_dictionary_notes_clarify_column_semantics():
+    import schema_index
+    ct = schema_index.tables_block(['contract_tb'])
+    assert 'remark' in ct and '收款合同' in ct and 'contract_type' in ct
+    cc = schema_index.tables_block(['contract_change_tb'])
+    assert 'change_no' in cc and 'BG-2026-007' in cc
+    pt = schema_index.tables_block(['payment_tb'])
+    assert 'unpaid_amount' in pt and 'payable_unpaid' in pt
+    fr = schema_index.tables_block(['fin_report_tb'])
+    assert 'YYYYMM' in fr and '202608' in fr and 'month_amount 多数为空' in fr
+
+
+def test_metric_block_injects_definition_for_matched_metric():
+    block = graph._metric_block({'question': '滨海应急指挥平台未付款金额是多少？'})
+    assert '未付金额' in block and 'unpaid_amount' in block
+    assert graph._metric_block({'question': '你好'}) == ''
+
+
 def test_multi_agent_evidence_explains_contract_tb_demo_scope():
     import multi_agent
     payload = {

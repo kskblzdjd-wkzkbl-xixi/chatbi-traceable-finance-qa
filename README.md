@@ -5,8 +5,8 @@
 > **一句话**：用自然语言查合同台账、付款进度和财务指标，也能问制度、问审批流、审查合同；每个数字答案都带「口径 / 来源表 / 数据截止 / 执行 SQL」四件套，不让模型编数字。
 >
 > **3 个关键指标**（均为仓库内实测数据）：
-> 1. **答案准确率**：开发集 **96.7%（87/90）** / 留出集 **91.7%（22/24）**（118 题分层评估，qwen3:8b + 真实 MySQL；留出集三轮同为 22/24）。
-> 2. **测试**：pytest 单测 **517 项** / 58 个测试文件（本机实测 516 passed / 1 skipped，跳过项需外部 MySQL 开关；以 `python -m pytest --collect-only` 收集数为准）。
+> 1. **答案准确率**：现行锚点三轮全量单轮 **94.7% / 98.2% / 94.7%**（**均值 95.9%**，最高 98.2% = 112/114；意图 100% · SQL 97.4% · RAG 100% · CHAT 100% · 安全 100%；qwen3:8b + 真实 MySQL，单轮有 ±2 题方差；第 3 轮含 3 次 Ollama 单题超时）。旧锚点下的开发集 96.7% / 留出集 91.7% 为历史口径（未用新锚点重跑）。
+> 2. **测试**：pytest 单测 **520 项** / 58 个测试文件（本机实测 519 passed / 1 skipped，跳过项需外部 MySQL 开关；以 `python -m pytest --collect-only` 收集数为准）。
 > 3. **并发边界**：本地 Ollama（8B+4B）单 Agent 路径 20 并发 **20/20 done**（e2e P50 85.1s / P95 151.9s）；云上 A10 双 vLLM（8B-AWQ + 4B-AWQ，多 Agent 复核，**MySQL 队列 + 4 worker 线程 / 调用池 4**）20 并发 **20/20 done**，e2e P50 60.5s / P95 102.6s（单 worker 对照 P50 191.2s / P95 370.0s）；40 并发提交 34 接受 + 6 个 503 受控拒绝；60 分钟浸泡 116/116 done。**仍不是生产高可用**（50 并发未重跑、无真实用户流量）。
 >
 > **1 个真实端到端演示入口**：`.\start-chatbi.ps1` → 打开 `http://127.0.0.1:8000`。
@@ -255,7 +255,7 @@ OPENAI_MODEL=deepseek-flash           # 示例；settings 默认值 deepseek-cha
 ### 6. 测试与评估
 
 ```bash
-python -m pytest -q        # 单测 517 项（58 个测试文件）
+python -m pytest -q        # 单测 520 项（58 个测试文件）
 python eval_harness.py     # 一键回归：pytest + 15 个评估/自检步骤（共 16 步）→ reports/eval_summary.txt
 ```
 
@@ -336,7 +336,7 @@ docker compose up --build      # app:8000 + mysql:3306；Ollama / Spark 离线�
 | 评估 | 结果 |
 |---|---|
 | 20 条 Golden Set 全链路 | 意图 20/20 · SQL 10/10 · RAG 7/7 · CHAT 3/3（综合 20/20），`python eval_set.py --baseline` 复现 |
-| 分层评估集（118 条单轮） | 按问题 md5 确定性拆成 **94 开发集 + 24 留出集**：**开发集 87/90 = 96.7%**（意图 89/90 · SQL 60/62 · RAG 15/16 · CHAT 12/12 · 安全 4/4）；**留出集 22/24 = 91.7%**（意图 23/24 · SQL 15/16 · RAG 6/7 · CHAT 1/1）；qwen3:8b + 真实 MySQL，留出集三轮同为 22/24 |
+| 分层评估集（118 条单轮，**旧锚点历史口径，未用新锚点重跑**） | 按问题 md5 确定性拆成 **94 开发集 + 24 留出集**：**开发集 87/90 = 96.7%**（意图 89/90 · SQL 60/62 · RAG 15/16 · CHAT 12/12 · 安全 4/4）；**留出集 22/24 = 91.7%**（意图 23/24 · SQL 15/16 · RAG 6/7 · CHAT 1/1）；qwen3:8b + 真实 MySQL，留出集三轮同为 22/24 |
 | 200 题主评测集（v1） | 开卷 155 题 / 闭卷留出 45 题；qwen3:4b：**开卷 153/155 = 98.7%**、**闭卷 44/45 = 97.8%**（按纪律不回头调参） |
 | 复杂 SQL 留出集 | `bench_v2_holdout_sql.py --verify-db`：JOIN/窗口/同比/环比 14 题 **14/14 PASS**（真实 MySQL） |
 | 公开固定评测集 v1 · 独立答题（51 题） | qwen3:4b 独立作答 **49/51 = 96.1%**（solver qwen3:4b ≠ reviewer qwen3:8b；标签 `independent_answer_eval_not_human_gold`）；薄弱项：aggregate 3/5、负值/零值陷阱 |
@@ -350,8 +350,8 @@ docker compose up --build      # app:8000 + mysql:3306；Ollama / Spark 离线�
 | 可追溯评估层（10 条） | 10/10 = 100%（口径 / 来源表 / 数据截止 / SQL） |
 | 幻觉 / 拒答压力集（20 条） | 20/20 = 100%，幻觉/越界作答率 0/20 |
 | 前端冒烟（17 项） | 17/17（无头 Edge 真点主流程） |
-| 新锚点重跑（2026-12-24 审计整改后，单轮；含重灌库前后两次） | 意图 114/114 · SQL 64/78 = 82.1% · RAG 23/23 · CHAT 13/13 · 安全 4/4 · 综合 **100/114 = 87.7%**（重灌库前后两次同分）；未过 14 题全在 SQL 路，均为模型生成 SQL 问题（把月份写成 `2026-08` 而非 `202608`、`remark` 写成 `contract_type`、`unpaid_amount` 写成 `payable_unpaid`、`change_no` 写成 `contract_no` 等）；已用 `git worktree` 在原版 HEAD 上 A/B 复现：原版同样错 14 题，**掉分与审计整改无关**；重灌库已把 13 个财务比率科目同步为 CSV 合理值（资产负债率 123906.98 → 43.94），第 42 题仍因模型月份格式失败；按红线不改规则追分，两套口径都公开（`reports/archive/2026-12-24/eval_report_newanchor.txt`、`eval_report_newanchor_after_reload.txt`） |
-| pytest 单测 | 517 项（本机实测 516 passed / 1 skipped；58 个测试文件） |
+| 新锚点重跑（2026-12-24 准确率整改后，三轮全量单轮） | 第 1 轮（槽位+字典）108/114 = 94.7%；第 2 轮（+指标口径注入）**112/114 = 98.2%**（意图 114/114 · SQL 76/78=97.4% · RAG 23/23 · CHAT 13/13 · 安全 4/4）；第 3 轮复测 108/114 = 94.7%（含 3 次 Ollama 单题超时，剔除后 111/114=97.4%）；**三轮均值 95.9%**；未过题：33（未付款金额选错表）、42（比率自算错）、10/64（单轮方差）、24/25/26（超时）；整改：report_month 槽位注入、TABLE_DOCS notes 补 3 处口径、指标字典 definition 注入 + match_metric 子串抢占修复（非判分规则）；归档 `reports/archive/2026-12-24/eval_report_after_slot_dict_run2.txt` / `run3.txt` |
+| pytest 单测 | 520 项（本机实测 519 passed / 1 skipped；58 个测试文件） |
 | 并发压测（本地 + 云上） | 本地 Ollama 单 Agent 20 并发 20/20 done（e2e P50 85.1s / P95 151.9s）；云上 A10 双 vLLM 多 Agent 20 并发 20/20 done（调优后 P50 60.5s / P95 102.6s）；40 并发提交 34 接受 + 6 个 503；60 分钟浸泡 116/116 done、显存稳定 18820 MiB |
 
 ## 第三方审计与已知边界（2026-12-24）
@@ -422,7 +422,7 @@ chatbi/
 ├── check_docs.py             # 文档数字自检（AST/import 实测代码数字比对 README / 评审材料）
 ├── static/index.html         # 极光玻璃拟态前端
 ├── static/review.html        # 人工确认审核台
-├── tests/                    # pytest 单测 517 项（58 个文件）
+├── tests/                    # pytest 单测 520 项（58 个文件）
 ├── scripts/                  # 数据/知识治理、部署冒烟/压测、备份恢复、公开评测脚本
 ├── knowledge_assets/         # 知识资产清单与指纹
 ├── eval_reports/             # 评测报告与证据（含云上运维测试矩阵证据）

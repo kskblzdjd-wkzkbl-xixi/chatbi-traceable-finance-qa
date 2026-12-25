@@ -727,8 +727,20 @@ _TABLE_SCOPE = ('\n本次候选表（由 schema 检索层按问题筛出，优�
 gen_sql_prompt = ChatPromptTemplate.from_messages([
     ('system', NL2SQL_SYS + _TABLE_SCOPE),
     few_shot,                                            # few-shot 块整体注入
-    ('human', '{history_block}{slots_block}\n问题:{question}\n{retry_note}答：'),
+    ('human', '{history_block}{slots_block}{metric_block}\n问题:{question}\n{retry_note}答：'),
 ])
+
+
+def _metric_block(state: FinanceState) -> str:
+    """指标口径注入：命中指标字典时把 name/definition 喂给模型（缩小口径选择空间，不按题写规则）"""
+    try:
+        import metrics as metric_catalog
+        m = metric_catalog.match_metric(state.get('question', ''))
+    except Exception:
+        m = None
+    if not m:
+        return ''
+    return f"本题指标口径（必须按此取数，不要换列/换表）：{m['name']} = {m['definition']}\n"
 def _get_gen_sql_chain():
     obj = globals().get('gen_sql_chain')
     if obj is None:
@@ -1096,19 +1108,27 @@ def _slots_block(state: FinanceState, tables: list | None = None) -> str:
         parts = [f"{_SLOT_LABEL.get(k,k)}={v}" for k,v in s.items()]
         return ('上下文槽位（前几轮继承，当前问题已提到的以当前为准）：' + '，'.join(parts) +
                 '\n这是追问/省略句，请继承上述槽位补全过滤条件，只替换当前问题明确改动的部分。\n')
-    # 完整新问题也给出确定性槽位提示：季度/合同类型只在问题落到 contract_tb 时提示，
-    # 避免 model 把“2026年二季度”自由翻译成 2026-04 之类不存在的月份值。
+    # 完整新问题也给出确定性槽位提示（把已算出的槽位喂给模型，避免模型自由翻译格式）：
+    # - 季度/合同类型/合同号：只在问题落到 contract_tb 时提示，避免把“2026年二季度”写成 2026-04；
+    # - 报表月份 report_month：只在落到 fin_report_tb 时提示，库里是 YYYYMM（如 202608），避免写成 2026-08。
     tables = list(tables or [])
-    if 'contract_tb' not in tables:
-        return ''
     s = _effective_slots(state)
-    keys = [k for k in ('quarter','contract_type','contract_no') if s.get(k)]
-    if not keys:
+    blocks = []
+    if 'contract_tb' in tables:
+        keys = [k for k in ('quarter', 'contract_type', 'contract_no') if s.get(k)]
+        if keys:
+            parts = [f"{_SLOT_LABEL.get(k, k)}={s[k]}" for k in keys]
+            blocks.append('本题确定性槽位（必须落实为过滤条件，source_month 取值形如 2026Q2，不要写成 2026-04；'
+                          '合同编号按 contract_no 精确过滤）：' + '，'.join(parts))
+    if 'fin_report_tb' in tables:
+        keys = [k for k in ('report_month', 'company') if s.get(k)]
+        if keys:
+            parts = [f"{_SLOT_LABEL.get(k, k)}={s[k]}" for k in keys]
+            blocks.append('本题确定性槽位（必须落实为过滤条件：report_month 是 YYYYMM 字符串，'
+                          '如 202608，不要写成 2026-08 或 2026年8月）：' + '，'.join(parts))
+    if not blocks:
         return ''
-    parts = [f"{_SLOT_LABEL.get(k,k)}={s[k]}" for k in keys]
-    return ('本题确定性槽位（必须落实为过滤条件，source_month 取值形如 2026Q2，不要写成 2026-04；'
-            '合同编号按 contract_no 精确过滤）：'
-            + '，'.join(parts) + '\n')
+    return '\n'.join(blocks) + '\n'
 
 
 def _normalize_quarter_sql(sql: str, slots: dict) -> str:
@@ -1510,6 +1530,7 @@ def gen_sql(state:FinanceState) -> dict:
         sql = _get_gen_sql_chain().invoke({
             'history_block': _history_block(state),
             'slots_block': _slots_block(state, selected_tables),
+            'metric_block': _metric_block(state),
             'question':q,
             'retry_note': retry_note,
             'scope_block': schema_index.tables_block(selected_tables),

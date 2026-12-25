@@ -166,7 +166,7 @@ METRICS = [
     },
     {
         'name': '未付金额',
-        'keywords': ['未付金额', '应付未付', '未付款', '未付'],
+        'keywords': ['未付款金额', '未付金额', '应付未付', '未付款', '未付'],
         'definition': '应付未付金额（合同/结算金额 - 已付），合同台账取 contract_main_tb.payable_unpaid；付款台账取 payment_tb.unpaid_amount',
         'formula': 'SUM(contract_main_tb.payable_unpaid)',
         'source': 'contract_main_tb',
@@ -328,7 +328,8 @@ METRICS = [
     },
 ]
 
-# 按关键词长度倒序，保证「变更后合同金额」优先于「合同金额」命中
+# 按「关键词」长度全局倒序（不是按指标的最长关键词）：保证「未付款金额」优先于「付款金额」、
+# 「变更后合同金额」优先于「合同金额」命中；同长度时取在问题里更靠前出现的（如“未付金额”胜过其子串“付款金额”）
 _METRICS_BY_LEN = sorted(
     METRICS,
     key=lambda m: max(len(k) for k in m['keywords']),
@@ -337,14 +338,20 @@ _METRICS_BY_LEN = sorted(
 
 
 def match_metric(question: str):
-    """按最长关键词匹配指标；没命中返回 None"""
+    """按最长关键词匹配指标（同长度取最先出现的）；没命中返回 None"""
     q = (question or '').strip()
     if not q:
         return None
-    for m in _METRICS_BY_LEN:
-        if any(k in q for k in m['keywords']):
-            return m
-    return None
+    best = None          # (cand=(-len, pos), metric)
+    for m in METRICS:
+        for k in m['keywords']:
+            pos = q.find(k)
+            if pos < 0:
+                continue
+            cand = (-len(k), pos)
+            if best is None or cand < best[0]:
+                best = (cand, m)
+    return best[1] if best else None
 
 
 def trace_for(question: str, sql: str = '') -> dict:

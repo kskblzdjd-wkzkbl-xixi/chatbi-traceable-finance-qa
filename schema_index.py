@@ -55,6 +55,11 @@ TABLE_DOCS = {
         'strong': ['资产总额', '负债总额', '营业收入', '所得税', '税费', '本年累计',
                    '上年同期', '财务报表', '报表指标', '利润总额'],
         'weak': ['报表', '指标', '月份'],
+        'notes': [
+            'report_month 是 YYYYMM 字符串（如 202608，不要写成 2026-08 或 2026年8月）；'
+            '本月数=month_amount，本年累计=ytd_amount，上年同期=prev_ytd_amount；'
+            '本库 month_amount 多数为空（NULL），问某月金额且未明确说“本月数”时默认取 ytd_amount',
+        ],
     },
     'contract_tb': {
         'title': '收款合同台账',
@@ -62,6 +67,10 @@ TABLE_DOCS = {
                     'contract_type', 'tax_rate', 'tax_amount', 'remark', 'source_month'],
         'strong': ['收款合同', '收款台账', '印花税', '税率', '税额'],
         'weak': ['合同', '季度', '合同类型', '天晟'],   # '天晟' 只是公司名（该表全表都是天晟），不能当选表强信号
+        'notes': [
+            'remark 是收付款标记（取值：收款合同/付款合同），问“收款合同/付款合同”按 remark 过滤；'
+            'contract_type 是业务类型（取值：施工/服务/租赁/购销/承揽/借款/融资），两者不要混用',
+        ],
     },
     'payment_tb': {
         'title': '付款合同台账（物业板块）',
@@ -73,6 +82,8 @@ TABLE_DOCS = {
         'weak': ['付款', '项目'],
         'notes': [
             'cat1 取值: 施工类/服务类/软件类/采购类；cat2 取值: 工程施工/系统开发/网络服务/设备采购/软件采购/运维服务',
+            '未付金额用 SUM(unpaid_amount)、已付金额用 SUM(paid_amount)（本表口径）；'
+            'contract_main_tb.payable_unpaid 是主表口径，问“付款台账”的未付金额时不要混用',
         ],
     },
     'contract_main_tb': {
@@ -95,6 +106,7 @@ TABLE_DOCS = {
         'notes': [
             'changed 取值: 是/否（是否变更）；reason 是变更原因（取值示例: 工程量增加/设计变更/服务范围增加/增加附属设施/设计内容调整/租赁面积调整/租期调整）；问“变更原因/为什么变更”用 reason，不要把原因写进 changed',
             'change_amount 是变更金额（本次增减额）；new_amount 是变更后合同金额，两者不要混用',
+            'change_no 是变更单编号（形如 BG-2026-007），contract_no 是合同编号（形如 HT-2026-001）；问“变更单编号”必须用 change_no',
         ],
     },
     'contract_party_tb': {

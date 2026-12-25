@@ -235,3 +235,4 @@ contract_main_tb 的项目：临港智慧停车 / 国资大厦弱电改造 / 天
 | 7 | 「两张表项目完全不相交/完全不重叠」 | 有 2 个重叠项目（临港智慧停车、滨海应急指挥平台） | `synthetic/payment.csv:4-6`、`synthetic/contract_main.csv:2-5` |
 | 8 | 10 处无法核验的数字 | 已在文首统一标注「历史记录，仓库无原始输出」 | `number_check_2026-12-24.md` |
 | 9 | 归档成绩沿用旧锚点 | 已用现行锚点（第 42 题 43.94）重跑全量 118 题并单独归档：意图 114/114 · SQL 64/78 · RAG 23/23 · CHAT 13/13 · 安全 4/4 · 综合 **100/114 = 87.7%**（单轮，qwen3:8b，temperature 0.1）；未过 14 题全在 SQL 路（模型生成问题，非护栏拒绝）；用 `git worktree` 在原版 HEAD 上 A/B 复现：原版同样错 14 题，掉分与审计整改无关；已用 `python load_data.py` 把 MySQL 与 `synthetic/fin_report.csv` 同步（13 个财务比率科目由旧值改为 43.94 等），重灌后复跑同分 87.7%（第 42 题仍因模型把月份写成 `2026-08` 失败）；按红线不改规则追分，两套口径都公开 | `reports/archive/2026-12-24/eval_report_newanchor.txt`、`eval_report_newanchor_after_reload.txt` |
+| 10 | 准确率整改后基线 | 新锚点三轮单轮：94.7% / 98.2% / 94.7%（均值 95.9%；第 3 轮含 3 次 Ollama 超时，剔除后 97.4%）；整改 = report_month 槽位注入 + 字典 notes + 指标口径注入（不改判分/锚点） | `reports/archive/2026-12-24/eval_report_after_slot_dict_run2.txt` / `run3.txt` |
