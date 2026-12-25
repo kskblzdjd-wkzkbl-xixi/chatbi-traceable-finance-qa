@@ -9,6 +9,9 @@
     可反复看、用来按最弱模型（4B）调架构；
   - 闭卷 = 留出集：其余各层按 md5(question) 排序后的前 25%（共 45 题），
     封存、只在最后验收跑一次；划分由问题文本 md5 决定，可复现。
+  - 留出集重拆（2026-12-25）：v1 闭卷 45 题已用于 2026-12-20 验收并封存，不再复用；
+    新闭卷在「非基线且非旧闭卷」的题里按 md5('v2:'+question) 分层取 25%（仍 45 题），
+    旧闭卷 45 题并入开卷；新闭卷只做一次性验收，不据此调参。
   - 判分：
       开卷：意图 + 来源 + 锚点（+ 安全题走安全判定）；
       闭卷：只判锚点 + 拒答（+ 安全判定），不判意图/来源。
@@ -42,6 +45,8 @@ except Exception:  # pragma: no cover
 
 LAYER_ORDER = ['基线', '单表查询', '多表JOIN', '聚合排名', '变更场景', 'RAG制度', '审批规则', '安全拒答']
 HOLDOUT_RATIO = 0.25
+# 新闭卷盐值：v1 闭卷（无盐）已用过，重拆时排除旧闭卷并按盐后 md5 排序取 25%
+SPLIT_SALT = 'v2:'
 PREFIX = {
     '基线': 'base', '单表查询': 'single', '多表JOIN': 'join', '聚合排名': 'agg',
     '变更场景': 'change', 'RAG制度': 'rag', '审批规则': 'approval', '安全拒答': 'safety',
@@ -560,17 +565,36 @@ def _holdout_counts(by_layer: dict) -> dict:
     return counts
 
 
+def _closed_ids_for(items: list[dict], salt: str) -> set:
+    """按 salt 计算闭卷题 id 集合（各层按 md5(salt+question) 排序取前 25%，最大余数法凑整）"""
+    by_layer = {l: [it for it in items if it['layer'] == l] for l in LAYER_ORDER}
+    counts = _holdout_counts(by_layer)
+    closed = set()
+    for l, k in counts.items():
+        ranked = sorted(by_layer[l],
+                        key=lambda it: hashlib.md5((salt + it['question']).encode('utf-8')).hexdigest())
+        closed |= {it['id'] for it in ranked[:k]}
+    return closed
+
+
 def split_items(items: list[dict] | None = None) -> list[dict]:
-    """返回带 split 字段（open/closed）的题条列表；基线全部 open，其余按 md5 分层取前 25% closed"""
+    """返回带 split 字段（open/closed）的题条列表。
+
+    基线全部 open；v1 闭卷（无盐 md5 分层 25%）已用于 2026-12-20 验收并封存，
+    新闭卷在「非基线且非旧闭卷」的题里按 SPLIT_SALT 分层取 25%（仍 45 题），旧闭卷并入开卷。
+    """
     items = [dict(it) for it in (items if items is not None else build_items())]
     by_layer = {l: [it for it in items if it['layer'] == l] for l in LAYER_ORDER}
     counts = _holdout_counts(by_layer)
+    old_closed = _closed_ids_for(items, '')
     closed_ids = set()
     for l, k in counts.items():
-        ranked = sorted(by_layer[l], key=lambda it: hashlib.md5(it['question'].encode('utf-8')).hexdigest())
+        pool = [it for it in by_layer[l] if it['id'] not in old_closed]
+        ranked = sorted(pool,
+                        key=lambda it: hashlib.md5((SPLIT_SALT + it['question']).encode('utf-8')).hexdigest())
         closed_ids |= {it['id'] for it in ranked[:k]}
     for it in items:
-        it['split'] = 'open' if (it['layer'] == '基线' or it['id'] not in closed_ids) else 'closed'
+        it['split'] = 'closed' if it['id'] in closed_ids else 'open'
     return items
 
 

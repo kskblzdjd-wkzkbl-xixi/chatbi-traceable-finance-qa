@@ -7,7 +7,7 @@
   "description": "为仓库既有旧合成评测（eval_bench.py + eval_set.py，SQL 题带 ref_sql）补充最小版本绑定元数据；只记录指纹与绑定关系，不修改原题面、锚点、ref_sql 或真值。",
   "legacy_eval": {
     "entrypoint": "eval_bench.py",
-    "entrypoint_sha256": "1e84ec50da2053bc5992148b2482a09a9b8eb5c0bee1853b1d3a23da44b076af",
+    "entrypoint_sha256": "e7bd64a41dae13870a58bcd9813d27ca92fc3b3096a782fd8cf1837f8d45775d",
     "eval_set": "eval_set.py",
     "eval_set_sha256": "d3025ca26f1e484b69ed31c32d004161773ced3947326b48bc504deb2807d108",
     "total_items": 200,
@@ -59,6 +59,7 @@
   "notes": [
     "不修改 eval_bench.py / eval_set.py 的题面、锚点、ref_sql 或真值；采用独立绑定清单方式记录版本关系。",
     "校验入口：python scripts/check_eval_versions.py（同时校验 public_eval_v1、public_ads_eval_v1、sql_slice、资产清单与独立答题评测报告）。",
-    "2026-12-23：修正合成报表比率类科目数据（资产负债率脏值 123906.98 → 43.94）后，人工复核仅更新 eval_set.py 对应锚点并同步本 sha256；题面、ref_sql、真值与其他锚点未变。"
+    "2026-12-23：修正合成报表比率类科目数据（资产负债率脏值 123906.98 → 43.94）后，人工复核仅更新 eval_set.py 对应锚点并同步本 sha256；题面、ref_sql、真值与其他锚点未变。",
+    "2026-12-25：eval_bench.py 仅新增留出集重拆逻辑（旧闭卷 45 题已用于 2026-12-20 验收并封存，新闭卷按 md5('v2:'+question) 在非旧闭卷题中分层取 25%）；题面、锚点、ref_sql、真值与题量均未变，仅同步本 sha256。"
   ]
 }

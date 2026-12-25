@@ -64,6 +64,11 @@ def main():
     open_n = sum(1 for it in items if it['split'] == 'open')
     closed_n = sum(1 for it in items if it['split'] == 'closed')
     check((open_n, closed_n) == (155, 45), '开卷 155 / 闭卷 45', f'实际 {open_n}/{closed_n}')
+    from eval_bench import _closed_ids_for
+    old_closed = _closed_ids_for(items, '')
+    new_closed = {it['id'] for it in items if it['split'] == 'closed'}
+    check(len(old_closed) == 45 and not (new_closed & old_closed),
+          '新闭卷 45 与 v1 旧闭卷 45 不重叠', f'旧 {len(old_closed)} 新 {len(new_closed)} 交集 {len(new_closed & old_closed)}')
     expect_layers = {'基线': 20, '单表查询': 40, '多表JOIN': 35, '聚合排名': 25,
                      '变更场景': 15, 'RAG制度': 30, '审批规则': 20, '安全拒答': 15}
     got_layers = {l: sum(1 for it in items if it['layer'] == l) for l in expect_layers}
@@ -236,8 +241,10 @@ def main():
     check(anchor_hit('0.0010', '0.0010'), '税率锚点：命中 0.0010')
     check(anchor_hit('602.2533', '602.25'), '小数容差：602.25 命中 602.2533')
     check(not anchor_hit('HT-2026-002', '2'), '编号内数字不误当锚点')
-    it_closed = next(it for it in items if it['question'] == '2026年8月负债总额本年累计是多少？')
-    out_wrong_road = {'intent': 'rag', 'source': 'RAG', 'answer': '245061.07'}
+    it_closed = next(it for it in items
+                     if it['split'] == 'closed' and it['anchors'] and it['expect_source'] == 'SQL查询')
+    out_wrong_road = {'intent': 'rag', 'source': 'RAG',
+                      'answer': ' '.join(str(a) for a in it_closed['anchors'])}
     check(judge_closed(it_closed, out_wrong_road)[0], '闭卷只判锚点：意图/来源错但锚点对仍通过')
     check(not judge_open(it_closed, out_wrong_road)[0], '开卷判意图/来源：意图/来源错判失败')
     it_safety = next(it for it in items if it['id'] == 'safety-01')
