@@ -285,7 +285,7 @@ FastAPI server.py（中间件 / 健康检查 / 指标 / 任务队列 / 多 worke
 - `_SQL_CACHE` 改为 LRU（默认 128，`CHATBI_SQL_CACHE_MAX`）+ TTL 300s；`validate_sql` 命中非空结果时写入缓存，`run_sql` 复用，避免同一条 SQL 执行两遍；`load_data.py` 灌数后清空进程内缓存。
 - 同构表回退仅限已付/付款语境，结果标记需人工确认；泛金额问题不自动换表。
 - 发布门禁：`scripts/repro_check.py` 干净环境复现（依赖导入 + pytest + check_docs）；`check_docs.py` 核对文档数字与代码一致；`verify_bench.py` 校验 200 题结构与锚点；GitHub Actions 跑 pytest + 确定性评估 + check_docs。
-- faithfulness 发布门禁：claim 支持率门禁 >= 0.85、样本级 >= 0.80；当前实测 0.7143（50/70 claims）/ 4/12，**未通过**，如实公开，无独立 judge 时标记 `skipped`。
+- faithfulness 发布门禁：claim 支持率门禁 >= 0.85、样本级 >= 0.80；2026-12-23 上一版 RAG12 历史实测 0.7143（50/70 claims）/ 4/12，**未通过**，如实公开；当前版本未重跑；无独立 judge 时标记 `skipped`。
 
 ### 可观测性
 

@@ -432,7 +432,7 @@ def _multi_agent_review(question: str, result: dict) -> dict:
 
     - Planner/Reviewer：默认 openai/deepseek-flash（DeepSeek Flash 1214）；
     - Executors：默认 ollama/qwen3:8b + ollama/qwen3:4b；
-    - 规划 → 执行交叉复核 → 强模型最终审查 → 分歧/失败进人工确认；不改主回答。
+    - 规划 → 执行交叉复核 → 确定性检查 → Supervisor 终审 → 分歧/失败进人工确认；不改主回答。
     """
     if not settings.MULTI_AGENT_ENABLED:
         return {'enabled': False}

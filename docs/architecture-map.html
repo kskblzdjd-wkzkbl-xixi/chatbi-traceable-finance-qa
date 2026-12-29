@@ -161,7 +161,7 @@
         <div class="title-row">
           <div class="logo">C</div>
           <h1>CHATBI 全架构交互图</h1>
-          <span class="ver">v2.1.0 · 2026-12-25 上线前加固版</span>
+          <span class="ver">v3.5 · 2026-12-30 封盘版</span>
         </div>
         <div class="sub">
           面向财务场景的<strong>可追溯智能问答系统</strong>：自然语言查合同/付款/报表/公开 ADS 数据，也能问制度口径、审批规则、审查合同；所有数字级回答经过 SQL 护栏 / 数据库真值 / RAG 证据 / <strong>多 Agent 交叉复核</strong>，分歧或高风险进入<strong>人工确认台</strong>；2026-12-25 完成多租户 / 出网门禁 / 容器最小权限 / 索引原子写 / 多 Agent 真值复核等上线前加固。点击任一卡片可在右侧查看“它是什么、怎么做、对应代码/接口、边界”。
@@ -373,7 +373,7 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
         <div class="mini"><h3>556 项测试 / 68 文件</h3><p>护栏/路由/槽位/混合检索/API/审批/Agent/Spark 回退/监控/RBAC/变更/调度/口径/幻觉/人工确认/领域 schema/数据更新/RAG 边界/Qdrant/更新工作流/独立答题/公开 ADS/多 Agent/新知识块/版本绑定/季度归一化/多租户归属/出网门禁/索引原子写/容器加固/多 Agent 真值/半开/墙钟超时。</p></div>
         <div class="mini"><h3>200 题主评测</h3><p>开卷 155：<b>95.5% / 97.4%</b>；闭卷 45：<b>95.6%</b>（qwen3:8b + 真实 MySQL）；seen/unseen 分栏；零 few-shot <b>96.1%</b>；同库新问法 <b>19/20</b>。</p></div>
         <div class="mini"><h3>51 题独立答题</h3><p><b>qwen3:4b 49/51 = 96.1%</b>；solver 输入仅 question+source_records；死板规则判分；qwen3:8b 盲评 pass/fail/uncertain 43/6/2；canary 2/2；<b>非人工金标</b>。</p></div>
-        <div class="mini"><h3>faithfulness 发布门禁</h3><p>claim 支持率 <b>0.7143（50/70）</b>、样本级 <b>4/12</b>；门槛 ≥0.85 / ≥0.80，<b>未通过</b>；无独立 judge 标 <code>skipped</code>，不伪造分数。</p></div>
+        <div class="mini"><h3>faithfulness 发布门禁</h3><p>2026-12-23 上一版 RAG12 历史结果：claim 支持率 <b>0.7143（50/70）</b>、样本级 <b>4/12</b>；门槛 ≥0.85 / ≥0.80，<b>未通过</b>；无独立 judge 标 <code>skipped</code>，不伪造分数。</p></div>
       </div>
       <table class="tbl">
         <tr><th>评测 / 验证层</th><th>成绩 / 结果</th><th>说明</th></tr>
@@ -387,7 +387,7 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
         <tr><td>主评测集 seen / unseen</td><td>21 道 seen（开卷 18 + 闭卷 3）；开卷 seen 16/18、unseen 96.4% / 98.5%；闭卷 seen 3/3、unseen 40/42</td><td>与 19 条示例相似度 ≥0.8 记 seen；只加标记不改锚点</td></tr>
         <tr><td>零 few-shot / 新问法</td><td>零 few-shot 149/155 = 96.1%；同库新问法 19/20 = 95.0%</td><td>单独口径；新问法 1 题题面歧义保留失败</td></tr>
         <tr><td>跨库最小竖切片</td><td>20/20 = 100%（首次 19/20 = 95.0%）</td><td>全新零售库 3 表、零 few-shot；仅简单 schema，不等于生产跨库泛化</td></tr>
-        <tr><td>faithfulness 门禁</td><td>0.7143（50/70 claims）/ 4/12 样本级；<b>未通过</b></td><td>门槛 ≥0.85 / ≥0.80；无独立 judge 标 skipped</td></tr>
+        <tr><td>faithfulness 门禁</td><td>2026-12-23 上一版 RAG12 历史：0.7143（50/70 claims）/ 4/12 样本级；<b>未通过</b></td><td>门槛 ≥0.85 / ≥0.80；无独立 judge 标 skipped</td></tr>
         <tr><td>CI / 文档自检</td><td>pytest 556 项（555 passed / 1 skipped / 68 文件）；check_docs 全部一致；repro_check PASS</td><td>GitHub Actions：pytest + eval_approval + eval_safety + check_docs</td></tr>
       </table>
     </div>
@@ -489,7 +489,7 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
         <tr><td>P2</td><td>数字真值校验 / half-open 单探测 / 墙钟超时</td><td><code>tests/test_multi_agent_hardening.py</code>；离线通过</td></tr>
         <tr><td>SQL 缓存 / 换表</td><td>LRU 128 + TTL 300s + validate→run_sql 去重 + 灌数清缓存；换表需确认</td><td><code>tests/test_sql_cache_and_swap.py</code>；离线通过</td></tr>
         <tr><td>发布门禁</td><td>repro_check（依赖导入 + pytest + check_docs）、check_docs、verify_bench、CI</td><td>pytest 556 项 / 68 文件（555 passed / 1 skipped）；check_docs 全部一致；verify_bench PASS</td></tr>
-        <tr><td>faithfulness</td><td>claim 支持率门槛 ≥ 0.85、样本级 ≥ 0.80；无独立 judge 标 skipped</td><td>实测 0.7143（50/70）/ 4/12，<b>未通过</b>；如实公开不伪造</td></tr>
+        <tr><td>faithfulness</td><td>claim 支持率门槛 ≥ 0.85、样本级 ≥ 0.80；无独立 judge 标 skipped</td><td>2026-12-23 上一版 RAG12 历史：0.7143（50/70）/ 4/12，<b>未通过</b>；如实公开不伪造</td></tr>
       </table>
       <div class="callout amber"><b>仍未完成（真实环境）</b>：合同审查规则盲区 / 跨表快照、MySQL 毒丸任务最大重试 / 死信、<code>.env.prod</code> 按容器拆分与 secret 管理、TLS/HSTS 实际启用、真实容器 / 宿主日志路径 / 整栈 GPU Compose、真实企业跨库泛化（已做最小竖切片：新零售库 3 表 / 20 题零 few-shot，首次 19/20、重试后 20/20，仅简单 schema，不等于生产跨库泛化）；对外只声称同库稳定复现 + 最小竖切片证据。</div>
     </div>
@@ -561,7 +561,7 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
   </section>
 
   <div class="footer">
-    CHATBI 全架构交互图 · 基于仓库代码（2026-12-25 上线前加固版）、README、计划表 97 / 进度日志 98 / 决策日志整理 · 单一 HTML 离线可打开<br>
+    CHATBI 全架构交互图 · 基于仓库代码（v3.5 · 2026-12-30 封盘版）、README、评测证据整理 · 单一 HTML 离线可打开<br>
     图中的数字与边界以当前实现为准；未完成项已单独标注，不冒充已完成能力。
   </div>
 </div>
@@ -812,12 +812,12 @@ const LAYERS = [
     sub:'不自问自答的评测体系 + 文档数字自检 + 资产指纹 + CI + 更新工作流。',
     nodes:[
       {
-        id:'eval', title:'评测体系', badge:'可复现', badgeCls:'green', sub:'20 Golden · 118 回归 · 200 主评测 · 新问法 20 · 51 独立答题 · 552 单测',
+        id:'eval', title:'评测体系', badge:'可复现', badgeCls:'green', sub:'20 Golden · 118 回归 · 200 主评测 · 116 专项 · 新问法 20 · 51 独立答题 · 556 单测',
         tags:['eval_*.py','solver≠reviewer','固定题面 + 真值','非人工金标','CI: eval_approval / eval_safety'],
         detail:{
           summary:'评测分多类：能力/回归（Golden 20、118 题、200 题、RAG v2）、安全与幻觉（20 题、13 项）、可追溯（10 条）、合同 Agent（8 例）、Spark（6 项）、多 Agent live 冒烟、公开固定 51 题独立答题。',
           sections:[
-            {h:'关键成绩', items:['Golden 20/20；可追溯 10/10；幻觉/拒答 20/20；审批 14/14；安全 13/13；多轮 4/4；Agent 8/8；Spark 6/6；检索 Hit@1 95% / Hit@3 100% / MRR 0.975；faithfulness 0.7143 / 4/12（发布门禁未通过）','200 题主评测（qwen3:8b + 真实 MySQL）：开卷 155 两轮 148/155=95.5%、151/155=97.4%；闭卷 45 一次性 43/45=95.6%；seen/unseen 分栏；零 few-shot 149/155=96.1%；同库新问法 19/20=95.0%；118 题回归均值 95.9%','51 题独立答题：qwen3:4b 49/51=96.1%；solver 只看到 question+source_records；确定性规则判分；qwen3:8b 盲评 43 pass / 6 fail / 2 uncertain，canary 2/2；标签 independent_answer_eval_not_human_gold']},
+            {h:'关键成绩', items:['Golden 20/20；可追溯 10/10；幻觉/拒答 20/20；审批 14/14；安全 13/13；多轮 4/4；Agent 8/8；Spark 6/6；检索 Hit@1 95% / Hit@3 100% / MRR 0.975；faithfulness 0.7143 / 4/12（2026-12-23 上一版历史，发布门禁未通过）','200 题主评测（qwen3:8b + 真实 MySQL）：开卷 155 两轮 148/155=95.5%、151/155=97.4%；闭卷 45 一次性 43/45=95.6%；seen/unseen 分栏；零 few-shot 149/155=96.1%；同库新问法 19/20=95.0%；118 题分层回归：开发 96.7% / 留出 91.7%（整集三轮均值 95.9%）','51 题独立答题：qwen3:4b 49/51=96.1%；solver 只看到 question+source_records；确定性规则判分；qwen3:8b 盲评 43 pass / 6 fail / 2 uncertain，canary 2/2；标签 independent_answer_eval_not_human_gold']},
             {h:'报告位置', items:['eval_reports/modelcap/20261228/ 116 专项摘要/标签/门控','历史 eval_reports 与 reports/archive 保留本地归档（不随当前版本发布）']}
           ]
         }
@@ -832,7 +832,7 @@ const LAYERS = [
       },
       {
         id:'test', title:'测试与 CI', badge:'工程底座', badgeCls:'green', sub:'556 项单测 / 68 文件 + GitHub Actions + repro_check + .gitattributes LF',
-        tags:['pytest 552','68 文件','GitHub Actions','repro_check','check_docs','verify_bench','LF 指纹'],
+        tags:['pytest 556','68 文件','GitHub Actions','repro_check','check_docs','verify_bench','LF 指纹'],
         detail:{
           summary:'本地全量测试与 CI 均跑确定性用例；多 Agent 外呼在测试默认关闭；跨平台哈希统一 LF；文档数字/资产指纹/锚点有自动自检；2026-12-25 新增多租户归属、出网门禁、容器加固、索引安全、多 Agent 真值/半开/墙钟、SQL 缓存/换表护栏单测。',
           sections:[{h:'CI 与回归', items:['GitHub Actions：pytest + eval_approval + eval_safety + check_docs','scripts/repro_check.py：依赖导入 + pytest 556 项 + check_docs（干净环境复现）','check_docs.py 文档数字自检；verify_bench.py 200 题结构与锚点自检','新增测试：test_tenant_idor_ownership.py、test_multi_agent_egress_gate.py、test_deploy_hardening.py、test_index_hardening.py、test_multi_agent_hardening.py、test_sql_cache_and_swap.py','当前 556 项 / 68 文件（555 passed / 1 skipped）；check_docs 全部一致']}]
@@ -849,7 +849,7 @@ const LAYERS = [
         tags:['部署/运维/并发','Hive/Hadoop','01/02/13 自动链路','03 Spark 扩展','07 人工金标','微调'],
         detail:{
           summary:'本项目当前是本地闭环验收 + 云上 vLLM 双模型验证版；2026-12-25 已完成多租户/IDOR、出网门禁、容器最小权限、索引原子写、多 Agent 真值/半开/墙钟、SQL 缓存 LRU、换表护栏等上线前加固；以下仍待真实环境或业务口径确认：',
-          sections:[{h:'未做项', items:['真实部署环境验证：容器非 root/只读、宿主日志路径、整栈 GPU Compose、TLS/HSTS 实际启用、.env.prod 按容器拆分与 secret 管理','合同审查规则盲区 / 跨表快照；MySQL 队列毒丸任务最大重试 / 死信','真实企业跨库泛化：已做最小竖切片（新零售库 3 表 / 20 题零 few-shot，首次 19/20、重试后 20/20），但仅简单 schema，不等于生产跨库泛化；faithfulness 发布门禁当前 0.7143 / 4/12 未通过','Hive / Hadoop 集群：不做；本地用 Parquet + Spark + JSON catalog 实现湖仓分层思想','01/02/13：新数据自动接入、增量清洗、版本联动自动执行流水线未做；保留 dry-run/台账/回滚素材','03 Spark 扩展分析：已有 USAspending 合同全量 + SEC 8 ZIP 抽样；FSDS 全量画像 / Assistance / 深度分析未做','07 人工金标：59 个待确认别名、2,068 条清洗复核候选未做真实人工确认；规则预标注/模型预审不冒充人工金标','模型微调 / 算法训练：不做，本项目定位 AI 应用开发','数据边界：在线业务库为合成演示数据；公开数据以 ADS 小表参与问答，不冒充真实企业/客户数据']}]
+          sections:[{h:'未做项', items:['真实部署环境验证：容器非 root/只读、宿主日志路径、整栈 GPU Compose、TLS/HSTS 实际启用、.env.prod 按容器拆分与 secret 管理','合同审查规则盲区 / 跨表快照；MySQL 队列毒丸任务最大重试 / 死信','真实企业跨库泛化：已做最小竖切片（新零售库 3 表 / 20 题零 few-shot，首次 19/20、重试后 20/20），但仅简单 schema，不等于生产跨库泛化；faithfulness 发布门禁（2026-12-23 上一版历史）0.7143 / 4/12 未通过','Hive / Hadoop 集群：不做；本地用 Parquet + Spark + JSON catalog 实现湖仓分层思想','01/02/13：新数据自动接入、增量清洗、版本联动自动执行流水线未做；保留 dry-run/台账/回滚素材','03 Spark 扩展分析：已有 USAspending 合同全量 + SEC 8 ZIP 抽样；FSDS 全量画像 / Assistance / 深度分析未做','07 人工金标：59 个待确认别名、2,068 条清洗复核候选未做真实人工确认；规则预标注/模型预审不冒充人工金标','模型微调 / 算法训练：不做，本项目定位 AI 应用开发','数据边界：在线业务库为合成演示数据；公开数据以 ADS 小表参与问答，不冒充真实企业/客户数据']}]
         }
       },
       {
