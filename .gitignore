@@ -39,3 +39,14 @@ eval_reports/public_ads/
 eval_reports/schema_v2/
 eval_reports/chunk_experiment/
 reports/archive/
+
+# v3.5 二次清理：旧前端主题、一次性实验脚本与本次评测产物只保留本地
+static/index_aurora.html
+static/index_classic.html
+static/index_magazine.html
+scripts/compare_vector_backends.py
+scripts/export_metric_aliases.py
+scripts/build_finance_absorption_templates.py
+scripts/mine_scenario_templates.py
+eval_reports/v3.5/
+evals/chunk_experiment.py
