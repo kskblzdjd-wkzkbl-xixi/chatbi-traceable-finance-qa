@@ -359,6 +359,12 @@ FastAPI server.py（中间件 / 健康检查 / 指标 / 任务队列 / 多 worke
 - **本地自评校准**：high 88.8% / medium 68.8% / low 33.3%；自评只作为 D 联合门的辅助信号，不单独放行、不参与 R1 feedback。
 - **边界公开**：6 个漏检、12 个误报、1 个确定性缺陷 `cap-comp-003`（`LIMIT 50` 截断真值 61 行）；同 schema / 同语料，不代表跨企业泛化。详见 [docs/116-多Agent复核专项评测.md](docs/116-多Agent复核专项评测.md)。
 
+### 为什么关掉两个门禁（工程成熟度）
+
+- **faithfulness 发布门禁**：当前 claim 支持率 **0.7143（50/70）** / 样本级 **4/12**，低于 0.85 / 0.80 阈值 → **不自动发布**，保留人工复核；没有独立 judge 时标记 `skipped`，不伪造分数。
+- **116 选择性审核门**：C/D 漏错率 **16.13%（5/31）** > 5% 门槛 → `MULTI_AGENT_RERUN` 保持关闭，只保留人工确认；跳过审核会漏掉 5 个模型错，不能接受。
+- 原则：**指标没达标就不上线；关掉门禁比被面试官问出来强，失败题与门禁值公开。**
+
 ### 失败题公开
 
 - **主评测集闭卷**：`single-13`（印花税率 0.03% 答 0，模型 SQL 口径错）、`join-03`（实体过滤过严导致 0 行，模型错）。
@@ -569,7 +575,8 @@ docker compose up -d --build        # app + mysql；Ollama 跑宿主机
 
 - `Dockerfile` 以非 root `10001:10001` 运行；`app` 容器只读根文件系统、`cap_drop: ALL`、`no-new-privileges`，仅 `/app/data` 与 `/tmp` 可写。
 - `docker-compose.prod.yml` 是目标生产蓝图模板（MySQL / Qdrant Server / vLLM / Xinference / app / nginx / 可选 Redis），**未在真实 GPU / Docker / 域名 TLS 环境验证**；当前仓库代码默认单进程 + 进程内队列，多副本/独立 worker 需按模板继续迁移并压测。
-- 所有调试端口只绑 `127.0.0.1`；公网入口只暴露 Nginx。
+- 生产 Compose/Nginx：所有调试端口只绑 `127.0.0.1`；公网入口只暴露 Nginx。
+- 本地临时隧道 `start-tunnel.ps1`：仅用于临时演示，**fail-closed**——要求 `CHATBI_AUTH_ENABLED=1` + `CHATBI_ACCESS_TOKEN` 长度 ≥16 且不是默认 demo token；token 不写入 URL；SSH 使用 `StrictHostKeyChecking=accept-new`；生产仍走 Nginx/TLS。
 - `deploy/nginx.conf`：反向代理、限流、`/metrics` 仅内网、审核台 Basic Auth（fail-closed）、剥离 `X-Auth-*`、安全响应头；TLS/HSTS 为按注释启用的占位，证书与 htpasswd 由运维注入，不入库。
 - `deploy/logging.compose.yml`：Loki + Promtail；不直挂 `docker.sock`，只读挂载 `/var/lib/docker/containers` 静态采集。
 - `deploy/prometheus/`、`deploy/grafana/`、`deploy/observability.compose.yml`：指标抓取、告警规则与看板模板。
