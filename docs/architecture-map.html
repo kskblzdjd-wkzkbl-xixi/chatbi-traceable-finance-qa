@@ -186,7 +186,7 @@
     <button class="tab" data-panel="data">数据湖仓 → 问答 <small>3 亿映射</small></button>
     <button class="tab" data-panel="eval">评测 / 治理 / 边界</button>
     <button class="tab" data-panel="deploy">部署 / 运维升级 <small>11 层 D0–D5</small></button>
-    <button class="tab" data-panel="hardening">上线加固 <small>P0/P1/P2</small></button>
+    <button class="tab" data-panel="hardening">上线加固 <small>安全 / 可靠性 / 发布门禁</small></button>
     <button class="tab" data-panel="stack">技术栈 / 仓库地图 / 面试讲法</button>
     <div class="toolbar">
       <button id="zoomOut">－</button><span id="zoomVal" style="font-family:var(--mono);font-size:11px;color:var(--dim)">100%</span><button id="zoomIn">＋</button><button id="zoomReset">重置缩放</button>
@@ -459,8 +459,8 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
         <tr><td>D1 服务化改造</td><td>MySQL state backend + 队列 + worker 池；模型真实联调；Qdrant Server 131 块重建；DeepSeek 超时/降级/费用</td><td>多 worker 不丢 job；Qdrant 重建/检索评测通过；模型切换冒烟通过</td></tr>
         <tr><td>D2 容器与接入</td><td>Compose 实跑、Nginx/TLS/认证、内网隔离、只读 DB 账号、健康联动</td><td>一键起；未授权访问审核台/指标被拒；RBAC 通过</td></tr>
         <tr><td>D3 观测与可靠性</td><td>Prometheus/日志/告警、备份恢复脚本、故障降级、回滚演练</td><td>指标可采；模拟故障可告警；恢复/回滚演练成功</td></tr>
-        <tr><td>D4 验收</td><td>功能冒烟（SQL 2402.49 / RAG / 公开 ADS / 合同 Agent / 审批规则 / 审核台 RBAC / Ollama 回退 / DeepSeek 故障）+ 20/50 并发 × 多 Agent 开关</td><td>不丢任务/审计；P50/P95、排队、失败/降级率、成本如实记录；不达标项列出</td></tr>
-        <tr><td>D5 文档与证据</td><td>README、部署手册、架构图、97/98/决策日志、验收报告</td><td>文档自检一致；模板/未实测项不写成已验证</td></tr>
+        <tr><td>部署验收</td><td>功能冒烟（SQL 2402.49 / RAG / 公开 ADS / 合同 Agent / 审批规则 / 审核台 RBAC / Ollama 回退 / DeepSeek 故障）+ 20/50 并发 × 多 Agent 开关</td><td>不丢任务/审计；P50/P95、排队、失败/降级率、成本如实记录；不达标项列出</td></tr>
+        <tr><td>文档与证据</td><td>README、部署手册、架构图、97/98/决策日志、验收报告</td><td>文档自检一致；模板/未实测项不写成已验证</td></tr>
       </table>
     </div>
   </section>
@@ -469,24 +469,24 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
   <section class="panel" id="panel-hardening">
     <div class="section-card">
       <h2>上线前加固（2026-12-25）：从“能跑”到“可交付”</h2>
-      <p class="lead">按外部评审 / 审计意见，把安全、可靠性与发布门禁按 P0 / P1 / P2 逐项落地。每项都有确定性实现、离线单测与回滚方式；真实容器 / GPU / 域名 TLS 环境仍需部署验证，不冒充已上线。</p>
+      <p class="lead">把安全、可靠性与发布门禁逐项落地。每项都有确定性实现、离线单测与回滚方式；真实容器 / GPU / 域名 TLS 环境仍需部署验证。</p>
       <div class="grid4">
-        <div class="mini"><h3>P0-1 多租户 / IDOR</h3><p><code>auth.resolve_identity()</code> 增加 <code>tenant</code>；<code>resource_owners</code> 记录 job/review 归属；<code>/api/job</code>、<code>/api/feedback</code>、<code>/api/review*</code> 按 <code>tenant+user</code> 校验，跨用户 404；<code>admin</code> 跨租户记审计；会话键用 <code>tenant:user:session_id</code>。</p></div>
-        <div class="mini"><h3>P0-2 数据出网硬门禁</h3><p><code>multi_agent_egress_allowed()</code> 只允许本机 / 内网端点；公网端点直接 <code>verdict=refused</code>、<code>requires_human=True</code>，不构建 LLM 客户端、不发送 <code>db_rows</code>/SQL；<code>preflight.py</code> 报 FAIL。</p></div>
-        <div class="mini"><h3>P1-1 容器最小权限</h3><p><code>Dockerfile</code> 非 root <code>10001:10001</code>；<code>app</code> 只读根文件系统 + <code>tmpfs /tmp</code> + <code>cap_drop: ALL</code> + <code>no-new-privileges</code>；logging 不直挂 <code>docker.sock</code>；备份恢复守卫 + 最小权限账号 + 自动备份。</p></div>
-        <div class="mini"><h3>P1-2 索引安全</h3><p><code>index_io.py</code> 原子写 + 写锁（pid/owner/超时）+ FAISS 原子保存 + sha256 校验 + 受限 <code>Unpickler</code>；Qdrant 本地全量重建临时目录成功后原子切换，失败保留旧索引；<code>rag_policy</code> 接入构建/启动门禁。</p></div>
+        <div class="mini"><h3>多租户与资源归属</h3><p><code>auth.resolve_identity()</code> 增加 <code>tenant</code>；<code>resource_owners</code> 记录 job/review 归属；<code>/api/job</code>、<code>/api/feedback</code>、<code>/api/review*</code> 按 <code>tenant+user</code> 校验，跨用户 404；<code>admin</code> 跨租户记审计；会话键用 <code>tenant:user:session_id</code>。</p></div>
+        <div class="mini"><h3>数据出网门禁</h3><p><code>multi_agent_egress_allowed()</code> 只允许本机 / 内网端点；公网端点直接 <code>verdict=refused</code>、<code>requires_human=True</code>，不构建 LLM 客户端、不发送 <code>db_rows</code>/SQL；<code>preflight.py</code> 报 FAIL。</p></div>
+        <div class="mini"><h3>容器最小权限</h3><p><code>Dockerfile</code> 非 root <code>10001:10001</code>；<code>app</code> 只读根文件系统 + <code>tmpfs /tmp</code> + <code>cap_drop: ALL</code> + <code>no-new-privileges</code>；logging 不直挂 <code>docker.sock</code>；备份恢复守卫 + 最小权限账号 + 自动备份。</p></div>
+        <div class="mini"><h3>索引安全</h3><p><code>index_io.py</code> 原子写 + 写锁（pid/owner/超时）+ FAISS 原子保存 + sha256 校验 + 受限 <code>Unpickler</code>；Qdrant 本地全量重建临时目录成功后原子切换，失败保留旧索引；<code>rag_policy</code> 接入构建/启动门禁。</p></div>
       </div>
       <div class="grid2" style="margin-top:12px">
-        <div class="mini"><h3>P2 多 Agent 可靠性</h3><p><code>deterministic_checks</code> 增加 <code>numeric_truth</code>（回答数字必须在 <code>db_rows</code> 中找到）；熔断状态机支持 half-open 单探测；复核 / 规划 / 审查加墙钟超时与异常隔离。单测：<code>tests/test_multi_agent_hardening.py</code>。</p></div>
+        <div class="mini"><h3>多 Agent 可靠性</h3><p><code>deterministic_checks</code> 增加 <code>numeric_truth</code>（回答数字必须在 <code>db_rows</code> 中找到）；熔断状态机支持 half-open 单探测；复核 / 规划 / 审查加墙钟超时与异常隔离。单测：<code>tests/test_multi_agent_hardening.py</code>。</p></div>
         <div class="mini"><h3>SQL 缓存 / 换表护栏</h3><p><code>_SQL_CACHE</code> 改 LRU（默认 128，TTL 300s）；<code>validate_sql</code> 命中非空结果写入缓存，<code>run_sql</code> 复用；<code>load_data.py</code> 灌数后清缓存；同构表回退只在明确问「已付/付款」时允许，结果标记 <code>同构表回退·口径需确认</code> 与 <code>fallback.requires_confirmation=True</code>。</p></div>
       </div>
       <table class="tbl" style="margin-top:12px">
         <tr><th>项</th><th>落地内容</th><th>验证 / 状态</th></tr>
-        <tr><td>P0-1</td><td>tenant + resource_owners + 跨用户 404 + admin 审计 + tenant:user:session_id</td><td><code>tests/test_tenant_idor_ownership.py</code>；离线通过</td></tr>
-        <tr><td>P0-2</td><td>本机/内网白名单；公网端点拒绝执行；preflight FAIL</td><td><code>tests/test_multi_agent_egress_gate.py</code>；离线通过</td></tr>
-        <tr><td>P1-1</td><td>非 root 10001；read_only + cap_drop ALL + no-new-privileges；logging 去 docker.sock；备份守卫 / 最小权限 / 自动备份</td><td><code>tests/test_deploy_hardening.py</code>、<code>test_deploy_templates.py</code>、<code>test_backup_restore.py</code>；真实容器待实跑</td></tr>
-        <tr><td>P1-2</td><td>原子写 / 写锁 / 受限 Unpickler / sha256 / Qdrant 原子切换 / rag_policy 门禁</td><td><code>tests/test_index_hardening.py</code>、现有增量 / Qdrant / 更新工作流测试；离线通过</td></tr>
-        <tr><td>P2</td><td>数字真值校验 / half-open 单探测 / 墙钟超时</td><td><code>tests/test_multi_agent_hardening.py</code>；离线通过</td></tr>
+        <tr><td>资源归属</td><td>tenant + resource_owners + 跨用户 404 + admin 审计 + tenant:user:session_id</td><td><code>tests/test_tenant_idor_ownership.py</code>；离线通过</td></tr>
+        <tr><td>数据出网</td><td>本机/内网白名单；公网端点拒绝执行；preflight FAIL</td><td><code>tests/test_multi_agent_egress_gate.py</code>；离线通过</td></tr>
+        <tr><td>容器与备份</td><td>非 root 10001；read_only + cap_drop ALL + no-new-privileges；logging 去 docker.sock；备份守卫 / 最小权限 / 自动备份</td><td><code>tests/test_deploy_hardening.py</code>、<code>test_deploy_templates.py</code>、<code>test_backup_restore.py</code>；真实容器待实跑</td></tr>
+        <tr><td>索引安全</td><td>原子写 / 写锁 / 受限 Unpickler / sha256 / Qdrant 原子切换 / rag_policy 门禁</td><td><code>tests/test_index_hardening.py</code>、现有增量 / Qdrant / 更新工作流测试；离线通过</td></tr>
+        <tr><td>多 Agent 可靠性</td><td>数字真值校验 / half-open 单探测 / 墙钟超时</td><td><code>tests/test_multi_agent_hardening.py</code>；离线通过</td></tr>
         <tr><td>SQL 缓存 / 换表</td><td>LRU 128 + TTL 300s + validate→run_sql 去重 + 灌数清缓存；换表需确认</td><td><code>tests/test_sql_cache_and_swap.py</code>；离线通过</td></tr>
         <tr><td>发布门禁</td><td>repro_check（依赖导入 + pytest + check_docs）、check_docs、verify_bench、CI</td><td>pytest 556 项 / 68 文件（555 passed / 1 skipped）；check_docs 全部一致；verify_bench PASS</td></tr>
         <tr><td>faithfulness</td><td>claim 支持率门槛 ≥ 0.85、样本级 ≥ 0.80；无独立 judge 标 skipped</td><td>2026-12-30 v3.5：0.9259（25/27）/ 8/10 = 80.0%，两项通过（样本级擦线）；如实公开分母与失败边界</td></tr>

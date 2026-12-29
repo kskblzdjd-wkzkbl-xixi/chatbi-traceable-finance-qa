@@ -9,13 +9,13 @@
 ![Tests](https://img.shields.io/badge/pytest-556%20tests-0A7D32)
 ![License](https://img.shields.io/badge/License-MIT-blue)
 
-> 用自然语言查询合同台账、付款进度与财务指标，也支持制度问答、审批规则推导和合同审查。**模型只负责生成 SQL，数字来自数据库；每个数字答案都带「口径 / 来源表 / 数据截止 / 执行 SQL」四件套。**
+> 用自然语言查合同台账、付款进度和财务指标，也支持制度问答、审批链推导和合同审查。模型只生成 SQL，数字来自 MySQL 执行结果；每个数字答案附口径、来源表、数据截止和执行 SQL。
 
 **技术栈**：FastAPI · LangGraph · LangChain · MySQL · Ollama / vLLM · Qdrant / FAISS · sqlglot · PySpark · Docker · Prometheus / Grafana
 
 **当前版本**：v3.5（2026-12-30 封盘）；历史版本见 [CHANGELOG.md](CHANGELOG.md)。
 
-**一句话定位**：这不是一个“会聊天的 Demo”，而是一个**可追溯、可复核、可部署**的财务问答系统；模型的不确定性被关进护栏，失败可降级，复核可转人工，评测结果与边界公开。
+**解决什么问题**：财务问答的难点不只是答对，还包括答案能不能被复核。项目把回答过程拆成可检查的步骤：SQL 由模型生成、结果由数据库返回，制度回答附原文来源，旁路复核只给结论不重写答案，分歧进入人工确认。
 
 ---
 
@@ -63,7 +63,7 @@
 
 ## 项目背景
 
-个人项目：从需求调研、数据建模、核心链路实现、评测体系到部署与上线前加固完整落地。目标不是做一个“会聊天的 Demo”，而是解决财务场景中三个真实问题：
+个人项目：从需求调研、数据建模、核心链路实现、评测体系到部署与上线前加固完整落地。项目主要处理财务场景里的三个问题：
 
 | 问题 | 系统做法 |
 |---|---|
@@ -249,19 +249,19 @@ FastAPI server.py（中间件 / 健康检查 / 指标 / 任务队列 / 多 worke
 - SQLite 单机模式（`CHATBI_WORKERS=1`）开箱即用；MySQL 模式支持多 worker、租约、心跳、Fencing Token、崩溃回收与共享检查点。
 - 同会话防重（429）、队列上限（503）、空问校验（400）、限流与模型并发池。
 
-### 多租户与资源归属（P0-1）
+### 多租户与资源归属
 
 - 身份包含 `tenant`（反代头 `X-Auth-Tenant` 或签名令牌 `tenant`，默认 `default`）、`user`、`role`、`dept`。
 - `resource_owners(resource_type, resource_id, tenant_id, user_id)` 记录 job 与人工确认归属（SQLite + MySQL）。
 - `/api/job/{id}`、`/api/feedback`、`/api/review*` 按 `tenant + user` 校验，跨用户返回 404（不泄露存在性）；`admin` 跨租户访问记审计日志。
 - 认证开启时会话键与 LangGraph `thread_id` 使用 `tenant:user:session_id`，防止猜到 `session_id` 跨用户续写/读取历史。
 
-### 多 Agent 数据出网硬门禁（P0-2）
+### 多 Agent 数据出网门禁
 
 - `settings.multi_agent_egress_allowed()` 校验端点是否本机/内网（支持 localhost、回环、私有网段、链路本地地址；域名解析后全部内网才放行）。
 - `server.py` 在多 Agent 复核入口检查 Planner / Executors / Supervisor 端点，任一指向公网即拒绝执行；`preflight.py` 自检报 FAIL。
 
-### 容器最小权限与部署守卫（P1-1）
+### 容器最小权限与部署守卫
 
 - `Dockerfile`：非 root 用户 `10001:10001` 运行，仅 `/app/data` 可写，`HOME=/tmp`。
 - `docker-compose.yml` / `docker-compose.prod.yml` 的 `app`：`read_only: true`、`tmpfs: /tmp`、`cap_drop: ALL`、`no-new-privileges:true`。
@@ -270,7 +270,7 @@ FastAPI server.py（中间件 / 健康检查 / 指标 / 任务队列 / 多 worke
 - 数据库最小权限：`scripts/db_least_privilege.py` 创建 `chatbi_app`（业务表/视图只读 + 状态表 DML + 启动兼容 CREATE）并验证越权拒绝；`scripts/auto_backup.py` 定时备份与保留清理。
 - Nginx：审核台 Basic Auth fail-closed、`/metrics` 仅内网、剥离 `X-Auth-*`；TLS/HSTS 为按注释启用的模板，证书由运维注入。
 
-### 索引原子写与反序列化安全（P1-2）
+### 索引原子写与反序列化安全
 
 - `index_io.py`：
   - 原子 JSON 写（临时文件 + `fsync` + `os.replace`）；
