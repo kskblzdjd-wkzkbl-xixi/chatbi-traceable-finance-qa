@@ -563,6 +563,10 @@ def _execute_job(job: dict):
                 'db_rows': (out.get('sql_rows') or []) if intent == 'sql' else [],
                 'db_columns': (out.get('sql_columns') or []) if intent == 'sql' else [],
                 'db_row_count': int(out.get('sql_row_count') or 0) if intent == 'sql' else 0,
+                'history': out.get('history') or [],   # 多轮历史：供多 Agent 复核理解“它/这两份”等指代
+                'retry_count': int(out.get('retry_count') or 0),
+                'fallback': out.get('fallback') or '',
+                'validation': out.get('validation') or '',
             }
         if settings.MULTI_AGENT_ENABLED:
             ma = _multi_agent_review(job['question'], result)

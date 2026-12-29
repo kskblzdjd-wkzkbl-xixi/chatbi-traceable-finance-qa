@@ -63,6 +63,8 @@ BUSINESS_TABLES = {
     # schema v2 增量核心表（只读；无 dept 字段，不做部门行级过滤）
     'party_tb', 'contract_txn_tb', 'contract_payment_plan_tb',
     'contract_payment_tb', 'contract_receipt_tb', 'payment_allocation_tb',
+    # schema v2 只读对账视图（按合同汇总，无明细敏感列；无 dept 字段不做行级过滤）
+    'v_contract_balance',
 }
 # 哪些表带 dept 字段（行级隔离依据；没有该字段的表无法按部门收窄，只能做表级管控；
 # 公开 ADS 与 schema v2 核心表均无 dept 列，按表级只读管控，不注入部门过滤）

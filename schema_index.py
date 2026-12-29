@@ -68,7 +68,7 @@ TABLE_DOCS = {
         'strong': ['收款合同', '收款台账', '印花税', '税率', '税额'],
         'weak': ['合同', '季度', '合同类型', '天晟'],   # '天晟' 只是公司名（该表全表都是天晟），不能当选表强信号
         'notes': [
-            'remark 是收付款标记（取值：收款合同/付款合同），问“收款合同/付款合同”按 remark 过滤；'
+            'remark 是收付款标记（当前库内取值均为“收款合同”；问“收款合同”时追加 remark 过滤与不过滤结果一致，不要因此判口径错误）；'
             'contract_type 是业务类型（取值：施工/服务/租赁/购销/承揽/借款/融资），两者不要混用',
         ],
     },
@@ -120,6 +120,10 @@ TABLE_DOCS = {
         'columns': ['contract_no', 'acceptance_unit', 'acceptor', 'acceptance_date'],
         'strong': ['验收单位', '验收人', '验收日期', '验收阶段'],
         'weak': ['验收'],
+        'notes': [
+            '问“由某单位验收/验收单位/验收方”的合同，用 contract_acceptance_tb.acceptance_unit 过滤'
+            '（如“天晟集团工程部”），不要用 contract_main_tb.dept 近似代替',
+        ],
     },
     'contract_pay_stage_tb': {
         'title': '合同付款阶段子表',
@@ -132,6 +136,20 @@ TABLE_DOCS = {
         'columns': ['contract_no', 'receive_date', 'receive_amount', 'receive_doc_no'],
         'strong': ['收款阶段', '收款几笔', '收款记录'],
         'weak': ['收款'],
+    },
+    'v_contract_balance': {
+        'title': '合同余额对账视图（只读，按合同汇总）',
+        'columns': ['contract_no', 'txn_count', 'obligation_base_amount', 'reversal_base_amount',
+                    'net_txn_base_amount', 'payment_amount', 'payment_base_amount', 'receipt_amount',
+                    'receipt_base_amount', 'payment_allocated_amount', 'payment_allocated_base_amount',
+                    'balance_base_amount'],
+        'strong': ['v_contract_balance', '视图', '剩余金额', 'balance_base_amount', '合同余额'],
+        'weak': ['余额', '对账'],
+        'notes': [
+            'balance_base_amount = net_txn_base_amount - payment_allocated_base_amount（剩余金额）；'
+            'net_txn_base_amount 是交易净额，payment_allocated_base_amount 是已分配付款金额；'
+            '问“剩余金额/合同余额”用 balance_base_amount，不要用合同金额近似',
+        ],
     },
     # ---- 公开数据 ADS 问答小表（USAspending / SEC EDGAR；金额单位与样本边界见 notes）----
     'pub_contract_agency_year_tb': {
@@ -369,7 +387,7 @@ def routing_evidence(question: str) -> dict:
     scored = sorted(((_score(q_low, n, d), n) for n, d in TABLE_DOCS.items()),
                     key=lambda x: (-x[0], x[1]))
     strong_tables = [n for s, n in scored if s >= 3]
-    field_hits = [cn for cn in set(FIELD_CN.values()) if cn and cn in q_low]
+    field_hits = [cn for cn in all_field_cn_names() if cn and cn in q_low]
     event_tables = [n for n, pat in _EVENT_PATTERNS.items() if pat.search(q_low)]
     return {'strong_tables': strong_tables, 'field_hits': field_hits,
             'event_tables': event_tables}
@@ -438,7 +456,8 @@ FIELD_CN = {
     'change_amount': '变更金额', 'new_amount': '变更后金额', 'change_date': '变更日期',
     'changed': '是否变更', 'reason': '变更原因',
     'party_name': '相对方名称', 'party_role': '相对方角色',
-    'ytd_amount': '本年累计', 'month_amount': '本月数', 'item': '指标名称',
+    'ytd_amount': '本年累计', 'month_amount': '本月数', 'prev_ytd_amount': '上年同期',
+    'item': '指标名称', 'balance_base_amount': '剩余金额',
     # ---- 公开数据 ADS 字段 ----
     'awarding_agency_code': '授标机构代码', 'awarding_agency_name': '授标机构名称',
     'fiscal_year': '财年', 'transaction_count': '交易笔数', 'award_count': '合同/奖励数',
@@ -467,6 +486,25 @@ FIELD_CN = {
     'allocation_date': '核销日期', 'difference_amount': '差异金额',
     'reversal_of_allocation_no': '冲销原核销分配编号',
 }
+
+
+# ---- 字段/指标中文别名：同一列在业务问法里的自然说法（与 FIELD_CN 同源维护，供指标校验/路由使用）----
+FIELD_CN_ALIASES = {
+    'pay_amount': ['支付金额'],
+    'allocated_amount': ['分配金额'],
+    'ytd_amount': ['本年累计金额', '累计金额'],
+    'month_amount': ['本月金额', '当月金额'],
+    'prev_ytd_amount': ['上年同期金额', '同期金额'],
+    'unpaid_amount': ['未付金额'],
+}
+
+
+def all_field_cn_names() -> list[str]:
+    """字段中文名 + 别名（长度降序，最长优先匹配）"""
+    vals = set(FIELD_CN.values())
+    for names in FIELD_CN_ALIASES.values():
+        vals |= set(names)
+    return sorted(vals, key=len, reverse=True)
 
 
 # ---- 04 模板 / canonical 最小接入：公开指标场景与别名种子（规则预选，不声称人工确认）----

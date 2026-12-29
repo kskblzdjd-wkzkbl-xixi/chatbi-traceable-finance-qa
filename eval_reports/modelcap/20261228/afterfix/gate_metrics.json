@@ -1,0 +1,77 @@
+{
+  "n_valid": 199,
+  "w_model_n": 31,
+  "correct_n": 167,
+  "groups": {
+    "A_no_review": {
+      "n": 199,
+      "sent_n": 0,
+      "skipped_n": 199,
+      "skip_rate": 1.0,
+      "deepseek_calls": 0,
+      "deepseek_call_reduction_vs_B": 1.0,
+      "final_correct_n": 167,
+      "final_accuracy": 0.8392,
+      "latency_p50": 10.31,
+      "latency_p95": 44.98
+    },
+    "B_full_review": {
+      "n": 199,
+      "sent_n": 199,
+      "skipped_n": 0,
+      "skip_rate": 0.0,
+      "deepseek_calls": 199,
+      "deepseek_call_reduction_vs_B": 0.0,
+      "final_correct_n": 177,
+      "final_accuracy": 0.8894,
+      "latency_p50": 33.92,
+      "latency_p95": 176.1
+    },
+    "C_rule_gate": {
+      "n": 199,
+      "sent_n": 143,
+      "skipped_n": 56,
+      "skip_rate": 0.2814,
+      "deepseek_calls": 143,
+      "deepseek_call_reduction_vs_B": 0.2814,
+      "gate_miss_n": 5,
+      "gate_miss_rate": 0.1613,
+      "sent_wm_n": 26,
+      "audit_recall_on_sent": 0.8846,
+      "sent_correct_n": 116,
+      "audit_fpr_on_sent": 0.1034,
+      "final_correct_n": 175,
+      "final_accuracy": 0.8794,
+      "latency_p50": 29.59,
+      "latency_p95": 176.1,
+      "final_accuracy_delta_vs_B_pp": -1.0,
+      "latency_p50_change_vs_B": -12.77,
+      "latency_p95_change_vs_B": 0.0
+    },
+    "D_joint_gate": {
+      "n": 199,
+      "sent_n": 152,
+      "skipped_n": 47,
+      "skip_rate": 0.2362,
+      "deepseek_calls": 152,
+      "deepseek_call_reduction_vs_B": 0.2362,
+      "gate_miss_n": 5,
+      "gate_miss_rate": 0.1613,
+      "sent_wm_n": 26,
+      "audit_recall_on_sent": 0.8846,
+      "sent_correct_n": 125,
+      "audit_fpr_on_sent": 0.096,
+      "final_correct_n": 175,
+      "final_accuracy": 0.8794,
+      "latency_p50": 33.07,
+      "latency_p95": 178.31,
+      "final_accuracy_delta_vs_B_pp": -1.0,
+      "latency_p50_change_vs_B": -2.51,
+      "latency_p95_change_vs_B": 1.25
+    }
+  },
+  "thresholds": {
+    "gate_miss_rate_max": 0.05,
+    "final_accuracy_drop_vs_B_pp_max": 1.0
+  }
+}

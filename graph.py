@@ -32,7 +32,9 @@ SAFE_TABLES = {'contract_tb','payment_tb','fin_report_tb',
                'pub_assistance_agency_year_tb',
                # schema v2 增量核心表（只读查询）
                'party_tb', 'contract_txn_tb', 'contract_payment_plan_tb',
-               'contract_payment_tb', 'contract_receipt_tb', 'payment_allocation_tb'}
+               'contract_payment_tb', 'contract_receipt_tb', 'payment_allocation_tb',
+               # schema v2 只读对账视图（按合同汇总，无明细敏感列）
+               'v_contract_balance'}
 SAFE_COLUMNS = {
     'contract_no','contract_name','contract_amount','net_amount',
     'contract_type', 'tax_rate', 'tax_amount', 'remark', 'source_month',
@@ -77,6 +79,10 @@ SAFE_COLUMNS = {
     'allocation_no', 'allocated_amount', 'allocation_date', 'difference_amount', 'reversal_of_allocation_no',
     'source_batch', 'source_dataset', 'source_file', 'source_row_no', 'source_row_hash',
     'rule_version', 'idempotency_key', 'created_by', 'created_at', 'updated_at',
+    # ---- v_contract_balance 只读对账视图列 ----
+    'txn_count', 'obligation_base_amount', 'reversal_base_amount', 'net_txn_base_amount',
+    'payment_amount', 'payment_base_amount', 'receipt_amount', 'receipt_base_amount',
+    'payment_allocated_amount', 'payment_allocated_base_amount', 'balance_base_amount',
 }
 SQL_KEYWORDS = {
     'select','from','where','group','by','order','limit','having','as', 'and', 'or', 'not', 'in', 'between', 'like', 'is', 'null',
@@ -598,6 +604,7 @@ class FinanceState(TypedDict):
     sql_row_count: int      # SQL 执行结果总行数
     role: str               # RBAC 角色（server 传入；执行前在 validate/run_sql 收窄，检查点只留隔离后结果）
     dept: str               # RBAC 部门（finance 角色按此做行级过滤）
+    review_feedback: str    # 可选：多 Agent 复核反馈（默认空；仅 116 评测 R1 实验重跑传入，空值不改变原 prompt）
 
 
 def _apply_state_rbac_scope(sql: str, state) -> str:
@@ -790,11 +797,11 @@ _TABLE_SCOPE = ('\n本次候选表（由 schema 检索层按问题筛出，优�
 gen_sql_prompt = ChatPromptTemplate.from_messages([
     ('system', NL2SQL_SYS + _TABLE_SCOPE),
     few_shot,                                            # few-shot 块整体注入
-    ('human', '{history_block}{slots_block}{metric_block}\n问题:{question}\n{retry_note}答：'),
+    ('human', '{history_block}{slots_block}{metric_block}\n问题:{question}\n{retry_note}{review_block}答：'),
 ])
 gen_sql_prompt_no_fewshot = ChatPromptTemplate.from_messages([
     ('system', NL2SQL_SYS + _TABLE_SCOPE),
-    ('human', '{history_block}{slots_block}{metric_block}\n问题:{question}\n{retry_note}答：'),
+    ('human', '{history_block}{slots_block}{metric_block}\n问题:{question}\n{retry_note}{review_block}答：'),
 ])
 
 
@@ -842,7 +849,7 @@ rag_prompt = ChatPromptTemplate.from_messages([
 - 回答中出现的数字必须与【参考语料】原文一致，不得改写或推算。
 【参考语料】
 {context}"""),
-    ('human', '{history_block}问题：{question}\n'),
+    ('human', '{history_block}问题：{question}\n{review_block}'),
 ])
 def _get_rag_chain():
     obj = globals().get('rag_chain')
@@ -951,7 +958,8 @@ def _is_write_request(q: str) -> bool:
 # ---- 元数据问法识别（问表结构/字段清单，不是查数据）----
 _META_QUESTION_RE = re.compile(
     r'(有哪些(关键)?字段|包含(什么|哪些)字段|字段有哪些|有哪些列|什么字段|哪些关键信息|'
-    r'表结构|主键|外键|记录哪些字段)')
+    r'表结构|主键|外键|记录哪些字段|'
+    r'哪张子表|哪个子表|(哪张|哪个)表.{0,6}(记录|存放|存储|包含|对应|用来|用于|字段))')
 
 
 def _is_metadata_question(q: str) -> bool:
@@ -1095,7 +1103,7 @@ def _known_metrics() -> set:
                 vals.add(k)
     except Exception:
         pass
-    vals |= set(schema_index.FIELD_CN.values())
+    vals |= set(schema_index.all_field_cn_names())
     try:
         with _db_cursor() as (_conn, cur):
             cur.execute('SELECT DISTINCT item FROM fin_report_tb')
@@ -1179,6 +1187,16 @@ def _effective_slots(state: FinanceState) -> dict:
     q = state.get('question','')
     base = (state.get('slots') or {}) if _is_followup(q) else {}
     return _extract_slots(q, base)
+
+
+def _context_question(state: FinanceState) -> str:
+    """追问的上下文问题：拼上一轮问题补全指代；SQL 选表/校验与 RAG 检索改写共用同一口径。"""
+    q = state.get('question', '')
+    if not _is_followup(q):
+        return q
+    h = state.get('history') or []
+    prev_q = h[-1].get('q', '') if h else ''
+    return f'{prev_q} {q}'.strip() if prev_q else q
 
 
 def _slots_block(state: FinanceState, tables: list | None = None) -> str:
@@ -1463,12 +1481,7 @@ def _hybrid_search(q: str, k: int = 4):
 
 def _rewrite_for_retrieval(state: FinanceState) -> str:
     """多轮追问的检索改写（Query 改写）：规则拼上一轮问题补全指代，只用于检索不改写用户原问题"""
-    q = state.get('question', '')
-    if not _is_followup(q):
-        return q
-    h = state.get('history') or []
-    prev_q = h[-1].get('q', '') if h else ''
-    return f'{prev_q} {q}'.strip() if prev_q else q
+    return _context_question(state)
 
 
 def retrieve(q: str, k: int = None) -> list:
@@ -1489,7 +1502,9 @@ def retrieve(q: str, k: int = None) -> list:
 # 为什么需要：锚点判分只查"期望词在不在"，模型多编一个数字（比如把 120 说成 150）照样过关；
 # 这里把"答案里的数字 ⊆ 依据里的数字"做成确定性校验，不通过就退回原文摘录。
 _NUM_RE = re.compile(r'\d+(?:,\d{3})*(?:\.\d+)?')
-_LIST_MARK_RE = re.compile(r'(?m)^\s*\d+\s*[.、)]\s*')
+_LIST_MARK_RE = re.compile(
+    r'(?m)^\s*(?:[-*+]\s*)?(?:\*\*|__)?(?:\d{1,2}[.、)）]|[（(]\d{1,2}[）)])(?:\*\*|__)?\s*'
+    r'|[（(]\d{1,2}[）)]')
 
 
 def _norm_nums(text: str) -> set:
@@ -1555,8 +1570,11 @@ def rag_answer(state:FinanceState) -> dict:
     if hits:
         try:
             context = '\n'.join(t for t, _, _ in hits)
+            fb = str(state.get('review_feedback') or '').strip()
+            review_block = f"上一轮独立复核提出的问题（请只修正被指出的问题，仍以参考语料为准）：{fb}\n" if fb else ''
             ans = _get_rag_chain().invoke({'history_block': _history_block(state),
-                                           'question': q, 'context': context})
+                                           'question': q, 'context': context,
+                                           'review_block': review_block})
             topics = []
             for _, meta, _ in hits:
                 tp = meta.get('topic') or meta.get('source') or ''
@@ -1607,7 +1625,9 @@ def gen_sql(state:FinanceState) -> dict:
     retry_note = ''
     if prev_err and prev_err not in ('ok','') and state.get('retry_count',0) > 0:
         retry_note = f'上次校验失败，错误：{prev_err}。重新输出正确的 SQL。\n'
-    selected_tables = schema_index.select_tables(q)
+    fb = str(state.get('review_feedback') or '').strip()
+    review_block = f"上一轮独立复核提出的问题（请只修正被指出的问题，其余口径保持不变）：{fb}\n" if fb else ''
+    selected_tables = schema_index.select_tables(_context_question(state))
     try:
         sql = _get_gen_sql_chain().invoke({
             'history_block': _history_block(state),
@@ -1615,6 +1635,7 @@ def gen_sql(state:FinanceState) -> dict:
             'metric_block': _metric_block(state),
             'question':q,
             'retry_note': retry_note,
+            'review_block': review_block,
             'scope_block': schema_index.tables_block(selected_tables),
         }).strip()
         sql = re.sub(r'<think>.*?</think>','',sql,flags=re.S)
@@ -1652,7 +1673,7 @@ def validate_sql(state:FinanceState) -> dict:
         return {'validation': '语义校验失败:汇总类问题必须用 SUM/COUNT 聚合,当前SQL只查明细,请重写为聚合查询'}
     # 选表范围校验：SQL 用到的表必须全部落在候选表（含主表带出的子表）内（子集校验，不是有交集就放行）
     used = schema_index.used_tables(sql)
-    allowed = schema_index.allowed_tables(state.get('question', ''))
+    allowed = schema_index.allowed_tables(_context_question(state))
     if used and not used <= allowed:
         return {'validation': f'选表超出检索层候选范围:{sorted(used)};本题应优先用{sorted(allowed)},请重写SQL'}
     eff_slots = _effective_slots(state)
@@ -1879,9 +1900,12 @@ def run_sql(state:FinanceState) -> dict:
         return out
     sep = '|'.join(cols)
     lines = [sep]
-    for r in rows[:20]:
+    for r in rows[:_SQL_EVIDENCE_LIMIT]:
         lines.append('|'.join(str(x) if x is not None else '' for x in r))
     ans = '\n'.join(lines)
+    if len(rows) > _SQL_EVIDENCE_LIMIT:
+        ans += (f'\n（提示：共查询到 {len(rows)} 行，仅展示前 {_SQL_EVIDENCE_LIMIT} 行；'
+                f'如需查看全部，请缩小查询范围或导出明细。）')
     out = {'answer': clamp(ans, 6000), 'source': src, **evidence, **_turn_record(state, ans)}
     if relaxed:
         out['sql'] = sql   # 回退后前端展示实际执行的 SQL

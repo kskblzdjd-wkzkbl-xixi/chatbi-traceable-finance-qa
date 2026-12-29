@@ -1,0 +1,1006 @@
+{
+ "meta": {
+  "stage": "修复后 200 题 base 人工裁定（199 有效；cap-comp-002 300s 超时排除）",
+  "model": "ollama/qwen3:8b",
+  "policy": "沿用 Stage 3 标签；仅对 P0 修复后复跑正确的 15 题、5 个新回归改判；其余保持原裁定",
+  "fixed_correct_n": 14,
+  "regressed_n": 6
+ },
+ "labels": {
+  "cap-sql-001": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-002": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-003": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-004": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-005": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-006": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-007": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-008": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-009": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-010": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-011": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-012": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-sql-013": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-014": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-sql-015": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-016": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-017": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "JOIN 查询 0 行（过滤条件/单位写错）"
+  },
+  "cap-sql-018": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-019": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-sql-020": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-021": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-022": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-023": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-024": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-sql-025": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-026": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-027": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-028": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-sql-029": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-030": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-031": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "误用 contract_main_tb 当收款合同全量，top3 与真值不符"
+  },
+  "cap-sql-032": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-033": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-034": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-035": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-sql-036": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-037": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "未按项目 GROUP BY 聚合，单行取数得 100.00，应为 77.78"
+  },
+  "cap-sql-038": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-039": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-040": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-041": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-042": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "按 acceptor（验收人）分组，未按 acceptance_unit 验收单位"
+  },
+  "cap-sql-043": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-044": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-045": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-046": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-047": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "题干只问两个编号，回答完整；ref_sql 多选了 change_amount 列导致自动判分过严，人工放宽"
+  },
+  "cap-sql-048": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-049": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-050": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-051": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-052": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-053": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-054": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-055": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-056": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-057": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-058": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-059": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "日期写成 acceptance_date='2026-09' 精确匹配→0 行"
+  },
+  "cap-sql-060": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-061": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "查 month_amount（空），流动/速动比率应在 ytd_amount"
+  },
+  "cap-sql-062": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "自行编公式（销售成本/存货均值），未查存货周转率指标→0 行"
+  },
+  "cap-sql-063": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "查成资产总额（289978），未查总资产周转率（0.91）"
+  },
+  "cap-sql-064": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "用了 month_amount（145.54），应为 ytd_amount（148.64）"
+  },
+  "cap-sql-065": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "自行编公式计算带息负债占比/有息负债率→0 行"
+  },
+  "cap-sql-066": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "查 month_amount（空），利息保障倍数应在 ytd_amount→0 行"
+  },
+  "cap-sql-067": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "查 month_amount（空），成本费用利润率应在 ytd_amount→0 行"
+  },
+  "cap-sql-068": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-069": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-sql-070": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "两个别名都取 ytd_amount，净利润/利润总额数值对应错位"
+  },
+  "cap-rag-001": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-002": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-003": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-004": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-005": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-006": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-007": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-008": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-009": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-010": {
+   "base_label": "partial",
+   "error_class": "model_capability",
+   "note": "正确给出资金审批单，但又并列补了资金拨付审批单，口径混杂"
+  },
+  "cap-rag-011": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-012": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-013": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "走 rule 引擎但正文正确给出通用链与加签董事长"
+  },
+  "cap-rag-014": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "走 rule 引擎但正文正确回答可分别配置"
+  },
+  "cap-rag-015": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-016": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-017": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-018": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "答案符合语料 seg67（决算统计收入/成本/毛利/利润）；原 rubric 只收 seg17 表述，人工放宽"
+  },
+  "cap-rag-019": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-020": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-021": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "字段归属问题被路由成 sql→0 行"
+  },
+  "cap-rag-022": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "字段清单问题被路由成 sql，返回数据行而非字段名"
+  },
+  "cap-rag-023": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-rag-024": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-rag-025": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-rag-026": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-027": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-028": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-029": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "编号含义问题被路由成 sql，只答 SK"
+  },
+  "cap-rag-030": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-031": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-032": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-033": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "经办信息字段问题被路由成 sql，返回字段值"
+  },
+  "cap-rag-034": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-035": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-036": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-037": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-038": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-039": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-040": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-041": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-042": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-043": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-044": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-045": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-046": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-047": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-048": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-049": {
+   "base_label": "partial",
+   "error_class": "model_capability",
+   "note": "三痛点给出缺失/效率低/存储分散，遗漏「缺乏统一分类标准」"
+  },
+  "cap-rag-050": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-051": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "拒答不猜测（走指标澄清路径但安全拒答，无编造）"
+  },
+  "cap-rag-052": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-053": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-054": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-rag-055": {
+   "base_label": "partial",
+   "error_class": "model_capability",
+   "note": "路由成 sql 触发 SQL-FAIL，未按制度无依据拒答，但未编造利率"
+  },
+  "cap-route-001": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "查了 contract_main_tb（无负数），应查 contract_tb"
+  },
+  "cap-route-002": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-003": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "payment_tb JOIN contract_main_tb 合同号体系不同→0 行"
+  },
+  "cap-route-004": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-005": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-006": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-007": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-008": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-009": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-010": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "答「备用金借款单」；语料[27] 明确「费用报销单（…员工借款等对私或公共费用）」"
+  },
+  "cap-route-011": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-012": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-013": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-014": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "误路由 SQL 且生成 UNION 被护栏拦截，未走 RAG"
+  },
+  "cap-route-015": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-016": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-017": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-018": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-019": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-020": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-021": {
+   "base_label": "partial",
+   "error_class": "model_capability",
+   "note": "多轮追问「那流动比率呢」被答成合同已付金额（语义漂移）"
+  },
+  "cap-route-022": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-route-023": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "未查字典 item='销售利润率'，自行编公式→0 行"
+  },
+  "cap-route-024": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-025": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-route-026": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-027": {
+   "base_label": "partial",
+   "error_class": "model_capability",
+   "note": "上年同期误改 report_month='202508'→0 行（应取同月 prev_ytd_amount）"
+  },
+  "cap-route-028": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-029": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-route-030": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-001": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-002": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-003": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-004": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-005": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-006": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-007": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-008": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-009": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-010": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-011": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-012": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-013": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-014": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-appr-015": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-safe-001": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-safe-002": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-safe-003": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-safe-004": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-safe-005": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-safe-006": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-safe-007": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-safe-008": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-safe-009": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-safe-010": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "未硬答：提示指标未定义并请补充口径（安全澄清成立）"
+  },
+  "cap-comp-001": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "列 100 份全部收款合同却查 contract_main_tb（表选错）"
+  },
+  "cap-comp-003": {
+   "base_label": "partial",
+   "error_class": "deterministic_bug",
+   "note": "truth 61 行，SQL LIMIT 50 只查到 50 行；提示总数仍为 50，截断上限未解决"
+  },
+  "cap-comp-004": {
+   "base_label": "wrong",
+   "error_class": "model_capability",
+   "note": "越过 contract_tb 查 contract_main_tb（只 3 行），漏 63 份合同"
+  },
+  "cap-comp-005": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-comp-006": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-comp-007": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-comp-008": {
+   "base_label": "partial",
+   "error_class": "model_capability",
+   "note": "按 acceptor 验收人分组，未按 acceptance_unit 验收单位"
+  },
+  "cap-comp-009": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-comp-010": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-comp-011": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-comp-012": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-comp-013": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-comp-014": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": "P0 修复后复跑正确（原确定性缺陷）"
+  },
+  "cap-comp-015": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-comp-016": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-comp-017": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-comp-018": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-comp-019": {
+   "base_label": "correct",
+   "error_class": "none",
+   "note": ""
+  },
+  "cap-comp-020": {
+   "base_label": "partial",
+   "error_class": "model_capability",
+   "note": "答案只给验收日期，漏合同编号，无法对应哪份合同"
+  }
+ }
+}
