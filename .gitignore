@@ -29,3 +29,13 @@ eval_reports/deploy_acceptance/**/state*.sqlite*
 rag_index_qdrant/
 rag_index/_backups/
 rag_index/update_history.jsonl
+
+# v3.5 版本清理：以下历史产物 / AI 说明只保留本地，不再随 GitHub 发布
+AGENTS.md
+eval_reports/faithfulness/
+eval_reports/multi_agent/
+eval_reports/public/
+eval_reports/public_ads/
+eval_reports/schema_v2/
+eval_reports/chunk_experiment/
+reports/archive/

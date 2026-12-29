@@ -147,11 +147,11 @@ R1 采纳修复的 10 题：`cap-sql-017/042/059/061/064/066/067/070`、`cap-rou
 
 ## 6. 复现文件
 
-- 最终总结：[afterfix_summary.md](file:///C:/Users/26647/Desktop/CHATBI-github/eval_reports/modelcap/20261228/afterfix_summary.md)
-- 人工标签：[labels_afterfix.json](file:///C:/Users/26647/Desktop/CHATBI-github/eval_reports/modelcap/20261228/labels_afterfix.json)
+- 最终总结：[afterfix_summary.md](../eval_reports/modelcap/20261228/afterfix_summary.md)
+- 人工标签：[labels_afterfix.json](../eval_reports/modelcap/20261228/labels_afterfix.json)
 - Base：`base_afterfix_results.jsonl` / `base_afterfix_graded.jsonl`
 - 审核：`audit_afterfix_results.jsonl`
 - 重跑：`rerun_afterfix_results.jsonl`
 - 自评：`self_eval_afterfix_results.jsonl`
-- 门控：[gate_metrics.json](file:///C:/Users/26647/Desktop/CHATBI-github/eval_reports/modelcap/20261228/afterfix/gate_metrics.json)
+- 门控：[gate_metrics.json](../eval_reports/modelcap/20261228/afterfix/gate_metrics.json)
 - 数据集：`evals/holdout_modelcap_v1.json`（sha256 冻结）

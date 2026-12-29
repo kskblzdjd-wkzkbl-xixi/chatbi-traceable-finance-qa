@@ -5,12 +5,15 @@
 ![LangGraph](https://img.shields.io/badge/LangGraph-StateGraph-1C3C3C)
 ![MySQL](https://img.shields.io/badge/MySQL-8%2B-4479A1?logo=mysql&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+![Version](https://img.shields.io/badge/version-3.5-blue)
 ![Tests](https://img.shields.io/badge/pytest-556%20tests-0A7D32)
 ![License](https://img.shields.io/badge/License-MIT-blue)
 
 > 用自然语言查询合同台账、付款进度与财务指标，也支持制度问答、审批规则推导和合同审查。**模型只负责生成 SQL，数字来自数据库；每个数字答案都带「口径 / 来源表 / 数据截止 / 执行 SQL」四件套。**
 
 **技术栈**：FastAPI · LangGraph · LangChain · MySQL · Ollama / vLLM · Qdrant / FAISS · sqlglot · PySpark · Docker · Prometheus / Grafana
+
+**当前版本**：v3.5（2026-12-30 封盘）；历史版本见 [CHANGELOG.md](CHANGELOG.md)。
 
 **一句话定位**：这不是一个“会聊天的 Demo”，而是一个**可追溯、可复核、可部署**的财务问答系统；模型的不确定性被关进护栏，失败可降级，复核可转人工，评测结果与边界公开。
 
@@ -388,7 +391,7 @@ python evals/eval_cross_db_slice.py --init-db --verify
 python evals/eval_cross_db_slice.py --run
 ```
 
-报告见 [reports/archive/2026-12-25/eval_cross_db_slice.txt](reports/archive/2026-12-25/eval_cross_db_slice.txt)。
+历史报告已保留在本地归档（原 `reports/archive/2026-12-25/eval_cross_db_slice.txt`，不随当前版本发布）。
 
 ### 复现命令
 
@@ -659,7 +662,7 @@ chatbi/
 ├── static/index.html         # 前端主界面
 ├── static/review.html        # 人工确认审核台
 ├── knowledge_assets/         # 知识资产清单与指纹
-├── eval_reports/             # 评测报告与证据
+├── eval_reports/modelcap/    # 当前 116 评测摘要 / 标签 / 门控（旧报告本地归档）
 ├── docs/                     # 项目文档（见下方文档导航）
 ├── synthetic/                # 合成数据 CSV
 ├── rag_index/                # FAISS 索引（入库，基线/回退）

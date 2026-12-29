@@ -81,7 +81,7 @@
 
 ## 7. 文件
 
-- 标签：[labels_afterfix.json](file:///C:/Users/26647/Desktop/CHATBI-github/eval_reports/modelcap/20261228/labels_afterfix.json)
+- 标签：[labels_afterfix.json](labels_afterfix.json)
 - Base：`base_afterfix_results.jsonl` / `base_afterfix_graded.jsonl`
 - 审核：`audit_afterfix_results.jsonl`
 - 重跑：`rerun_afterfix_results.jsonl`

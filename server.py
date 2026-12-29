@@ -48,7 +48,7 @@ from settings import (DB, OLLAMA_URL, HOST, PORT, MAX_QUEUE, MAX_SESSIONS,
                       EMBED_PROVIDER, EMBED_BASE_URL, EMBED_API_KEY)
 from graph import build_graph, run_sql as graph_run_sql   # 同目录导入项目主图（LLM/向量库按需懒加载）
 
-VERSION = '2.0.0'
+VERSION = '3.5'
 START_TIME = time.time()
 
 # ↓ 模块级只 build 一次：图里的 checkpointer 是 SqliteSaver（持久化），thread_id 区分会话实现多轮记忆

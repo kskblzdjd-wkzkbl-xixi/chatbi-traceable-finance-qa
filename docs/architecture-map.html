@@ -538,7 +538,7 @@ CHATBI_RBAC_ENABLED=1   # admin/finance 可审批，auditor 只读</div>
 ├── deploy/                # nginx / prometheus / grafana / loki / promtail 模板
 ├── rag_index/             # FAISS 基线索引（可回退）
 ├── rag_index_qdrant/      # Qdrant 本地持久化（运行数据）
-└── eval_reports/          # 评测证据与 live 冒烟报告</div>
+└── eval_reports/modelcap/ # 当前 116 评测摘要/标签/门控（旧报告本地归档）</div>
       </div>
     </div>
     <div class="section-card">
@@ -818,7 +818,7 @@ const LAYERS = [
           summary:'评测分多类：能力/回归（Golden 20、118 题、200 题、RAG v2）、安全与幻觉（20 题、13 项）、可追溯（10 条）、合同 Agent（8 例）、Spark（6 项）、多 Agent live 冒烟、公开固定 51 题独立答题。',
           sections:[
             {h:'关键成绩', items:['Golden 20/20；可追溯 10/10；幻觉/拒答 20/20；审批 14/14；安全 13/13；多轮 4/4；Agent 8/8；Spark 6/6；检索 Hit@1 95% / Hit@3 100% / MRR 0.975；faithfulness 0.7143 / 4/12（发布门禁未通过）','200 题主评测（qwen3:8b + 真实 MySQL）：开卷 155 两轮 148/155=95.5%、151/155=97.4%；闭卷 45 一次性 43/45=95.6%；seen/unseen 分栏；零 few-shot 149/155=96.1%；同库新问法 19/20=95.0%；118 题回归均值 95.9%','51 题独立答题：qwen3:4b 49/51=96.1%；solver 只看到 question+source_records；确定性规则判分；qwen3:8b 盲评 43 pass / 6 fail / 2 uncertain，canary 2/2；标签 independent_answer_eval_not_human_gold']},
-            {h:'报告位置', items:['eval_reports/public/independent_answer_eval_v1.md / .jsonl','eval_reports/multi_agent/ live 冒烟','eval_reports/schema_v2/ schema/rag/qdrant 对比报告','eval_reports/public_ads/ 构仓/导入/对账报告']}
+            {h:'报告位置', items:['eval_reports/modelcap/20261228/ 116 专项摘要/标签/门控','历史 eval_reports 与 reports/archive 保留本地归档（不随当前版本发布）']}
           ]
         }
       },
