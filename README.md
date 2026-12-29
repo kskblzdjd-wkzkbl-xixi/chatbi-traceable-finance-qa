@@ -1,14 +1,26 @@
-# CHATBI · 可追溯的财务问答系统
+# CHATBI · 可追溯的财务问答与合同审查系统
+
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-2.0-009688?logo=fastapi&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-StateGraph-1C3C3C)
+![MySQL](https://img.shields.io/badge/MySQL-8%2B-4479A1?logo=mysql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+![Tests](https://img.shields.io/badge/pytest-556%20tests-0A7D32)
+![License](https://img.shields.io/badge/License-MIT-blue)
 
 > 用自然语言查询合同台账、付款进度与财务指标，也支持制度问答、审批规则推导和合同审查。**模型只负责生成 SQL，数字来自数据库；每个数字答案都带「口径 / 来源表 / 数据截止 / 执行 SQL」四件套。**
 
-技术栈：FastAPI · LangGraph · LangChain · MySQL · Ollama / vLLM · Qdrant / FAISS · sqlglot · PySpark · Docker · Prometheus / Grafana
+**技术栈**：FastAPI · LangGraph · LangChain · MySQL · Ollama / vLLM · Qdrant / FAISS · sqlglot · PySpark · Docker · Prometheus / Grafana
+
+**一句话定位**：这不是一个“会聊天的 Demo”，而是一个**可追溯、可复核、可部署**的财务问答系统；模型的不确定性被关进护栏，失败可降级，复核可转人工，评测结果与边界公开。
 
 ---
 
 ## 目录
 
+- [项目速览（先看数字）](#项目速览先看数字)
 - [项目背景](#项目背景)
+- [工程能力地图](#工程能力地图)
 - [核心亮点](#核心亮点)
 - [技术栈](#技术栈)
 - [系统架构](#系统架构)
@@ -28,6 +40,24 @@
 
 ---
 
+## 项目速览（先看数字）
+
+| 维度 | 最终结果 |
+|---|---|
+| **200 题主评测集** | qwen3:8b 开卷 155 题两轮 **95.5% / 97.4%**；新闭卷 45 题 **43/45 = 95.6%** |
+| **118 题分层回归集** | 开发集 **87/90 = 96.7%**；留出集 **22/24 = 91.7%**；重复三轮 94.7% / 98.2% / 94.7%（均值 95.9%） |
+| **116 专项独立留出集** | 199 道有效题：Base **83.9%**；审核召回 **80.65%**；误报 **7.19%**；R1 最终 **88.94%（+5.0pp）** |
+| **跨库最小竖切片** | 全新零售库 3 表、20 题零 few-shot：**20/20 = 100%**（首次 19/20） |
+| **专项评测** | 审批 14/14 · 安全 13/13 · 多轮 4/4 · 合同审查 Agent 8/8 · 可追溯 10/10 · 幻觉压力 20/20 · Spark 6/6 |
+| **检索级指标** | 20 题：Hit@1 95% · Hit@3 100% · Hit@5 100% · MRR 0.975 |
+| **并发与稳定性** | 本地单 Agent 20 并发 20/20；云上双 vLLM 20 并发 20/20；40 并发 34 接受 + 6×503；60 分钟浸泡 116/116 |
+| **工程底座** | 556 项 pytest 单测（68 个测试文件）；20 个 `eval_*.py` 评估脚本；GitHub Actions CI |
+| **如实公开的边界** | faithfulness 发布门禁 0.7143（50/70 claims）/ 4/12 **未通过**；116 选择性门漏错 16.13% > 5%，自动重跑未上线 |
+
+> 评测口径：合成演示库 `finance_chatbi` + qwen3:8b + 真实 MySQL。**主评测集证明同库稳定复现，不等同于跨库泛化能力**；失败题与边界公开，不删题、不改锚点迎合输出。
+
+---
+
 ## 项目背景
 
 个人项目：从需求调研、数据建模、核心链路实现、评测体系到部署与上线前加固完整落地。目标不是做一个“会聊天的 Demo”，而是解决财务场景中三个真实问题：
@@ -44,6 +74,25 @@
 
 ---
 
+## 工程能力地图
+
+> 这一节回答一个问题：**除了“能跑”，这个项目体现了哪些工程能力？**
+
+| 工程能力 | 具体实现 | 可验证证据 |
+|---|---|---|
+| **复杂工作流编排** | LangGraph 状态机：意图路由、SQL 校验重试回路、RAG 分支、澄清、审批短路、Checkpointer 持久化 | 200 题主评测 95.5% / 97.4%；118 回归 96.7% / 91.7% |
+| **AI 应用落地与评测** | 多 Agent 旁路复核（Planner → Executors → 确定性检查 → Supervisor）；只审核不自答、不改原答案；R1 带反馈重跑 | 116 专项：审核召回 80.65%、误报 7.19%、R1 最终 88.94%（+5.0pp） |
+| **SQL 安全与确定性护栏** | 单遍词法扫描 + sqlglot AST 白名单 + 聚合/季度语义 + LIMIT 50 / 5s 试跑 + 失败回填重试 ≤3；校验器异常 fail-closed | 安全层 13/13；幻觉压力 20/20；SQL 护栏单测与 AST 用例 |
+| **检索增强生成（RAG）** | bge-m3 向量 + BM25 → RRF → 领域加权 → 轻量重排 → top-4；数字落地校验；无依据拒答 | 检索 Hit@3 100%、MRR 0.975；幻觉压力 20/20；faithfulness 门禁公开 |
+| **高并发与可靠性** | FastAPI job 队列 + 轮询；MySQL 租约 + 心跳 + Fencing Token；同会话防重 / 队列上限 503 / TTL；Ollama 调用池 | 20 并发 20/20；40 并发 34 接受 + 6×503；60 分钟浸泡 116/116 |
+| **数据治理与可追溯** | 20 个指标口径字典、四件套、语料策略 `rag_policy`、知识库更新 dry-run/回滚、索引原子写与写锁 | 可追溯 10/10；语料 118 段；增量更新 + 探针 + 回滚 |
+| **安全与合规** | RBAC 表级/部门行级过滤、PII 脱敏、多租户/IDOR 资源归属、多 Agent 数据出网硬门禁、容器非 root/只读/降权 | 安全 13/13；容器与出网门禁单测；preflight 自检 |
+| **可观测与运维** | Prometheus 指标、结构化 JSON 日志 + request_id、审计留痕、告警规则、备份恢复、最小权限数据库账号 | `/metrics`、`/api/metrics`、`/api/health`；备份恢复脚本；上线检查清单 |
+| **工程化与发布门禁** | pytest 556 项、20 个评估脚本、`check_docs` 文档数字自检、`verify_bench` 锚点校验、GitHub Actions CI、干净环境复现脚本 | `repro_check.py`、CI 配置、评测报告与失败题公开 |
+| **诚实边界管理** | 选择性门漏错 16.13% 未达 5% → 自动重跑保持关闭；faithfulness 0.7143 未过门禁 → 如实公开；不删题、不改锚点 | README、`docs/上线前待办.md`、`docs/116-多Agent复核专项评测.md` |
+
+---
+
 ## 核心亮点
 
 - **可追溯四件套**：`metrics.py` 维护 20 个核心指标的口径字典；数字答案附带口径、来源表、数据截止与执行 SQL；`eval_trace.py` 单独评估可追溯性（10/10）。
@@ -51,10 +100,10 @@
 - **混合检索 RAG**：bge-m3 向量（Qdrant 本地持久化，可回退 FAISS）+ BM25 → RRF → 领域加权 → 轻量重排 → top-4；答案附参考来源与命中原文；数字必须能在证据段落地，否则退回原文摘录或拒答。
 - **审批规则引擎**：审批链由 `approval_rules.py` 确定性推导，不调用 LLM；支持支出类型、金额阈值、单据类型与单位分档；专项评测 14/14。
 - **合同审查 Agent**：`contract_agent.py` 完成定位合同 → 主子表取数 → 三阶段审批流推导 → 11 条确定性规则体检 → 制度取证 → 结构化报告与 trace；专项评测 8/8。
-- **多 Agent 旁路复核**：可选 Planner → 多执行模型并发复核 → 确定性检查 → 强模型最终审查 → 人工确认；复核只校验、不篡改原回答；分歧/失败/高风险进入 `review_queue`，由 `/review.html` 人工确认。116 专项：审核召回 80.65%、误报 7.19%、R1 最终 88.94%（+5.0pp）。
+- **多 Agent 旁路复核**：可选 Planner → 多执行模型并发复核 → 确定性检查 → 强模型最终审查 → 人工确认；复核只校验、不篡改原回答；分歧/失败/高风险进入 `review_queue`，由 `/review.html` 人工确认。116 专项：审核召回 **80.65%**、误报 **7.19%**、R1 最终 **88.94%（+5.0pp）**。
 - **多轮对话**：LangGraph Checkpointer 持久化（SQLite / MySQL）+ 槽位继承 + 指代消解 + 检索改写；多轮专项 4/4。
 - **并发与任务队列**：提交 job + 轮询；SQLite 单机或 MySQL 队列 + 多 worker；租约、心跳、Fencing Token、同会话防重、队列上限与 TTL。
-- **评测不自证**：200 题主评测集、118 题回归集、seen/unseen 分栏、零 few-shot 对照、同库新问法 20 题、跨库最小竖切片 20 题、19 个 `eval_*.py` 评估脚本、固定锚点与失败题公开。
+- **评测不自证**：200 题主评测集、118 题回归集、seen/unseen 分栏、零 few-shot 对照、同库新问法 20 题、跨库最小竖切片 20 题、20 个 `eval_*.py` 评估脚本、固定锚点与失败题公开。
 - **上线前加固**：多租户 / IDOR 资源归属、多 Agent 数据出网硬门禁、容器非 root / 只读 / 降权、索引原子写 / 写锁 / 受限反序列化、SQL 缓存 LRU、同构表换表需人工确认、faithfulness 发布门禁公开。
 - **工程底座**：FastAPI 13 个 API、SQLite/MySQL 状态后端、RBAC 部门级行过滤、PII 脱敏、Prometheus 指标与告警、备份恢复、Docker Compose、Nginx 模板、GitHub Actions、556 项 pytest 单测。
 
@@ -97,15 +146,16 @@ FastAPI server.py（中间件 / 健康检查 / 指标 / 任务队列 / 多 worke
         │     定位合同 → 主子表取数 → 审批流推导 → 11 条规则体检 → 制度取证 → 报告 + trace
         │
         └── 可选多 Agent 旁路复核（multi_agent.py，默认关闭）
-              Planner → Executors(8B + 4B 并发) → 确定性检查（含 db_rows 数字真值）
-              → Reviewer → 分歧/失败/高风险 → 人工确认队列
+              Planner（DeepSeek Flash）→ Executors（本地 8B + 4B 并发）+ 确定性检查
+              → Supervisor（DeepSeek Flash）终审 → pass / flag / uncertain
+              → 分歧/失败/高风险 → 人工确认队列 / 可选 R1 带反馈重跑
 
 离线：spark_analytics.py（PySpark）读 MySQL 台账表 → spark_contract_metrics / spark_project_summary
 外部依赖：MySQL ｜ Ollama（qwen3:8b / qwen3:4b / bge-m3）｜ DeepSeek API（可选）
 可选：vLLM 双端点 ｜ Qdrant 本地持久化 / FAISS 回退 ｜ Spark 离线分析
 ```
 
-状态机 `FinanceState`（17 个字段）：`question / intent / sql / validation / retry_count / answer / source / slots / history / sources / entity_missing / metric_missing / sql_rows / sql_columns / sql_row_count / role / dept`。
+状态机 `FinanceState`（18 个字段）：`question / intent / sql / validation / retry_count / answer / source / slots / history / sources / entity_missing / metric_missing / sql_rows / sql_columns / sql_row_count / role / dept / review_feedback`。
 
 ---
 
@@ -117,7 +167,7 @@ FastAPI server.py（中间件 / 健康检查 / 指标 / 任务队列 / 多 worke
 4. **SQL 支路**：`schema_index` 缩小候选表 → `gen_sql` 生成只读 SQL → `validate_sql` 五层护栏并真实执行校验 → `run_sql` 复用校验结果或执行 → 输出数字与四件套。
 5. **RAG 支路**：检索改写 → 向量 + BM25 → RRF → 领域加权 → 轻量重排 → top-4 → LLM 按证据作答 → 数字落地校验 → 参考来源。
 6. **合同审查支路**：定位合同 → 主子表取数 → 三阶段审批流推导 → 11 条确定性规则 → 制度取证 → 结构化报告与 trace。
-7. **可选复核**：多 Agent 旁路只校验不重写；确定性检查 + 并发执行模型 + 最终审查；分歧/失败/高风险进入人工确认队列。
+7. **可选复核**：多 Agent 旁路只校验不重写；Planner → Executors + 确定性检查 → Supervisor 终审；分歧/失败/高风险进入人工确认队列。
 8. **结果落库与返回**：`/api/job/{id}` 轮询取结果；结果持久化、TTL 过期返回 404；反馈、审计、指标与告警同步记录。
 
 ---
@@ -165,12 +215,14 @@ FastAPI server.py（中间件 / 健康检查 / 指标 / 任务队列 / 多 worke
 
 ### 6. 多 Agent 旁路复核与人工确认
 
-- 角色：Planner / Reviewer（默认 `openai/deepseek-flash`，可切本地模型）+ Executors（默认 `ollama/qwen3:8b` + `ollama/qwen3:4b` 并发，也可用 vLLM 双端点）。
-- 只校验不重写：主回答仍由原链路生成；多轮复审仅重新规划检查步骤并复审同一结果，不重新检索/生成/执行 SQL。
-- 确定性检查：回答非空、来源标签、SQL 已生成且来源为 SQL 查询、**回答数字必须能在 `db_rows` 中找到（归一化比对）**、RAG 证据与参考来源、规则/Agent 确定性输出。
-- 可靠性：熔断状态机（closed → open → half-open 单探测）、模型调用超时、整轮复核墙钟超时、异常隔离。
-- 数据边界：`CHATBI_MULTI_AGENT=1` 时外部模型端点必须是本机或内网；公网端点直接拒绝执行（`verdict=refused`、进入人工确认），不发送 `db_rows` / SQL。
-- 人工确认：分歧、失败或高风险结果写入 `review_queue`，由 `/review.html` 审核；RBAC 开启时仅 `admin` / `finance` 可决定。
+- **角色分工**：Planner（默认 `openai/deepseek-flash`）决定复核重点 → Executors（默认 `ollama/qwen3:8b` + `ollama/qwen3:4b` 并发，也可用 vLLM 双端点）交叉复核 → 确定性检查 → Supervisor（`openai/deepseek-flash`）终审，只输出 `pass / flag / uncertain`。
+- **只校验不重写**：主回答仍由原链路生成；多轮复审仅重新规划检查步骤并复审同一结果，不重新检索/生成/执行 SQL。
+- **确定性检查**：回答非空、来源标签、SQL 已生成且来源为 SQL 查询、**回答数字必须能在 `db_rows` 中找到（归一化比对）**、RAG 证据与参考来源、规则/Agent 确定性输出；0 行结果强制 `flag`；澄清路径不按 SQL 缺失判失败。
+- **证据注入**：问题、答案、SQL、`db_rows`、RAG 来源、动态 schema/指标字典口径、列画像（空值率/distinct/样例）、确定性风险信号（0 行、retry、fallback、截断等）、前两轮历史。
+- **可靠性**：熔断状态机（closed → open → half-open 单探测）、模型调用超时、整轮复核墙钟超时、异常隔离。
+- **数据边界**：`CHATBI_MULTI_AGENT=1` 时外部模型端点必须是本机或内网；公网端点直接拒绝执行（`verdict=refused`、进入人工确认），不发送 `db_rows` / SQL。
+- **人工确认**：分歧、失败或高风险结果写入 `review_queue`，由 `/review.html` 审核；RBAC 开启时仅 `admin` / `finance` 可决定。
+- **116 专项最终结果**：200 题独立留出集、199 有效；Base 83.9%；审核 pass 161 / flag 38；召回 80.65%（25/31）、误报 7.19%（12/167）、Precision 67.57%、F1 73.53%；R1 采纳 15、修复 10/25=40%、改坏 0/12=0%，最终 88.94%（+5.0pp）；选择性门漏错 16.13% 未达 5%，`MULTI_AGENT_RERUN` 保持关闭。详见 [docs/116-多Agent复核专项评测.md](docs/116-多Agent复核专项评测.md)。
 
 ### 7. 多轮记忆、澄清与幻觉防线
 
@@ -258,8 +310,9 @@ FastAPI server.py（中间件 / 健康检查 / 指标 / 任务队列 / 多 worke
 |---|---|---|
 | 200 题主评测集 | `evals/eval_bench.py` | 基线 20 / 单表 40 / 多表 JOIN 35 / 聚合排名 25 / 变更场景 15 / RAG 30 / 审批 20 / 安全 15；按层内 `md5(question)` 拆 155 开卷 + 45 闭卷；闭卷一次性验收 |
 | 118 题分层回归集 | `evals/eval_set.py` | 20 条 Golden Set + 分层扩展 98 条；按问题文本 md5 拆 94 开发 + 24 留出；作为回归集使用 |
+| 116 专项独立留出集 | `evals/eval_modelcap_runner.py` | 40 题开发探针 + 200 题新题（SQL 70 / RAG 55 / 路由 30 / 审批 15 / 安全 10 / 完整性 20）；sha256 冻结；199 有效 |
 | 同库新问法 20 题 | `evals/eval_generalization.py` | 题面不在 `sql_examples` / 200 / 118 中；锚点全部由只读 SQL 打真实 MySQL 校准；`--verify` 可复核 |
-| 跨库最小竖切片 20 题 | `evals/eval_cross_db_slice.py` | 全新零售库 `chatbi_xdb_retail`（3 张表、表名/列名/期间字段不同）；零 few-shot；锚点由 `ref_sql` 打真实 MySQL 校准；单独口径 |
+| 跨库最小竖切片 20 题 | `evals/eval_cross_db_slice.py` | 全新零售库 `chatbi_xdb_retail`（3 张表、表名/列名/期间字段不同）；零 few-shot；单独口径 |
 | 幻觉 / 拒答压力集 | `evals/eval_hallucination.py` | 20 条：实体不存在、指标不存在、超范围时间、库外语料 |
 | 可追溯评估层 | `evals/eval_trace.py` | 10 条：数据类 8 + 制度类 2，检查四件套齐全 |
 | 审批规则引擎 | `evals/eval_approval.py` | 14 题：11 审批 + 3 非审批不误入，确定性断言 |
@@ -283,14 +336,18 @@ FastAPI server.py（中间件 / 健康检查 / 指标 / 任务队列 / 多 worke
 | 零 few-shot 对照 | 149/155 = 96.1%（seen 18/18、unseen 131/137 = 95.6%） |
 | 同库新问法 20 题 | 19/20 = 95.0%（失败 1 题为题面歧义，保留不修改） |
 | 跨库最小竖切片 20 题 | 20/20 = 100%（首次 19/20 = 95.0%；全新零售库 3 表、零 few-shot；仅简单 schema 竖切片，不代表生产跨库泛化） |
-| 118 题分层回归集 | 重复三次 94.7% / 98.2% / 94.7%，均值 95.9% |
+| 118 题分层回归集 | 开发 87/90 = 96.7%；留出 22/24 = 91.7%；重复三次 94.7% / 98.2% / 94.7%，均值 95.9% |
+| 116 专项独立留出集（199 有效） | Base 83.9% · 审核召回 80.65% · 误报 7.19% · R1 最终 88.94%（+5.0pp）；选择性门漏错 16.13% 未达 5%，自动重跑关闭 |
 | 专项评估 | 审批规则 14/14 · 安全层 13/13 · 多轮 4/4 · 合同审查 Agent 8/8 · Spark 6/6 · 可追溯 10/10 · 幻觉压力 20/20 |
 | 公开固定评测集（51 题） | qwen3:4b 独立作答 49/51 = 96.1% |
 | 检索级指标（20 题） | Hit@1 95% · Hit@3 100% · Hit@5 100% · MRR 0.975 |
 | faithfulness（独立 judge） | claim 支持率 0.7143（样本级 4/12）；无独立 judge 时标记 `skipped`；发布门禁 **未通过** |
 | pytest 单测 | 556 项（本机实测 555 passed / 1 skipped；68 个测试文件） |
 | 并发边界 | 本地单 Agent 20 并发 20/20；云上双 vLLM 20 并发 20/20；60 分钟浸泡 116/116 |
-| 116 专项独立留出集（200 题 / 199 有效） | Base 83.9% · 审核召回 80.65% · 误报 7.19% · R1 最终 88.94%（+5.0pp）；选择性门漏错 16.13% 未达 5%，自动重跑关闭 |
+
+**seen / unseen 口径**：题目与 `graph.sql_examples` 的 19 条示例问题做 `difflib.SequenceMatcher`，最高相似度 >= 0.8 记为 seen；只加标记，不删题、不改锚点、不改开卷/闭卷拆分。
+
+**零 few-shot 口径**：`CHATBI_FEW_SHOT=0` 关闭 SQL 生成提示词中的示例，其余配置不变；对照有 few-shot 的 95.5% / 97.4%，零 few-shot 为 96.1%，落在同库重复评测的波动区间内。
 
 ### 116 模型能力错误专项评测（误差导向独立留出集）
 
@@ -302,16 +359,13 @@ FastAPI server.py（中间件 / 健康检查 / 指标 / 任务队列 / 多 worke
 - **本地自评校准**：high 88.8% / medium 68.8% / low 33.3%；自评只作为 D 联合门的辅助信号，不单独放行、不参与 R1 feedback。
 - **边界公开**：6 个漏检、12 个误报、1 个确定性缺陷 `cap-comp-003`（`LIMIT 50` 截断真值 61 行）；同 schema / 同语料，不代表跨企业泛化。详见 [docs/116-多Agent复核专项评测.md](docs/116-多Agent复核专项评测.md)。
 
-**seen / unseen 口径**：题目与 `graph.sql_examples` 的 19 条示例问题做 `difflib.SequenceMatcher`，最高相似度 >= 0.8 记为 seen；只加标记，不删题、不改锚点、不改开卷/闭卷拆分。
-
-**零 few-shot 口径**：`CHATBI_FEW_SHOT=0` 关闭 SQL 生成提示词中的示例，其余配置不变；对照有 few-shot 的 95.5% / 97.4%，零 few-shot 为 96.1%，落在同库重复评测的波动区间内。
-
 ### 失败题公开
 
 - **主评测集闭卷**：`single-13`（印花税率 0.03% 答 0，模型 SQL 口径错）、`join-03`（实体过滤过严导致 0 行，模型错）。
 - **主评测集开卷**：`join-07`（0 行）、`rag-28`（误路由 SQL）、`rag-30`（误路由闲聊或答案未命中）、`base-08` / `base-10`（选列或过滤错）、`base-03` / `base-04`（单题超时，属环境波动）。
 - **零 few-shot 对照**：`join-04`、`join-22`、`join-34`、`agg-02`（单题超时）、`rag-28`、`rag-30`。
 - **同库新问法**：`gen-13`「付款阶段在2026年6月之后支付的款项合计是多少？」为题面歧义：模型按「6 月之后 = 7 月起」答 90000，校准 SQL 按 `pay_date > '2026-06-01'` 锚点为 290000；保留失败，不修改锚点。
+- **116 专项**：6 个漏检（`cap-rag-010/033/049`、`cap-route-003/021`、`cap-comp-020`）、12 个误报、1 个确定性缺陷 `cap-comp-003`；详见 116 文档。
 - **独立评审**：严格口径 84.75%（旧锚点、早期版本代码），与自动判分口径不同，两者均公开、不混用。
 
 ### 跨库最小竖切片（2026-12-25 新增）
@@ -349,9 +403,10 @@ python evals/eval_approval.py
 python evals/eval_safety.py
 python evals/eval_hallucination.py
 python evals/eval_agent.py
+python evals/eval_modelcap_runner.py --stage run --tag probe --dataset evals/probe_40_modelcap.json
 ```
 
-共 19 个 `eval_*.py` 评估脚本；`eval_harness.py` 把 pytest 与确定性评估串成一键回归（共 16 步，pytest + 15 个评估/自检步骤）。完整口径、失败题与边界见 [docs/评测与验证.md](docs/评测与验证.md)。
+共 20 个 `eval_*.py` 评估脚本；`eval_harness.py` 把 pytest 与确定性评估串成一键回归（共 16 步，pytest + 15 个评估/自检步骤）。完整口径、失败题与边界见 [docs/评测与验证.md](docs/评测与验证.md)。
 
 ---
 
@@ -589,7 +644,7 @@ chatbi/
 ├── preflight.py              # 上线前自检（MySQL / LLM / 出网 / 语料策略 / 索引 / 服务）
 ├── verify_bench.py           # 200 题结构与锚点自检
 ├── check_docs.py             # 文档数字自检
-├── evals/                    # 评测与自检脚本：19 个 eval_*.py + bench_v2* + probe_rag_v2
+├── evals/                    # 评测与自检脚本：20 个 eval_*.py + bench_v2* + probe_rag_v2 + modelcap
 ├── tests/                    # pytest 单测 556 项（68 个文件）
 ├── scripts/                  # 数据/知识治理、部署冒烟、压测、备份恢复、最小权限、公开评测
 ├── deploy/                   # nginx / prometheus / grafana / loki / promtail / alertmanager 模板
@@ -642,6 +697,7 @@ chatbi/
 - `_SQL_CACHE` LRU + TTL + 灌数清缓存
 - `rag_policy` 入库 / 启动门禁
 - 跨库最小竖切片：全新零售库 3 表 / 20 题零 few-shot / 首次 19/20、重试后 20/20（仅简单 schema，不等于生产跨库泛化）
+- 116 专项：199 有效题，Base 83.9%、审核召回 80.65%、误报 7.19%、R1 最终 88.94%（+5.0pp）；选择性门漏错 16.13% > 5%，`MULTI_AGENT_RERUN` 保持关闭
 - faithfulness 发布门禁公开（当前 0.7143 / 4/12 **未达阈值**）
 
 **仍待真实部署环境处理**：
